@@ -86,10 +86,14 @@ also passed. Hosted CI and live provider delivery were outside this run.
 
 - **CI.** [`.github/workflows/ci.yml`](./.github/workflows/ci.yml) runs four jobs:
   typecheck/lint/unit tests/production build; PostgreSQL migration gate plus the
-  rolled-back database integration tests; Playwright journeys; and a production
-  dependency audit with a gitleaks secret scan. The migration gate regenerates
+  rolled-back database integration tests; Playwright journeys; and a full
+  dependency audit with a Gitleaks secret scan. The audit includes development
+  dependencies and fails at moderate severity or above. The migration gate regenerates
   Drizzle migrations and fails if `drizzle/` changes, so code and the deployed
   schema cannot drift.
+- **Drizzle tooling.** The `@esbuild-kit/core-utils` override uses the patched
+  esbuild 0.25 line already used by Drizzle Kit. Remove it when Drizzle Kit
+  drops the legacy loader or the loader itself accepts a patched version.
 - **End-to-end tests.** [`playwright.config.ts`](./playwright.config.ts) and
   [`e2e/`](./e2e) cover signup, consent rejection, chat, text and photo
   assessments, reload persistence, farmer admin-route denial, data export, the
