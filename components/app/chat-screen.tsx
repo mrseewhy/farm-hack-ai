@@ -38,6 +38,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { languages, type Language, setPreferredLanguage } from "@/lib/preferences";
+import { safetyText } from "@/lib/safety";
+import { useDocumentLanguage } from "@/lib/preferences";
 import { t } from "@/lib/i18n";
 import { helpfulToOutcome } from "@/lib/follow-up";
 import { safeErrorMessage } from "@/lib/errors";
@@ -68,6 +70,8 @@ export type Message = {
     cloudinaryPublicId: string;
     secureUrl: string;
   }>;
+  withdrawn?: boolean;
+  jobStatus?: string | null;
   assessment?: {
     observedSigns: string[];
     possibleCauses: string[];
@@ -172,7 +176,6 @@ export function ChatScreen({
   conversationId?: number;
   initialConversation?: Conversation & {
     messages: Message[];
-    assessment: Record<string, unknown> | null;
   };
 }) {
   const router = useRouter();
@@ -192,10 +195,9 @@ export function ChatScreen({
   const [observation, setObservation] = useState("");
   const [submittingFeedback, setSubmittingFeedback] = useState(false);
   const [feedbackSubmitted, setFeedbackSubmitted] = useState<number | null>(null);
-  const [retryTarget, setRetryTarget] = useState<{
-    conversationId: number;
-    messageId: number;
-  } | null>(null);
+  useDocumentLanguage(language);
+  const [progress, setProgress] = useState("");
+  const waiting = messages.some(m => m.jobStatus === "queued" || m.jobStatus === "running");
   const endRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
@@ -211,7 +213,33 @@ export function ChatScreen({
     endRef.current?.scrollIntoView({
       behavior: reduceMotion ? "auto" : "smooth",
     });
-  }, [messages]);
+  }, [messages.length]);
+
+  // Rehydrate on return and while waiting. Never overwrite a send in progress.
+  useEffect(() => {
+    if (!currentConversationId || sending) return;
+    let cancelled = false;
+    let busy = false;
+    async function sync() {
+      if (busy || document.hidden || !currentConversationId) return;
+      busy = true;
+      try {
+        const saved = await getConversation(currentConversationId);
+        if (!cancelled && saved) setMessages(saved.messages as Message[]);
+      } catch {
+        // An offline tab can retry on focus.
+      } finally {
+        busy = false;
+      }
+    }
+    const timer = window.setInterval(sync, waiting ? 15000 : 60000);
+    window.addEventListener("focus", sync);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+      window.removeEventListener("focus", sync);
+    };
+  }, [currentConversationId, sending, waiting]);
 
   useEffect(() => {
     if (uploadPreview) {
@@ -257,6 +285,10 @@ export function ChatScreen({
   }
 
   async function newChat() {
+    setMobileDrawerOpen(false);
+    setPlant("plant");
+    setFeedbackStage(null);
+    setFeedbackSubmitted(null);
     setMessages([]);
     setCurrentConversationId(null);
     setActiveConversation(null);
@@ -268,10 +300,13 @@ export function ChatScreen({
   }
 
   async function selectConversation(id: number) {
+    if (sending) return;
     try {
       const conversation = await getConversation(id);
       if (!conversation) return;
       setMobileDrawerOpen(false);
+      setFeedbackStage(null);
+      setFeedbackSubmitted(null);
       setCurrentConversationId(id);
       setActiveConversation({
         id: conversation.id,
@@ -347,7 +382,8 @@ export function ChatScreen({
   }
 
   async function sendMessage() {
-    if (!draft.trim() && !uploadingFile) return;
+    if (sending || (!draft.trim() && !uploadingFile)) return;
+    setProgress("saving");
     setSending(true);
     setError(null);
 
@@ -356,7 +392,7 @@ export function ChatScreen({
       let convId = currentConversationId;
       if (!convId) {
         const newConv = await createConversation({
-          title: draft.trim().slice(0, 50) || "New conversation",
+          title: draft.trim().slice(0, 50) || t("cropPhoto", language),
           crop: plant,
           language,
         });
@@ -390,11 +426,13 @@ export function ChatScreen({
       // happen server-side; the caller never supplies Cloudinary IDs directly.
       let imageUrl: string | null = null;
       if (uploadingFile) {
+        setProgress("uploading");
         const formData = new FormData();
         formData.append("file", uploadingFile);
         formData.append("conversationId", String(convId));
 
-        const uploadResult = await uploadCropImage(formData, userMessage.id);
+        const uploadResult = await uploadCropImage(formData, userMessage.id)
+          .catch(() => ({error: t("errorSendFailed", language)}));
         if ("error" in uploadResult) {
           // Roll back the message saved before the upload so a retry does not
           // leave a duplicate text-only message behind. Keep the draft and photo
@@ -432,115 +470,47 @@ export function ChatScreen({
       setUploadingFile(null);
       setUploadPreview(null);
 
-      // Run AI assessment via server action. Evidence (symptoms + images) is
-      // derived server-side from the stored message and its attachments. The
-      // assistant reply is also created server-side, so it cannot be forged by
-      // the caller.
-      let assessmentResult: Awaited<ReturnType<typeof runAssessment>> | null =
-        null;
-      try {
-        assessmentResult = await runAssessment({
-          conversationId: convId,
-          messageId: userMessage.id,
-          language,
-        });
-        setRetryTarget(null);
-      } catch {
-        // The farmer's question is already saved. Offer a retry instead of
-        // losing the message or making them retype it. Do not surface the raw
-        // provider error to the farmer.
-        setRetryTarget({ conversationId: convId, messageId: userMessage.id });
-        setError(t("errorAssessmentFailed", language));
-        return;
-      }
-      if (!assessmentResult) return;
-
-      if (assessmentResult.queued) {
-        // The provider chain failed, but the server saved a retry job. Keep the
-        // farmer's message and offer an immediate retry as well.
-        setRetryTarget({ conversationId: convId, messageId: userMessage.id });
-        setError(t("assessmentQueued", language));
-        await loadConversations();
-        return;
-      }
-
-      const { assessment, assistantMessage } = assessmentResult as {
-        assessment: NonNullable<Message["assessment"]>;
-        assistantMessage: { id: number; content: string };
-      };
-
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: assistantMessage.id,
-          conversationId: convId,
-          role: "assistant",
-          content: assistantMessage.content,
-          language,
-          status: "sent",
-          createdAt: new Date(),
-          images: [],
-          assessment,
-        },
-      ]);
-
-      // Refresh conversation list to update titles
-      await loadConversations();
+      await assessMessage(convId, userMessage.id);
     } catch (err) {
-      console.error("Send failed:", err);
       setError(safeErrorMessage(err, t("errorSendFailed", language)));
     } finally {
       setSending(false);
+      setProgress("");
     }
   }
 
-  async function retryAssessment() {
-    if (!retryTarget) return;
+  async function assessMessage(convId: number, messageId: number) {
     setSending(true);
+    setProgress("analyzing");
     setError(null);
     try {
-      const assessmentResult = await runAssessment({
-        conversationId: retryTarget.conversationId,
-        messageId: retryTarget.messageId,
-        language,
-      });
-      if (assessmentResult.queued) {
-        setError(t("assessmentQueued", language));
+      const result = await runAssessment({conversationId: convId, messageId, language});
+      if ("unavailable" in result) {
+        setMessages(prev => prev.map(m => m.id === messageId
+          ? {...m, jobStatus: result.unavailable} : m));
         return;
       }
-      const { assessment, assistantMessage } = assessmentResult as {
-        assessment: Message["assessment"];
-        assistantMessage: { id: number; content: string };
-      };
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: assistantMessage.id,
-          conversationId: retryTarget.conversationId,
-          role: "assistant",
-          content: assistantMessage.content,
-          language,
-          status: "sent",
-          createdAt: new Date(),
-          images: [],
-          assessment,
-        },
-      ]);
-      setRetryTarget(null);
-      await loadConversations();
-    } catch (err) {
-      // Provider details stay in the console; farmers get a plain message.
-      console.error("Retry assessment failed:", err);
-      setError(t("errorAssessmentFailed", language));
+      const saved = await getConversation(convId);
+      if (saved) setMessages(saved.messages as Message[]);
+      if (!result.queued) await loadConversations();
+    } catch {
+      setMessages(prev => prev.map(m => m.id === messageId
+        ? {...m, jobStatus: "failed"} : m));
     } finally {
       setSending(false);
+      setProgress("");
     }
   }
 
   async function handleDeleteConversation(id: number) {
     if (!window.confirm(t("deleteConfirm", language))) return;
     try {
-      await deleteConversation(id);
+      const result = await deleteConversation(id);
+      if (!result.success) {
+        setMobileDrawerOpen(false);
+        setError(t("photoDeleteFailed", language));
+        return;
+      }
       await loadConversations();
       if (currentConversationId === id) {
         newChat();
@@ -646,8 +616,9 @@ export function ChatScreen({
               </button>
               <button
                 type="button"
+                disabled={sending}
                 onClick={() => handleDeleteConversation(conv.id)}
-                className="mr-1 rounded-md p-1 text-destructive/60 opacity-0 transition-opacity hover:text-destructive focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring group-hover:opacity-100"
+                className="mr-1 rounded-md p-1 text-destructive/60 md:opacity-0 transition-opacity hover:text-destructive focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring group-hover:opacity-100"
                 aria-label={t("deleteConversation", language)}
               >
                 <X className="size-4" />
@@ -693,10 +664,10 @@ export function ChatScreen({
       <aside className="hidden w-[272px] shrink-0 border-r bg-sidebar md:block">{sidebar}</aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex h-16 shrink-0 items-center justify-between border-b px-4 md:px-7">
-          <div className="flex items-center gap-2">
+        <header className="flex h-14 shrink-0 items-center justify-between border-b px-4 md:px-7">
+          <div className="flex min-w-0 items-center gap-2">
             <Sheet open={mobileDrawerOpen} onOpenChange={setMobileDrawerOpen}>
-              <SheetTrigger render={<Button variant="ghost" size="icon" className="md:hidden" aria-label="Open chat history" />}>
+              <SheetTrigger render={<Button variant="ghost" size="icon" className="md:hidden" aria-label={t("yourConversations", language)} />}>
                 <Menu className="size-5" />
               </SheetTrigger>
               <SheetContent side="left" className="w-[280px] p-0">
@@ -709,14 +680,14 @@ export function ChatScreen({
                 {t("newConversationTitle", language)}
               </span>
             ) : (
-              <span className="font-medium">
+              <span className="truncate font-medium">
                 {activeConversation?.title || t("conversationTitle", language)}
               </span>
             )}
           </div>
           <div className="md:hidden">
             {sending ? (
-              <Button variant="ghost" size="icon" disabled aria-label="Processing">
+              <Button variant="ghost" size="icon" disabled aria-label={t("pleaseWait", language)}>
                 <RefreshCw className="size-4 animate-spin" />
               </Button>
             ) : (
@@ -757,16 +728,16 @@ export function ChatScreen({
         )}
 
         <main
-          className={`flex min-h-0 flex-1 flex-col ${messages.length ? "" : "justify-center"}`}
+          className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain"
         >
           <div
-            className={`mx-auto flex w-full max-w-3xl flex-col px-4 sm:px-6 ${messages.length ? "min-h-0 flex-1 overflow-y-auto py-8" : ""}`}
+            className={`mx-auto flex w-full max-w-3xl shrink-0 flex-col px-4 py-5 sm:px-6 ${messages.length ? "" : "my-auto"}`}
           >
             {!messages.length ? (
-              <div className="mb-8 text-center">
-                <PlantIllustration className="mx-auto mb-4 h-32 w-44" />
+              <div className="text-center">
+                <PlantIllustration className="mx-auto mb-3 hidden h-24 w-36 [@media(min-height:950px)]:block" />
                 <p className="mb-2 text-sm font-semibold text-primary">{t("yourCropCompanion", language)}</p>
-                <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">
+                <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
                   {t("whatIsHappening", language)}
                 </h1>
                 <p className="mx-auto mt-3 max-w-lg text-sm leading-6 text-muted-foreground sm:text-base">
@@ -842,7 +813,7 @@ export function ChatScreen({
                   >
                     <div
                       className={cn(
-                        "max-w-[85%] rounded-2xl px-4 py-3 text-sm leading-6",
+                        "max-w-[85%] wrap-anywhere rounded-2xl px-4 py-3 text-sm leading-6",
                         message.role === "user"
                           ? "rounded-tr-sm bg-primary text-primary-foreground"
                           : "rounded-tl-sm bg-muted text-muted-foreground dark:bg-muted dark:text-muted-foreground"
@@ -854,7 +825,7 @@ export function ChatScreen({
                             <Image
                               key={img.id}
                               src={img.secureUrl}
-                              alt="Crop photo attached to message"
+                              alt={t("cropPhoto", language)}
                               width={128}
                               height={96}
                               className="h-24 w-32 rounded-lg object-cover"
@@ -865,8 +836,25 @@ export function ChatScreen({
                       {/* Assistant messages with structured assessments render the
                           cards below; the stored markdown summary would duplicate
                           the same advice verbatim. */}
-                      {!(message.role === "assistant" && message.assessment) &&
-                        message.content}
+                      {message.withdrawn ? (
+                        <p role="alert" className="font-medium text-destructive">
+                          {safetyText(language).withheld}
+                        </p>
+                      ) : !message.assessment && message.content}
+                      {message.role === "user" && message.jobStatus && message.jobStatus !== "succeeded" && (
+                        <div role="status" className="mt-2 border-t border-current/25 pt-2">
+                          <p>{t(message.jobStatus === "queued" ? "assessmentQueued" :
+                            message.jobStatus === "running" ? "analyzing" :
+                            message.jobStatus === "limited" ? "limitReached" : "errorAssessmentFailed", language)}</p>
+                          {message.jobStatus !== "running" && (
+                            <Button size="sm" variant="secondary" className="mt-2"
+                              onClick={() => assessMessage(message.conversationId, message.id)}
+                              disabled={sending}>
+                              <RefreshCw className="size-3.5" />{t("retry", language)}
+                            </Button>
+                          )}
+                        </div>
+                      )}
                       {message.role === "assistant" && message.assessment && (
                         <div className="mt-3 pt-3 border-t border-border/50">
                           {message.assessment.imageIssues &&
@@ -963,7 +951,7 @@ export function ChatScreen({
                                 tone="warn"
                               >
                                 <p>
-                                  {message.assessment.uncertainty.level} —{" "}
+                                  {t(message.assessment.uncertainty.level, language)} —{" "}
                                   {message.assessment.uncertainty.reason}
                                 </p>
                               </AssessmentRow>
@@ -1055,7 +1043,7 @@ export function ChatScreen({
                           )}
                         </div>
                       )}
-                      {message.role === "assistant" && !message.assessment && (
+                      {message.role === "assistant" && !message.assessment && !message.withdrawn && (
                         <p className="mt-2 text-xs text-muted-foreground">
                           {t("cropAssessment", language)} · {message.language}
                         </p>
@@ -1063,13 +1051,6 @@ export function ChatScreen({
                     </div>
                   </article>
                 ))}
-                {sending && (
-                  <div className="flex justify-start">
-                    <div className="max-w-[85%] rounded-2xl rounded-tl-sm bg-muted px-4 py-3 text-sm leading-6 text-muted-foreground">
-                      {t("analyzing", language)}
-                    </div>
-                  </div>
-                )}
                 <div ref={endRef} />
               </div>
             )}
@@ -1077,14 +1058,18 @@ export function ChatScreen({
         </main>
 
         <div
-          className={`mx-auto w-full max-w-3xl px-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-6 ${messages.length ? "pt-3" : ""}`}
+          className="mx-auto max-h-[55dvh] w-full max-w-3xl shrink-0 overflow-y-auto px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-1 sm:px-6"
         >
           <div className="rounded-2xl border bg-card p-3 shadow-[0_12px_36px_-24px_rgba(0,0,0,.45)]">
+            {progress && <p role="status" className="mb-2 flex items-center gap-2 text-sm">
+              <RefreshCw className="size-4 animate-spin motion-reduce:animate-none" />{t(progress, language)}
+            </p>}
             {uploadingFile && (
               <div className="mb-2 flex items-center gap-2 rounded-lg bg-muted p-2 text-xs">
-                <Camera className="size-4" />
+                {uploadPreview && <Image src={uploadPreview} alt={t("cropPhoto", language)}
+                  unoptimized width={48} height={48} className="size-12 rounded object-cover" />}
                 <span className="min-w-0 flex-1 truncate">{uploadingFile.name}</span>
-                <button aria-label="Remove photo" onClick={removeUpload}>
+                <button disabled={sending} aria-label={t("removePhoto", language)} onClick={removeUpload}>
                   <X className="size-4" />
                 </button>
               </div>
@@ -1095,18 +1080,6 @@ export function ChatScreen({
                 className="mb-2 rounded-lg bg-destructive/10 p-3 text-sm text-destructive"
               >
                 <p>{error}</p>
-                {retryTarget && (
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className="mt-2"
-                    onClick={retryAssessment}
-                    disabled={sending}
-                  >
-                    <RefreshCw className="size-3.5" />
-                    {t("retry", language)}
-                  </Button>
-                )}
               </div>
             )}
             <Textarea
@@ -1120,7 +1093,7 @@ export function ChatScreen({
                 }
               }}
               placeholder={t("placeholderMessage", language)}
-              className="min-h-16 resize-none border-0 bg-transparent text-foreground shadow-none focus-visible:ring-0"
+              className="min-h-12 max-h-32 resize-none border-0 bg-transparent text-foreground shadow-none focus-visible:ring-0"
               disabled={sending}
             />
             <div className="flex items-center justify-between">
@@ -1128,7 +1101,7 @@ export function ChatScreen({
                 <input
                   ref={fileRef}
                   type="file"
-                  accept="image/*"
+                  accept="image/jpeg,image/png,image/webp"
                   className="hidden"
                   onChange={handleFileSelect}
                   disabled={sending || !!uploadingFile}

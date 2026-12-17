@@ -88,6 +88,9 @@ export default async function AdminDashboard() {
     console.error("Review queue failed:", reviewQueueResult.reason);
   }
 
+  const pending = (item: ReviewQueueItem) =>
+    !item.latestReview || item.latestReview.decision === "needs_follow_up";
+  reviewQueue.sort((a, b) => Number(pending(b)) - Number(pending(a)));
   const dashboardError = overviewError ?? reviewQueueError;
 
   let aiTelemetry: AiTelemetrySummary = {
@@ -320,7 +323,7 @@ export default async function AdminDashboard() {
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-3">
             <CardTitle className="text-lg">Review queue</CardTitle>
             <p className="text-sm text-muted-foreground">
-              Assessments needing a human check
+              Pending first, followed by review history
             </p>
           </CardHeader>
           <CardContent className="p-4">
@@ -352,7 +355,7 @@ export default async function AdminDashboard() {
                     </div>
                     <div className="flex-1">
                       <p className="text-sm text-muted-foreground truncate">
-                        Conversation {item.conversationId}
+                        Conversation {item.conversationId} · {item.latestReview?.decision.replaceAll("_", " ") ?? "Awaiting review"}
                       </p>
                       <p className="mt-1 text-xs text-muted-foreground">
                         {item.possibleCauses.slice(0, 3).join(", ")}

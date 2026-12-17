@@ -1,6 +1,6 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 
 export const languages = ["English", "Yoruba", "Hausa", "Igbo"] as const;
 export type Language = (typeof languages)[number];
@@ -22,4 +22,12 @@ export function usePreferredLanguage(): Language {
 export function setPreferredLanguage(value: Language) {
   localStorage.setItem(key, value);
   window.dispatchEvent(new Event(eventName));
+}
+
+const codes = { English: "en", Yoruba: "yo", Hausa: "ha", Igbo: "ig" };
+export function useDocumentLanguage(language: Language) {
+  useEffect(() => {
+    document.documentElement.lang = codes[language];
+    return () => { document.documentElement.lang = "en"; };
+  }, [language]);
 }

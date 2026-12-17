@@ -17,6 +17,8 @@ export type AlertSnapshot = {
   errorEvents: number;
   queuedJobs: number;
   deadJobs: number;
+  stalledJobs?: number;
+  oldestJobMinutes?: number;
 };
 
 export type OperationalAlert = {
@@ -134,6 +136,16 @@ export function evaluateAlerts(snapshot: AlertSnapshot): OperationalAlert[] {
     });
   }
 
+  if ((snapshot.stalledJobs ?? 0) > 0 || (snapshot.oldestJobMinutes ?? 0) > 1500) {
+    alerts.push({
+      key: "assessment_queue_delay",
+      severity: "warning",
+      metric: "oldest_job_minutes",
+      value: String(snapshot.oldestJobMinutes ?? 0),
+      threshold: "expired lease or over 25 hours",
+      message: `Oldest job is ${snapshot.oldestJobMinutes ?? 0} minutes old. Expired leases: ${snapshot.stalledJobs ?? 0}.`,
+    });
+  }
   return alerts;
 }
 

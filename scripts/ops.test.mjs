@@ -224,7 +224,7 @@ test("retention: the published summary uses the configured values", () => {
 });
 
 test("cron: a missing secret disables rather than opens the endpoint", () => {
-  assert.deepEqual(authorizeCron("Bearer anything", undefined), {
+  assert.deepEqual(authorizeCron("Bearer anything", ""), {
     ok: false,
     status: 503,
     message:
@@ -276,4 +276,15 @@ test("consent: only the current policy version is accepted", () => {
   assert.equal(isAcceptedConsentVersion("2020-01-01"), false);
   assert.equal(isAcceptedConsentVersion(undefined), false);
   assert.equal(isAcceptedConsentVersion(null), false);
+});
+
+test("stalled workers or a queue older than one daily cycle trigger a delay alert", () => {
+  const healthy = {
+    windowMinutes: 60, totalAssessments: 1, errors: 0, quotaFailures: 0,
+    p95LatencyMs: 5, degradedRate: 0, errorEvents: 0, queuedJobs: 1, deadJobs: 0,
+  };
+  assert.equal(evaluateAlerts(healthy).length, 0);
+  for (const issue of [{stalledJobs:1}, {oldestJobMinutes:1501}]) {
+    assert.ok(evaluateAlerts({...healthy, ...issue}).some(alert => alert.key === "assessment_queue_delay"));
+  }
 });

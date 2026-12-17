@@ -1,5 +1,6 @@
 "use client";
 
+import { useHydrated } from "@/lib/use-hydrated";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, LockKeyhole, Languages, UserRound } from "lucide-react";
@@ -11,6 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
   languages,
+  useDocumentLanguage,
   setPreferredLanguage,
   type Language,
 } from "@/lib/preferences";
@@ -27,6 +29,8 @@ export function ProfileScreen({
   const [language, setLanguage] = useState<Language>(
     initialLanguage ?? "English"
   );
+  useDocumentLanguage(language);
+  const hydrated = useHydrated();
   const [languageNotice, setLanguageNotice] = useState("");
   const [passwordNotice, setPasswordNotice] = useState("");
   const [exportNotice, setExportNotice] = useState("");
@@ -124,7 +128,7 @@ export function ProfileScreen({
               </p>
             </CardHeader>
             <CardContent>
-              <form
+              <form method="post"
                 className="max-w-sm space-y-4"
                 onSubmit={async (event) => {
                   event.preventDefault();
@@ -175,17 +179,15 @@ export function ProfileScreen({
                     {passwordNotice}
                   </p>
                 )}
-                <Button type="submit">{t("changePasswordButton", language)}</Button>
+                <Button type="submit" disabled={!hydrated}>{t("changePasswordButton", language)}</Button>
               </form>
             </CardContent>
           </Card>
           <Card>
             <CardHeader>
-              <CardTitle className="text-lg">Your data</CardTitle>
+              <CardTitle className="text-lg">{t("yourData", language)}</CardTitle>
               <p className="text-sm text-muted-foreground">
-                Download a copy of your conversations, messages, photos, and
-                assessments. Retention is enforced by a scheduled cleanup, and
-                the notice describes what is stored and for how long.
+                {t("dataInfo", language)}
               </p>
             </CardHeader>
             <CardContent className="space-y-3">
@@ -210,21 +212,21 @@ export function ProfileScreen({
                         .slice(0, 10)}.json`;
                       link.click();
                       URL.revokeObjectURL(url);
-                      setExportNotice("Export downloaded.");
+                      setExportNotice(t("exported", language));
                     } catch {
-                      setExportNotice("Could not create the export. Please try again.");
+                      setExportNotice(t("exportError", language));
                     } finally {
                       setExportBusy(false);
                     }
                   }}
                 >
-                  {exportBusy ? "Preparing…" : "Download my data"}
+                  {t(exportBusy ? "pleaseWait" : "downloadData", language)}
                 </Button>
                 <a
                   href="/privacy"
                   className="text-sm font-medium text-primary underline underline-offset-4"
                 >
-                  Privacy and retention notice
+                  {t("privacy", language)}
                 </a>
               </div>
               {exportNotice && (

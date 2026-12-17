@@ -64,6 +64,13 @@
       "when": 1794022206122,
       "tag": "0008_secret_silver_samurai",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797548545513,
+      "tag": "0009_assessment_usage_and_signup_consent",
+      "breakpoints": true
     }
   ]
 }

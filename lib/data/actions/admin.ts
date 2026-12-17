@@ -26,9 +26,11 @@ import {
   isNotNull,
   lt,
 } from "drizzle-orm";
+import { hiddenReply, pendingReview, withdrawn } from "@/lib/review-policy";
 import { z } from "zod";
 import {
   validatePublication,
+  guidanceForDeployment,
   publicationWarnings,
   normalizeProvenance,
   EXPERT_REVIEWED,
@@ -368,7 +370,7 @@ export async function publishKnowledgeArticle(
       : existing.reviewedAt;
 
   // Single source of truth for the publish gate.
-  const errors = validatePublication({ ...existing, provenance, reviewer, reviewedAt });
+  const errors = validatePublication({ ...existing, provenance, reviewer, reviewedAt }, process.env.REQUIRE_EXPERT_GUIDANCE === "1");
   if (errors.length > 0) {
     throw new Error(errors.join(" "));
   }
@@ -418,7 +420,7 @@ export async function getPublishedGuidance(crop: string = "tomato") {
     .where(eq(knowledgeArticles.status, "published"))
     .orderBy(asc(knowledgeArticles.problem));
 
-  return articles.filter((a) => a.crop === crop);
+  return guidanceForDeployment(articles.filter((a) => a.crop === crop));
 }
 
 /**
@@ -490,7 +492,7 @@ export async function getReviewQueue() {
           flagged.map((item) => item.id)
         )
       )
-      .orderBy(desc(safetyReviews.createdAt));
+      .orderBy(desc(safetyReviews.id));
 
     const latestByAssessment = new Map<
       number,
@@ -542,27 +544,22 @@ export async function recordSafetyReview(input: {
     throw new Error("Assessment not found");
   }
 
-  const [review] = await db
-    .insert(safetyReviews)
-    .values({
+  return db.transaction(async tx => {
+    const [review] = await tx.insert(safetyReviews).values({
       assessmentId: validated.assessmentId,
       adminId: admin.id,
       decision: validated.decision,
       notes: validated.notes,
-    })
-    .returning();
-
-  await logAdminAuditEvent({
-    action: "record_safety_review",
-    targetType: "assessment",
-    targetId: String(validated.assessmentId),
-    metadata: {
-      decision: validated.decision,
-      reviewId: review.id,
-    },
+    }).returning();
+    await tx.insert(adminAuditEvents).values({
+      adminId: admin.id,
+      action: "record_safety_review",
+      targetType: "assessment",
+      targetId: String(validated.assessmentId),
+      metadata: JSON.stringify({decision: validated.decision, reviewId: review.id}),
+    });
+    return review;
   });
-
-  return review;
 }
 
 /** List human safety reviews for one assessment, newest first. */
@@ -573,7 +570,7 @@ export async function getSafetyReviews(assessmentId: number) {
     .select()
     .from(safetyReviews)
     .where(eq(safetyReviews.assessmentId, assessmentId))
-    .orderBy(desc(safetyReviews.createdAt));
+    .orderBy(desc(safetyReviews.id));
 }
 
 /**
@@ -700,7 +697,7 @@ export async function recordFollowUp(input: {
   const message = await db
     .select({ id: messages.id, conversationId: messages.conversationId })
     .from(messages)
-    .where(eq(messages.id, validated.messageId))
+    .where(and(eq(messages.id, validated.messageId), eq(messages.role, "assistant"), sql`not ${hiddenReply}`))
     .limit(1);
 
   if (message.length === 0 || message[0].conversationId !== validated.conversationId) {
@@ -775,6 +772,7 @@ export async function getFollowUpReminders() {
         eq(conversations.userId, user.id),
         isNotNull(assessments.assistantMessageId),
         isNull(followUps.id),
+        sql`not ${withdrawn}`,
         lt(assessments.createdAt, cutoff)
       )
     )
@@ -811,11 +809,8 @@ export async function getAdminOverview() {
   `);
   const cropReports = Number(reportResult.rows[0]?.count ?? 0);
 
-  // Count assessments needing review (medium or high uncertainty), matching
-  // the review queue so the dashboard count agrees with the queue.
   const reviewResult = await db.execute(sql`
-    SELECT count(*) as count FROM assessments a
-    WHERE (a.structured_result)::jsonb -> 'uncertainty' ->> 'level' IN ('medium', 'high')
+    select count(*) as count from assessments where ${pendingReview}
   `);
   const needsReview = Number(reviewResult.rows[0]?.count ?? 0);
 

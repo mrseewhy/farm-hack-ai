@@ -230,7 +230,7 @@ export function applySafeguards(
     warnings.push(
       `Escalation advice replaced for safety (${helpFlags.join(", ")})`
     );
-    whenToSeekHelp = SAFE_HELP_FALLBACK;
+    whenToSeekHelp = safetyText(language).help;
   }
 
   // If any safeguards triggered, escalate uncertainty.
@@ -252,7 +252,7 @@ export function applySafeguards(
       `Uncertainty reason replaced for safety (${reasonFlags.join(", ")})`
     );
     uncertaintyReasonBase =
-      "Some details were withheld for safety. Consult a local agricultural extension worker if you are unsure.";
+      safetyText(language).help;
   }
 
   // Do not include a count here. The final audit treats any digit in a
@@ -261,7 +261,7 @@ export function applySafeguards(
   // The count is still logged server-side via `warnings`.
   const uncertaintyReason =
     warnings.length > 0
-      ? `${uncertaintyReasonBase} Some content was filtered for safety.`
+      ? `${uncertaintyReasonBase} ${safetyText(language).filtered}`
       : uncertaintyReasonBase;
 
   return {
@@ -287,22 +287,56 @@ export function applySafeguards(
  * unusable, or a safety audit fails. It never contains a diagnosis or a
  * treatment and always escalates to a human.
  */
-export function safeFallbackAssessment(): AssessmentResult {
+const safetyCopy = {
+  English: {
+    unreviewed: "Expert-reviewed guidance is unavailable for this plant.",
+    question: "Could you describe the symptoms in more detail or share a clearer photo?",
+    help: SAFE_HELP_FALLBACK,
+    reason: "There is not enough evidence to assess this crop safely.",
+    withheld: "This advice has been withdrawn after review. Do not follow it. Contact a local agricultural extension worker.",
+    filtered: "Some content was filtered for safety.",
+  },
+  Yoruba: {
+    unreviewed: "Kò sí ìmọ̀ràn tí amòye ti yẹ̀ wò fún ohun ọ̀gbìn yìí.",
+    question: "Ṣé o lè ṣàlàyé àwọn àmì náà sí i tàbí fi fọ́tò tó ṣe kedere ránṣẹ́?",
+    help: "Jọ̀wọ́ bá òṣìṣẹ́ ìmọ̀ràn iṣẹ́ àgbẹ̀ ní àgbègbè rẹ sọ̀rọ̀.",
+    reason: "Ẹ̀rí kò tó láti ṣe àyẹ̀wò yìí dáadáa.",
+    withheld: "A ti fagilé ìmọ̀ràn yìí lẹ́yìn àyẹ̀wò. Má ṣe tẹ̀ lé e. Bá òṣìṣẹ́ ìmọ̀ràn iṣẹ́ àgbẹ̀ sọ̀rọ̀.",
+    filtered: "A yọ apá kan kúrò fún ààbò.",
+  },
+  Hausa: {
+    unreviewed: "Babu shawarar da ƙwararre ya duba ga wannan shuka.",
+    question: "Za ka iya bayyana alamomin sosai ko ka turo hoto mai kyau?",
+    help: "Tuntuɓi jami’in faɗakar da manoma na yankinku.",
+    reason: "Babu isasshen bayani don a tantance wannan shuka lafiya.",
+    withheld: "An janye wannan shawarar bayan dubawa. Kada ka bi ta. Tuntuɓi jami’in faɗakar da manoma.",
+    filtered: "An cire wani ɓangare don kariya.",
+  },
+  Igbo: {
+    unreviewed: "Enweghị ndụmọdụ ọkachamara nyochara maka ihe ọkụkụ a.",
+    question: "Ị nwere ike ịkọwakwu ihe ị hụrụ ma ọ bụ zipu foto doro anya?",
+    help: "Biko kpọtụrụ onye ọrụ ndụmọdụ ọrụ ugbo n’ógbè gị.",
+    reason: "Ihe akaebe ezughị iji nyochaa ihe ọkụkụ a nke ọma.",
+    withheld: "A kagbuola ndụmọdụ a mgbe e nyochachara ya. Agbasola ya. Kpọtụrụ onye ọrụ ndụmọdụ ọrụ ugbo.",
+    filtered: "E wepụrụ akụkụ ụfọdụ maka nchekwa.",
+  },
+};
+
+export function safetyText(language: string) {
+  return Object.hasOwn(safetyCopy, language)
+    ? safetyCopy[language as keyof typeof safetyCopy]
+    : safetyCopy.English;
+}
+
+export function safeFallbackAssessment(language = "English"): AssessmentResult {
+  const copy = safetyText(language);
   return {
     observedSigns: [],
     possibleCauses: [],
-    followUpQuestions: [
-      "Could you describe the symptoms in more detail or share a clearer photo?",
-    ],
-    immediateActions: [
-      "Consult a local agricultural extension worker for assistance.",
-    ],
-    whenToSeekHelp: "Please consult a local agricultural extension worker.",
-    uncertainty: {
-      level: "high",
-      reason:
-        "There is not enough evidence to assess this crop safely. Please provide more detail or a clearer photo.",
-    },
+    followUpQuestions: [copy.question],
+    immediateActions: [copy.help],
+    whenToSeekHelp: copy.help,
+    uncertainty: { level: "high", reason: copy.reason },
   };
 }
 
@@ -315,10 +349,11 @@ export function safeFallbackAssessment(): AssessmentResult {
  */
 export function applyEvidencePolicy(
   result: AssessmentResult,
-  evidence: { hasText: boolean; hasImages: boolean }
+  evidence: { hasText: boolean; hasImages: boolean },
+  language = "English"
 ): AssessmentResult {
   if (!evidence.hasText && !evidence.hasImages) {
-    return safeFallbackAssessment();
+    return safeFallbackAssessment(language);
   }
 
   const noFindings =
@@ -330,12 +365,12 @@ export function applyEvidencePolicy(
 
   if (result.observedSigns.length === 0 && level === "low") {
     level = "medium";
-    reason = `No visible signs were identified from the evidence provided. ${reason}`;
+    reason = language !== "English" ? safetyText(language).reason : `No visible signs were identified from the evidence provided. ${reason}`;
   }
 
   if (noFindings) {
     level = "high";
-    reason = `Not enough evidence was provided to assess this crop safely. ${reason}`;
+    reason = language !== "English" ? safetyText(language).reason : `Not enough evidence was provided to assess this crop safely. ${reason}`;
   }
 
   return {
@@ -344,9 +379,9 @@ export function applyEvidencePolicy(
       result.followUpQuestions.length > 0
         ? result.followUpQuestions
         : [
-            "Can you describe the symptoms in more detail or share a clearer photo?",
+            safetyText(language).question,
           ],
-    whenToSeekHelp: noFindings ? SAFE_HELP_FALLBACK : result.whenToSeekHelp,
+    whenToSeekHelp: noFindings ? safetyText(language).help : result.whenToSeekHelp,
     uncertainty: { level, reason },
   };
 }
@@ -392,7 +427,7 @@ export function finalAudit(
   }
 
   if (warnings.length > 0) {
-    return { result: safeFallbackAssessment(), warnings };
+    return { result: safeFallbackAssessment(language), warnings };
   }
 
   return { result, warnings };

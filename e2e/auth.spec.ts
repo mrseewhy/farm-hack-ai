@@ -14,9 +14,7 @@ test("a new farmer can sign up, reach chat, and cannot open admin routes", async
   await signUp(page, { email: uniqueEmail("farmer") });
 
   await expect(page).toHaveURL(/\/chat/);
-  await expect(
-    page.getByPlaceholder(/describe what you see/i)
-  ).toBeVisible();
+  await expect(page.getByPlaceholder(/describe what you see/i)).toBeVisible();
 
   // Farmers must be redirected away from every admin route.
   await page.goto("/admin/dashboard");
@@ -53,4 +51,93 @@ test("a farmer can download a copy of their account data", async ({ page }) => {
   const exported = JSON.parse(content);
   expect(exported.account.email).toContain("@e2e.test");
   expect(Array.isArray(exported.conversations)).toBe(true);
+});
+
+test("native auth forms never default to GET", async ({ browser }) => {
+  const page = await browser.newPage({ javaScriptEnabled: false });
+  for (const path of ["/login", "/signup", "/reset-password"]) {
+    await page.goto(path);
+    await expect(page.locator("form")).toHaveAttribute("method", "post");
+  }
+  await page.close();
+});
+
+test("mixed-case signup records one consent, rejected duplicates add none", async ({
+  page,
+  request,
+}) => {
+  const email = uniqueEmail("MiXeD");
+  await signUp(page, { email });
+  const { Pool } = await import("pg");
+  const db = new Pool({ connectionString: process.env.DATABASE_URL });
+  const count = async () =>
+    (
+      await db.query(
+        'select c.policy_version from user_consents c join "user" u on c.user_id=u.id where u.email=$1',
+        [email.toLowerCase()]
+      )
+    ).rows;
+  try {
+    const { consentVersion } = await import("./helpers");
+    await expect(count()).resolves.toEqual([{ policy_version: consentVersion }]);
+    const duplicate = await request.post("/api/auth/sign-up/email", {
+      headers: { "x-farmhack-consent": consentVersion },
+      data: {
+        email: email.toLowerCase(),
+        password: "Example-test-2026",
+        name: "Duplicate",
+      },
+    });
+    expect(duplicate.ok()).toBe(false);
+    await expect(count()).resolves.toEqual([{ policy_version: consentVersion }]);
+  } finally {
+    await db.end();
+  }
+});
+
+test("a verification link and a single-use password reset work through the test mailbox", async ({
+  page,
+  browser,
+}) => {
+  const { readFile } = await import("node:fs/promises");
+  const email = uniqueEmail("recover");
+  const link = async (part: string) => {
+    const lines = (await readFile(".next/test-mail.jsonl", "utf8"))
+      .trim()
+      .split("\n");
+    return lines
+      .map((line) => JSON.parse(line))
+      .find((entry) => entry.email === email && entry.url.includes(part))?.url;
+  };
+  await signUp(page, { email });
+  await page.goto("/profile");
+  await expect(page.locator("form")).toHaveAttribute("method", "post");
+  const verification = await page.request.get(await link("verify-email"));
+  expect(verification.ok()).toBeTruthy();
+  const recovery = await browser.newPage();
+  await recovery.goto("/login");
+  await expect(
+    recovery.getByRole("link", { name: /forgot password/i })
+  ).toBeVisible();
+  await recovery.getByRole("link", { name: /forgot password/i }).click();
+  await expect(recovery).toHaveURL(/reset-password/);
+  await recovery.getByLabel(/email address/i).fill(email);
+  await recovery.getByRole("button", { name: /send reset link/i }).click();
+  await expect(recovery.getByRole("status")).toContainText("check your email");
+  const reset = await link("/reset-password/");
+  await recovery.goto(reset);
+  const password = "Temporary-example-updated-2026";
+  await recovery.locator("input[type=password]").fill(password);
+  await recovery.getByRole("button", { name: /reset password/i }).click();
+  await expect(recovery.locator("form")).toHaveCount(0);
+  await page.goto("/profile");
+  await expect(page).toHaveURL(/login/);
+  await recovery.goto(reset);
+  await expect(recovery).toHaveURL(/error=INVALID_TOKEN/);
+  await recovery.goto("/login");
+  await recovery.getByLabel(/email address/i).fill(email);
+  await recovery.getByLabel(/^password$/i).fill(password);
+  await recovery.getByRole("button", { name: /sign in/i }).click();
+  await expect(recovery).toHaveURL(/chat/);
+  await recovery.close();
 });

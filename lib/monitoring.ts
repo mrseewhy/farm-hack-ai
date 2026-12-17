@@ -175,7 +175,7 @@ export function buildAiEvent(input: AiEventInput = {}): AiEvent {
   const modelRequested = cleanLabel(input.modelRequested, "unknown");
   const modelUsed = cleanOptionalLabel(input.modelUsed);
 
-  const fallbackAttempts = clampInt(input.fallbackAttempts, 1, MAX_ATTEMPTS, 1);
+  const fallbackAttempts = clampInt(input.fallbackAttempts, 0, MAX_ATTEMPTS, 1);
   const fallbackUsed =
     typeof input.fallbackUsed === "boolean"
       ? input.fallbackUsed

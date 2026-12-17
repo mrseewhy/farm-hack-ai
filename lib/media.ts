@@ -94,5 +94,8 @@ export async function deleteStoredImage(publicId: string): Promise<void> {
     return;
   }
 
-  await cloudinary.uploader.destroy(publicId);
+  const response = await cloudinary.uploader.destroy(publicId, { invalidate: true });
+  if (!["ok", "not found"].includes(response?.result)) {
+    throw new Error("Photo deletion was not confirmed");
+  }
 }

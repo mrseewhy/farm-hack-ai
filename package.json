@@ -8,7 +8,7 @@
     "start": "next start",
     "lint": "eslint",
     "typecheck": "next typegen && tsc --noEmit",
-    "test": "npm run test:safety && npm run test:monitoring && npm run test:guidance && npm run test:rate-limit && npm run test:follow-up && npm run test:reminders && npm run test:errors && npm run test:ops && npm run test:redteam && npm run test:eval",
+    "test": "npm run test:safety && npm run test:monitoring && npm run test:guidance && npm run test:rate-limit && npm run test:follow-up && npm run test:reminders && npm run test:errors && npm run test:ops && npm run test:redteam && npm run test:eval && npm run test:evidence",
     "test:e2e": "playwright test",
     "test:safety": "node --test --experimental-strip-types scripts/safety.test.mjs",
     "test:monitoring": "node --test --experimental-strip-types scripts/monitoring.test.mjs",
@@ -32,7 +32,8 @@
     "db:migrate": "drizzle-kit migrate",
     "db:push": "drizzle-kit push",
     "db:seed:guidance": "node --env-file-if-exists=.env --experimental-strip-types scripts/seed-guidance.mjs",
-    "auth:provision-admin": "node scripts/provision-admin.mjs"
+    "auth:provision-admin": "node scripts/provision-admin.mjs",
+    "test:evidence": "node --import ./evaluation/loader.mjs --experimental-strip-types --test scripts/evidence.test.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",

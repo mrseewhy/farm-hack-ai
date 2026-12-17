@@ -1,3 +1,4 @@
+import { hiddenReply, withdrawn } from "@/lib/review-policy";
 import { db } from "@/lib/data/dal";
 import {
   assessments,
@@ -8,10 +9,10 @@ import {
   messages,
   aiEvents,
 } from "@/lib/data/dal/schema";
-import { and, desc, eq, gte, ne, sql } from "drizzle-orm";
+import { and, desc, eq, ne, sql } from "drizzle-orm";
 import {
   assessCropHealth,
-  MODEL_CANDIDATES,
+  ProviderFailure,
   MODEL_NAME,
   MAX_HISTORY_MESSAGES,
   type AssessmentResult,
@@ -22,18 +23,13 @@ import {
   logAiEvent,
   type AiEvent,
 } from "@/lib/monitoring";
-import { buildGuidanceCitations, formatGuidanceContext } from "@/lib/guidance";
-import {
-  assessmentWindowStart,
-  dailyAssessmentLimit,
-  isDailyAssessmentLimitReached,
-} from "@/lib/rate-limit";
+import { buildGuidanceCitations, formatGuidanceContext, guidanceForDeployment } from "@/lib/guidance";
+import { reserveUsage, releaseUsage } from "@/lib/assessment-usage";
 import { aiEventToRow } from "@/lib/data/ai-event-row";
 import {
   ASSESSMENT_JOB_MAX_ATTEMPTS,
   isJobExhausted,
   nextRetryAt,
-  safeJobError,
 } from "@/lib/jobs";
 
 /**
@@ -67,8 +63,6 @@ export type ExecuteAssessmentInput = {
   conversationId: number;
   messageId: number;
   language: string;
-  /** Worker retries should not consume the farmer's daily allowance again. */
-  enforceRateLimit?: boolean;
   /** A worker failure is recorded on the job, not turned into a second job. */
   enqueueOnFailure?: boolean;
 };
@@ -152,6 +146,7 @@ async function resolveExistingAssessment(
     .select({
       id: assessments.id,
       structuredResult: assessments.structuredResult,
+      withdrawn,
       assistantMessageId: assessments.assistantMessageId,
     })
     .from(assessments)
@@ -159,6 +154,7 @@ async function resolveExistingAssessment(
     .limit(1);
 
   if (!existing) return null;
+  if (existing.withdrawn) throw new Error("This assessment has been withdrawn.");
 
   const assessment = JSON.parse(existing.structuredResult) as AssessmentResult;
   let assistantMessage: { id: number; content: string } | null = null;
@@ -206,7 +202,7 @@ export async function enqueueAssessmentRetry(input: {
   messageId: number;
   userId: string;
   language: string;
-  error: unknown;
+  failureKind: string;
 }): Promise<number> {
   const now = new Date();
   const [job] = await db
@@ -220,14 +216,15 @@ export async function enqueueAssessmentRetry(input: {
       attempts: 0,
       maxAttempts: ASSESSMENT_JOB_MAX_ATTEMPTS,
       availableAt: now,
-      lastError: safeJobError(input.error),
+      lastError: input.failureKind,
     })
     .onConflictDoUpdate({
       target: assessmentJobs.messageId,
       set: {
         status: "queued",
+        attempts: 0,
         availableAt: now,
-        lastError: safeJobError(input.error),
+        lastError: input.failureKind,
         updatedAt: now,
         completedAt: null,
       },
@@ -251,12 +248,14 @@ export async function executeAssessment(
       id: messages.id,
       conversationId: messages.conversationId,
       content: messages.content,
+      role: messages.role,
+      language: messages.language,
     })
     .from(messages)
     .where(eq(messages.id, input.messageId))
     .limit(1);
 
-  if (message.length === 0) {
+  if (!message.length || message[0].role !== "user") {
     throw new Error("Message not found");
   }
 
@@ -274,6 +273,8 @@ export async function executeAssessment(
     throw new Error("Access denied to conversation");
   }
 
+  input = { ...input, language: message[0].language };
+
   // Do not reassess a message that already has an assessment.
   const existing = await resolveExistingAssessment(
     input.conversationId,
@@ -282,36 +283,24 @@ export async function executeAssessment(
   );
   if (existing) return existing;
 
-  // Per-user abuse and cost control, after idempotency so a retry of an
-  // already-assessed message never consumes the allowance.
-  if (input.enforceRateLimit !== false) {
-    const limit = dailyAssessmentLimit();
-    const [{ count: recentAssessments }] = await db
-      .select({ count: sql<number>`count(*)::int` })
-      .from(assessments)
-      .innerJoin(
-        conversations,
-        eq(assessments.conversationId, conversations.id)
-      )
-      .where(
-        and(
-          eq(conversations.userId, input.userId),
-          gte(assessments.createdAt, assessmentWindowStart())
-        )
-      );
-
-    if (isDailyAssessmentLimitReached(Number(recentAssessments), limit)) {
-      console.warn(
-        `AI assessment limit reached for user ${input.userId}: ${recentAssessments}/${limit} in the last 24 hours.`
-      );
-      throw new Error(
-        "Daily AI assessment limit reached. Please try again later."
-      );
+  const lease = await reserveUsage(input.userId, input.messageId);
+  try {
+    return await runReservedAssessment(input, message[0].content, conversation[0].crop);
+  } finally {
+    try {
+      await releaseUsage(input.messageId, lease);
+    } catch {
+      // The bounded lease expires even if the database briefly goes away.
+      console.error("Could not release assessment reservation");
     }
   }
+}
 
-  const symptoms = message[0].content;
-
+async function runReservedAssessment(
+  input: ExecuteAssessmentInput,
+  symptoms: string,
+  plant: string
+): Promise<AssessmentRunResult> {
   const attachedImages = await db
     .select({ secureUrl: messageImages.secureUrl })
     .from(messageImages)
@@ -324,10 +313,11 @@ export async function executeAssessment(
     .where(
       and(
         eq(messages.conversationId, input.conversationId),
-        ne(messages.id, input.messageId)
+        sql`${messages.id} < ${input.messageId}`,
+        sql`not ${hiddenReply}`
       )
     )
-    .orderBy(desc(messages.createdAt))
+    .orderBy(desc(messages.id))
     .limit(MAX_HISTORY_MESSAGES);
 
   const history = priorTurns.reverse().map((turn) => ({
@@ -335,12 +325,11 @@ export async function executeAssessment(
     content: turn.content,
   }));
 
-  const plant = conversation[0].crop;
 
   // Retrieval is scoped to the exact plant. Curated guidance currently exists
   // only for tomato, so an unspecified or other plant gets no reference block
   // rather than tomato advice applied to the wrong crop.
-  const guidanceArticles =
+  const published =
     plant === "plant"
       ? []
       : await db
@@ -366,9 +355,11 @@ export async function executeAssessment(
             )
           );
 
+  const guidanceArticles = guidanceForDeployment(published);
   const guidanceContext = formatGuidanceContext(guidanceArticles);
   const guidanceCitations = buildGuidanceCitations(guidanceArticles);
 
+  const startedAt = Date.now();
   let aiResult: Awaited<ReturnType<typeof assessCropHealth>>;
   try {
     aiResult = await assessCropHealth({
@@ -378,10 +369,12 @@ export async function executeAssessment(
       plant,
       guidanceContext,
       guidanceCitations,
+      requireExpertGuidance: process.env.REQUIRE_EXPERT_GUIDANCE === "1",
       history,
     });
   } catch (error) {
-    const failureKind = classifyProviderFailure(
+    const attempts = error instanceof ProviderFailure ? error.attempts : 1;
+    const failureKind = error instanceof ProviderFailure ? error.kind : classifyProviderFailure(
       error instanceof Error ? error.message : String(error)
     );
 
@@ -392,8 +385,10 @@ export async function executeAssessment(
         eventType: "assessment",
         modelRequested: MODEL_NAME,
         modelUsed: null,
-        fallbackAttempts: MODEL_CANDIDATES.length,
-        fallbackUsed: MODEL_CANDIDATES.length > 1,
+        fallbackAttempts: attempts,
+        fallbackUsed: attempts > 1,
+        latencyMs: Date.now() - startedAt,
+        imageTotal: images.length,
         validationOutcome: "invalid",
         outcome: "error",
         failureKind,
@@ -408,7 +403,7 @@ export async function executeAssessment(
           messageId: input.messageId,
           userId: input.userId,
           language: input.language,
-          error,
+          failureKind,
         });
 
         return {
@@ -417,8 +412,8 @@ export async function executeAssessment(
           conversationId: input.conversationId,
           messageId: input.messageId,
         };
-      } catch (queueError) {
-        console.error("Failed to enqueue assessment retry:", queueError);
+      } catch {
+        console.error("Failed to enqueue assessment retry");
       }
     }
 
@@ -517,11 +512,20 @@ type ClaimedJob = {
  */
 export async function claimAssessmentJobs(limit = 5): Promise<ClaimedJob[]> {
   const safeLimit = Math.min(25, Math.max(1, Math.trunc(limit)));
+  // Interrupted final attempts must leave running state too.
+  await db.execute(sql`
+    update assessment_jobs set status = 'dead', completed_at = now(), updated_at = now(),
+      last_error = 'Worker lease expired'
+    where status = 'running' and updated_at < now() - interval '4 minutes'
+      and attempts >= max_attempts
+  `);
   const result = await db.execute(sql`
     WITH claimed AS (
       SELECT id
       FROM assessment_jobs
-      WHERE status = 'queued' AND available_at <= now()
+      WHERE (status = 'queued' AND available_at <= now())
+         OR (status = 'running' AND updated_at < now() - interval '4 minutes'
+             AND attempts < max_attempts)
       ORDER BY available_at ASC
       LIMIT ${safeLimit}
       FOR UPDATE SKIP LOCKED
@@ -554,7 +558,7 @@ export type JobProcessSummary = {
 export async function processAssessmentJobs(
   limit = 5
 ): Promise<JobProcessSummary> {
-  const jobs = await claimAssessmentJobs(limit);
+  const deadline = Date.now() + 195_000;
   const summary: JobProcessSummary = {
     processed: 0,
     succeeded: 0,
@@ -562,7 +566,15 @@ export async function processAssessmentJobs(
     dead: 0,
   };
 
-  for (const job of jobs) {
+  // Claim only work we are about to start, leaving time for one slow turn.
+  while (summary.processed < Math.min(25, limit) && Date.now() < deadline) {
+    const [job] = await claimAssessmentJobs(1);
+    if (!job) break;
+    const ownClaim = and(
+      eq(assessmentJobs.id, job.id),
+      eq(assessmentJobs.status, "running"),
+      eq(assessmentJobs.attempts, job.attempts)
+    );
     summary.processed += 1;
     try {
       await executeAssessment({
@@ -570,7 +582,6 @@ export async function processAssessmentJobs(
         conversationId: job.conversation_id,
         messageId: job.message_id,
         language: job.language,
-        enforceRateLimit: false,
         enqueueOnFailure: false,
       });
 
@@ -582,10 +593,10 @@ export async function processAssessmentJobs(
           updatedAt: new Date(),
           lastError: null,
         })
-        .where(eq(assessmentJobs.id, job.id));
+        .where(ownClaim);
       summary.succeeded += 1;
     } catch (error) {
-      const message = safeJobError(error);
+      const message = error instanceof ProviderFailure ? error.kind : "Assessment could not complete";
       if (isJobExhausted(job.attempts, job.max_attempts)) {
         await db
           .update(assessmentJobs)
@@ -595,7 +606,7 @@ export async function processAssessmentJobs(
             updatedAt: new Date(),
             completedAt: new Date(),
           })
-          .where(eq(assessmentJobs.id, job.id));
+          .where(ownClaim);
         summary.dead += 1;
       } else {
         await db
@@ -606,7 +617,7 @@ export async function processAssessmentJobs(
             lastError: message,
             updatedAt: new Date(),
           })
-          .where(eq(assessmentJobs.id, job.id));
+          .where(ownClaim);
         summary.retried += 1;
       }
       console.error(

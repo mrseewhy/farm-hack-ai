@@ -11,6 +11,7 @@ import assert from "node:assert/strict";
 
 import {
   normalizeProvenance,
+  guidanceForDeployment,
   validatePublication,
   publicationWarnings,
   isPublishable,
@@ -196,4 +197,10 @@ test("citations and prompt context agree on which entries were supplied", () => 
     usableGuidanceArticles(articles).length
   );
   assert.equal(buildGuidanceCitations([]).length, 0);
+});
+
+test("expert-only pilot excludes unreviewed guidance even if already published", () => {
+  assert.deepEqual(guidanceForDeployment([sourceBacked, expertReviewed], true), [expertReviewed]);
+  assert.ok(validatePublication(sourceBacked, true).length);
+  assert.ok(validatePublication({...expertReviewed, reviewedAt:"invalid"}, true).length);
 });

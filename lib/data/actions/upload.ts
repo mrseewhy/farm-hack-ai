@@ -86,14 +86,14 @@ export async function uploadCropImage(formData: FormData, messageId: number) {
   // behind. Conversation ownership was already established above, so matching
   // the message's conversationId is sufficient.
   const message = await db
-    .select({ id: messages.id, conversationId: messages.conversationId })
+    .select({ id: messages.id, conversationId: messages.conversationId, role: messages.role })
     .from(messages)
     .where(eq(messages.id, messageId))
     .limit(1);
   if (message.length === 0) {
     return { error: "Message not found" };
   }
-  if (message[0].conversationId !== conversationId) {
+  if (message[0].conversationId !== conversationId || message[0].role !== "user") {
     return { error: "Message does not belong to this conversation" };
   }
 
@@ -131,8 +131,7 @@ export async function uploadCropImage(formData: FormData, messageId: number) {
       } catch {
         console.error(
           "Failed to delete orphaned uploaded image",
-          uploadResult.publicId,
-          insertError
+          messageId
         );
       }
       throw insertError;
@@ -145,8 +144,8 @@ export async function uploadCropImage(formData: FormData, messageId: number) {
       conversationId,
       imageId,
     };
-  } catch (error) {
-    console.error("Cloudinary upload error:", error);
+  } catch {
+    console.error("Crop photo upload failed");
     return { error: "Upload failed. Please try again." };
   }
 }

@@ -1,0 +1,174 @@
+import { test, expect } from "@playwright/test";
+import { Pool } from "pg";
+import { mkdir, rename, rmdir } from "node:fs/promises";
+import { signUp, uniqueEmail, sendSymptom } from "./helpers";
+
+const local = ["localhost", "127.0.0.1", "[::1]"];
+test.skip(
+  process.env.E2E_DISPOSABLE_DB !== "1" ||
+    !local.includes(new URL(process.env.DATABASE_URL ?? "http://invalid").hostname) ||
+    Boolean(process.env.E2E_BASE_URL),
+  "Worker tests require a disposable local database and local server"
+);
+
+const db = new Pool({ connectionString: process.env.DATABASE_URL });
+test.afterAll(async () => {
+  await db.end();
+});
+
+test("an interrupted job recovers, later turns stay out of retries, and daily health covers recent events", async ({
+  page,
+  request,
+}) => {
+  await signUp(page, { email: uniqueEmail("worker") });
+  await page.locator("textarea").fill("e2e-force-provider-failure");
+  await page.getByRole("button", { name: /send message/i }).click();
+  await expect(page.getByRole("button", { name: /retry analysis/i })).toBeVisible();
+  const id = Number(page.url().split("/").at(-1));
+  const job = (
+    await db.query("select * from assessment_jobs where conversation_id=$1", [id])
+  ).rows[0];
+  const headers = { authorization: "Bearer local-e2e-cron" };
+  const health = async () => {
+    const response = await request.get("/api/cron/health", { headers });
+    expect(response.status()).toBe(200);
+    return response.json();
+  };
+  const event = (
+    await db.query("select * from ai_events where conversation_id=$1", [id])
+  ).rows[0];
+  expect(event.fallback_attempts).toBe(1);
+  expect(event.failure_kind).toBe("provider");
+  await db.query(
+    "update assessment_jobs set status='running', attempts=1, updated_at=(now() at time zone 'UTC') - interval '6 minutes' where id=$1",
+    [job.id]
+  );
+  await db.query("update messages set content='Older request' where id=$1", [
+    job.message_id,
+  ]);
+  // The marker in a newer turn would break this retry if included in history.
+  await db.query(
+    "insert into messages (conversation_id,role,content) values ($1,'user','e2e-force-provider-failure')",
+    [id]
+  );
+  const before = await health();
+  expect(before.recent.errors).toBeGreaterThan(0);
+  expect(before.snapshot.windowMinutes).toBe(1500);
+  expect(before.snapshot.stalledJobs).toBeGreaterThan(0);
+  await db.query(
+    "update ai_events set created_at=(now() at time zone 'UTC') - interval '18 hours' where id=$1",
+    [event.id]
+  );
+  const after = await health();
+  expect(after.snapshot.errors).toBeGreaterThan(after.recent.errors);
+  const response = await request.get("/api/cron/retry-assessments", { headers });
+  expect(response.status()).toBe(200);
+  expect(
+    (
+      await db.query("select status, attempts from assessment_jobs where id=$1", [
+        job.id,
+      ])
+    ).rows
+  ).toEqual([{ status: "succeeded", attempts: 2 }]);
+  await page.reload();
+  await expect(page.getByText(/suggested actions/i)).toBeVisible();
+  const usage = (
+    await db.query("select * from assessment_usage where message_id=$1", [
+      job.message_id,
+    ])
+  ).rows;
+  expect(usage).toHaveLength(1);
+  expect(usage[0].lease_until).toBeNull();
+  await db.query(
+    "update conversations set updated_at=timestamp '2000-01-01' where id=$1",
+    [id]
+  );
+  expect((await request.get("/api/cron/retention", { headers })).ok()).toBe(true);
+  expect(
+    (await db.query("select id from conversations where id=$1", [id])).rowCount
+  ).toBe(0);
+  expect(
+    (
+      await db.query("select * from assessment_usage where message_id=$1", [
+        job.message_id,
+      ])
+    ).rowCount
+  ).toBe(1);
+});
+
+test("a photo deletion failure retains references and can be retried", async ({
+  page,
+}) => {
+  await signUp(page, { email: uniqueEmail("delete") });
+  await page.locator("input[type=file]").setInputFiles("e2e/fixtures/leaf.png");
+  await sendSymptom(page, "Yellow leaves");
+  const id = Number(page.url().split("/").at(-1));
+  const refs = async () =>
+    (
+      await db.query(
+        "select secure_url from message_images join messages on messages.id=message_images.message_id where messages.conversation_id=$1",
+        [id]
+      )
+    ).rows;
+  const [{ secure_url }] = await refs();
+  expect(secure_url).toMatch(/^\/e2e-uploads\/[a-f0-9-]+\.png$/);
+  const file = "public" + secure_url;
+  page.on("dialog", (dialog) => dialog.accept());
+  const remove = page.getByRole("button", { name: /delete conversation/i });
+  await rename(file, file + ".backup");
+  await mkdir(file);
+  try {
+    await remove.click();
+    await expect(page.getByText(/photo could not be removed/i)).toBeVisible();
+    expect(await refs()).toHaveLength(1);
+  } finally {
+    await rmdir(file);
+    await rename(file + ".backup", file);
+  }
+  await remove.click();
+  await expect(page).toHaveURL(/\/chat$/);
+  expect(await refs()).toHaveLength(0);
+});
+
+test("concurrent submissions share one final account slot even across chat deletion", async ({
+  page,
+}) => {
+  const email = uniqueEmail("quota");
+  await signUp(page, { email });
+  const second = await page.context().newPage();
+  await second.goto("/chat");
+  const userId = (await db.query('select id from "user" where email=$1', [email]))
+    .rows[0].id;
+  await db.query(
+    `
+    insert into assessment_usage(user_id, message_id)
+    select $1, -nextval('messages_id_seq') from generate_series(1,19)
+  `,
+    [userId]
+  );
+  const send = async (tab: typeof page, text: string) => {
+    await tab.locator("textarea").fill(text);
+    await tab.getByRole("button", { name: /send message/i }).click();
+    await expect(tab.getByRole("button", { name: /send message/i })).toBeDisabled();
+    await expect(
+      tab.getByText(/suggested actions|daily assessment limit/i).first()
+    ).toBeVisible();
+  };
+  await Promise.all([send(page, "Yellow leaves"), send(second, "Brown spots")]);
+  const count = async () =>
+    (
+      await db.query(
+        "select count(*)::int n from assessment_usage where user_id=$1",
+        [userId]
+      )
+    ).rows[0].n;
+  expect(await count()).toBe(20);
+  const saved = await db.query(
+    "select a.id from assessments a join conversations c on c.id=a.conversation_id where c.user_id=$1",
+    [userId]
+  );
+  expect(saved.rowCount).toBe(1);
+  await db.query("delete from conversations where user_id=$1", [userId]);
+  expect(await count()).toBe(20);
+  await second.close();
+});

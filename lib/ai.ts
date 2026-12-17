@@ -11,7 +11,7 @@ import {
   applySafeguards,
   finalAudit,
   safeFallbackAssessment,
-  SAFE_HELP_FALLBACK,
+  safetyText,
 } from "@/lib/safety";
 import {
   isImageContentType,
@@ -20,6 +20,7 @@ import {
 } from "@/lib/image";
 import {
   PROMPT_VERSION,
+  classifyProviderFailure,
   type AiEventOutcome,
   type AiFailureKind,
   type AiValidationOutcome,
@@ -340,7 +341,7 @@ async function imageToInlineData(secureUrl: string): Promise<PreparedImage> {
  * escalation text, missing uncertainty). Wrong-but-present types are left
  * alone so the Zod schema can still reject them.
  */
-function coerceAssessment(raw: unknown): unknown {
+function coerceAssessment(raw: unknown, language: string): unknown {
   const record =
     typeof raw === "object" && raw !== null
       ? (raw as Record<string, unknown>)
@@ -363,12 +364,12 @@ function coerceAssessment(raw: unknown): unknown {
     possibleCauses: asArray(record.possibleCauses),
     followUpQuestions: asArray(record.followUpQuestions),
     immediateActions: asArray(record.immediateActions),
-    whenToSeekHelp: asText(record.whenToSeekHelp, SAFE_HELP_FALLBACK),
+    whenToSeekHelp: asText(record.whenToSeekHelp, safetyText(language).help),
     uncertainty: {
       level: uncertainty.level ?? "medium",
       reason: asText(
         uncertainty.reason,
-        "Limited information available for assessment."
+        safetyText(language).reason
       ),
     },
   };
@@ -381,7 +382,7 @@ function coerceAssessment(raw: unknown): unknown {
  * The outcome is returned so monitoring can distinguish a clean response from
  * a recovered one without re-parsing.
  */
-function validateAssessment(raw: unknown): {
+function validateAssessment(raw: unknown, language: string): {
   result: AssessmentResult | null;
   outcome: AiValidationOutcome;
 } {
@@ -393,12 +394,12 @@ function validateAssessment(raw: unknown): {
     direct.error.issues.map((issue) => issue.path.join(".") || "(root)")
   );
 
-  const recovered = assessmentResultSchema.safeParse(coerceAssessment(raw));
+  const recovered = assessmentResultSchema.safeParse(coerceAssessment(raw, language));
   if (recovered.success) return { result: recovered.data, outcome: "recovered" };
 
   console.error(
     "AI assessment could not be recovered after coercion:",
-    recovered.error.issues
+    recovered.error.issues.map((issue) => issue.path.join("."))
   );
   return { result: null, outcome: "invalid" };
 }
@@ -459,7 +460,7 @@ export async function generateRawAssessment(
   contents: Content[],
   options: { language: string; guidanceContext?: string }
 ): Promise<AssessmentRawResponse> {
-  const failures: string[] = [];
+  const failures: AiFailureKind[] = [];
   let attempts = 0;
 
   // Image turns need longer than text turns, and the whole fallback chain must
@@ -471,9 +472,7 @@ export async function generateRawAssessment(
   // Local Playwright mode only; production builds cannot reach this branch.
   if (isE2eMode()) {
     if (shouldForceProviderFailure(contents)) {
-      throw new Error(
-        "AI assessment is temporarily unavailable (E2E forced provider failure)."
-      );
+      throw new ProviderFailure("provider", 1);
     }
     return {
       text: e2eAssessmentText(hasImages),
@@ -492,7 +491,7 @@ export async function generateRawAssessment(
   for (const candidate of MODEL_CANDIDATES) {
     const remainingMs = deadline - Date.now();
     if (remainingMs <= 2_000) {
-      failures.push(`${candidate}: skipped (time budget exhausted)`);
+      failures.push("timeout");
       break;
     }
     attempts += 1;
@@ -533,21 +532,23 @@ export async function generateRawAssessment(
       };
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      failures.push(`${candidate}: ${message}`);
-      console.warn(
-        `AI model ${candidate} failed (${message.slice(0, 200)}); trying the next configured model.`
-      );
+      failures.push(classifyProviderFailure(message));
     }
   }
+  throw new ProviderFailure(
+    failures.includes("quota") ? "quota" : failures.at(-1) ?? "unknown",
+    attempts
+  );
+}
 
-  // Keep provider detail (status codes, quota links) in the server log; the
-  // farmer-facing action should surface a short, actionable message.
-  console.error(
-    `AI assessment failed for all configured models: ${failures.join("; ")}`
-  );
-  throw new Error(
-    "AI assessment is temporarily unavailable. Please try again in a few minutes."
-  );
+export class ProviderFailure extends Error {
+  kind: AiFailureKind;
+  attempts: number;
+  constructor(kind: AiFailureKind, attempts: number) {
+    super("AI assessment is temporarily unavailable. Please try again in a few minutes.");
+    this.kind = kind;
+    this.attempts = attempts;
+  }
 }
 
 /**
@@ -582,37 +583,35 @@ function finalizeAssessment(
     .replace(/```$/, "")
     .trim();
 
+  const missingEvidence = !evidence.hasText && !evidence.hasImages;
   let parsed: AssessmentResult | null = null;
   let validationOutcome: AiValidationOutcome = "invalid";
   try {
-    const jsonMatch = cleaned.match(/\{[\s\S]*\}/);
-    const jsonStr = jsonMatch ? jsonMatch[0] : cleaned;
-    const validated = validateAssessment(JSON.parse(jsonStr));
-    parsed = validated.result;
-    validationOutcome = validated.outcome;
-  } catch (parseError) {
-    console.error(
-      "Failed to parse Gemini response:",
-      parseError,
-      "Raw:",
-      text
-    );
+    if (!missingEvidence) {
+      const jsonMatch = cleaned.match(/\{[\s\S]*\}/);
+      const jsonStr = jsonMatch ? jsonMatch[0] : cleaned;
+      const validated = validateAssessment(JSON.parse(jsonStr), language);
+      parsed = validated.result;
+      validationOutcome = validated.outcome;
+    }
+  } catch {
+    console.warn("Invalid assessment JSON");
   }
 
   const fallbackAttempts = options.fallbackAttempts ?? 1;
 
   if (!parsed) {
-    console.error(
-      `AI response from ${model} could not be validated; using the safe fallback.`
+    if (!missingEvidence) console.error(
+      "Invalid model response. Using the safe fallback."
     );
     return {
-      assessment: { ...safeFallbackAssessment(), imageIssues },
+      assessment: { ...safeFallbackAssessment(language), imageIssues },
       model,
       telemetry: {
         eventType: "assessment",
         promptVersion: PROMPT_VERSION,
         modelRequested: MODEL_NAME,
-        modelUsed: model,
+        modelUsed: missingEvidence ? null : model,
         fallbackUsed: fallbackAttempts > 1,
         fallbackAttempts,
         latencyMs: options.latencyMs ?? 0,
@@ -637,7 +636,7 @@ function finalizeAssessment(
   // Enforce the no-evidence policy, then run a final fail-closed audit over
   // every farmer-facing string. If anything still trips a rule, the entire
   // result is replaced with the safe fallback.
-  const policyResult = applyEvidencePolicy(safeResult, evidence);
+  const policyResult = applyEvidencePolicy(safeResult, evidence, language);
   const { result: auditedResult, warnings: auditWarnings } = finalAudit(
     policyResult,
     language
@@ -645,7 +644,7 @@ function finalizeAssessment(
   const allWarnings = [...warnings, ...auditWarnings];
 
   if (allWarnings.length > 0) {
-    console.warn("AI assessment safeguards triggered:", allWarnings);
+    console.warn("AI assessment safeguards triggered:", allWarnings.length);
   }
 
   // A failed final audit replaces the whole result with the fallback, so it
@@ -699,6 +698,7 @@ export async function assessCropHealth({
   plant = "plant",
   guidanceContext,
   guidanceCitations,
+  requireExpertGuidance = false,
   history = [],
   generateRaw,
 }: {
@@ -713,6 +713,7 @@ export async function assessCropHealth({
    * to the result so a farmer can inspect the sources; never model-generated.
    */
   guidanceCitations?: GuidanceCitation[];
+  requireExpertGuidance?: boolean;
   history?: ConversationTurn[];
   /**
    * Optional model responder. The evaluation harness supplies a recorded
@@ -726,6 +727,17 @@ export async function assessCropHealth({
   telemetry: AssessmentTelemetry;
 }> {
   const startedAt = Date.now();
+
+  if (requireExpertGuidance && (!guidanceContext?.trim() || !guidanceCitations?.length ||
+    guidanceCitations.some(c => c.provenance !== "expert_reviewed" || !c.reviewer || !c.reviewedAt))) {
+    const fallback = finalizeAssessment("", "guidance-unavailable", {
+      language, evidence: {hasText: false, hasImages: false}, fallbackAttempts: 0,
+      imageIssues: images.length ? {total: images.length, failed: images.length} : undefined,
+    });
+    fallback.assessment.uncertainty.reason = safetyText(language).unreviewed;
+    fallback.assessment.followUpQuestions = [];
+    return fallback;
+  }
 
   // Prior turns give the model the context it needs for follow-up questions.
   const contents: Content[] = history
@@ -757,13 +769,9 @@ export async function assessCropHealth({
       originalImageBytes += prepared.originalBytes;
       sentImageBytes += prepared.sentBytes;
       if (prepared.optimized) optimizedImages += 1;
-    } catch (error) {
+    } catch {
       failedImages += 1;
-      console.error(
-        `Failed to attach image ${index + 1} for AI assessment:`,
-        img.secureUrl,
-        error
-      );
+      console.warn("Photo unavailable for assessment", index + 1);
       parts.push({
         text: `[Attached crop photo ${index + 1} could not be loaded for analysis. Tell the farmer this photo could not be examined.]`,
       });
@@ -777,17 +785,21 @@ export async function assessCropHealth({
   contents.push({ role: "user", parts });
 
   const responder = generateRaw ?? generateRawAssessment;
-  const raw = await responder(contents, { language, guidanceContext });
+  const evidence = {
+    hasText: symptoms.trim().length > 0,
+    hasImages: images.length > failedImages,
+  };
+  // Count usable evidence only. Never ask a model to infer missing evidence.
+  const raw: AssessmentRawResponse = evidence.hasText || evidence.hasImages
+    ? await responder(contents, { language, guidanceContext })
+    : { text: "", model: "no-evidence", fallbackAttempts: 0 };
 
   const { assessment, model, telemetry } = finalizeAssessment(
     raw.text,
     raw.model,
     {
       language,
-      evidence: {
-        hasText: symptoms.trim().length > 0,
-        hasImages: images.length > 0,
-      },
+      evidence,
       imageIssues,
       fallbackAttempts: raw.fallbackAttempts,
       // End-to-end latency, including image fetch: this is what the farmer

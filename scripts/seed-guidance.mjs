@@ -56,7 +56,7 @@ async function main() {
   // Pre-flight the provenance gate so a bad collection can never be published.
   if (publish) {
     for (const a of prepared) {
-      const errors = validatePublication(a);
+      const errors = validatePublication(a, process.env.REQUIRE_EXPERT_GUIDANCE === "1");
       if (errors.length > 0) {
         throw new Error(`Refusing to publish "${a.problem}": ${errors.join(" ")}`);
       }

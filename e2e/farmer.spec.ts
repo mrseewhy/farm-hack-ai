@@ -44,14 +44,10 @@ test("a farmer can attach a crop photo and get an image-aware assessment", async
 
   // The fixture reports the attached photo as evidence in observed signs,
   // proving the upload reached the assessment path rather than being ignored.
-  await expect(
-    page.getByText(/test crop photo was attached/i)
-  ).toBeVisible();
+  await expect(page.getByText(/test crop photo was attached/i)).toBeVisible();
 });
 
-test("a provider failure keeps the message and offers a retry", async ({
-  page,
-}) => {
+test("a provider failure keeps the message and offers a retry", async ({ page }) => {
   await signUp(page, { email: uniqueEmail("retry") });
 
   // The marker is honoured only under E2E_MODE (see lib/e2e.ts), so this
@@ -66,4 +62,82 @@ test("a provider failure keeps the message and offers a retry", async ({
     page.getByText(/your message is saved and will be retried/i)
   ).toBeVisible({ timeout: 60_000 });
   await expect(page.getByRole("button", { name: /retry analysis/i })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("button", { name: /retry analysis/i })).toBeVisible();
+  await page.getByRole("button", { name: /retry analysis/i }).click();
+  await expect(page.getByRole("button", { name: /retry analysis/i })).toBeEnabled();
+});
+
+test("empty chat fits the screen, scrolls to the notice and supports a photo-only turn", async ({
+  page,
+}, testInfo) => {
+  await signUp(page, { email: uniqueEmail("small-screen") });
+  for (const [width, height] of [
+    [375, 667],
+    [390, 844],
+    [1366, 768],
+    [320, 520],
+  ]) {
+    await page.setViewportSize({ width, height });
+    const main = page.locator("main");
+    await main.evaluate((el) => {
+      el.scrollTop = 0;
+    });
+    const bounds = await main.boundingBox();
+    const heading = await page.locator("h1").boundingBox();
+    const composer = await page.locator("textarea").boundingBox();
+    expect(heading!.y).toBeGreaterThanOrEqual(bounds!.y);
+    expect(bounds!.y + bounds!.height).toBeLessThanOrEqual(composer!.y);
+    expect(composer!.y + composer!.height).toBeLessThan(height);
+    expect(await main.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    await page.screenshot({ path: testInfo.outputPath("chat-" + width + ".png") });
+    const notice = main.getByText(/preliminary AI guidance/i);
+    await notice.scrollIntoViewIfNeeded();
+    await expect(notice).toBeInViewport({ ratio: 0.95 });
+  }
+  await page
+    .locator("input[type=file]")
+    .setInputFiles(path.join("e2e", "fixtures", "leaf.png"));
+  await expect(page.getByAltText("Crop photo")).toBeVisible();
+  await page.getByRole("button", { name: /send message/i }).click();
+  await expect(page.getByText(/test crop photo was attached/i)).toBeVisible();
+  await page.reload();
+  await expect(page.locator("header")).toContainText("Crop photo");
+});
+
+test("language choice survives reload and updates the document and profile controls", async ({
+  page,
+}) => {
+  await signUp(page, { email: uniqueEmail("language") });
+  await page.goto("/profile");
+  for (const [language, code] of [
+    ["Yoruba", "yo"],
+    ["Hausa", "ha"],
+    ["Igbo", "ig"],
+    ["English", "en"],
+  ]) {
+    await page.locator("#preferred-language").selectOption(language);
+    await expect(page.locator("html")).toHaveAttribute("lang", code);
+    await page.reload();
+    await expect(page.locator("#preferred-language")).toHaveValue(language);
+    await expect(page.locator("html")).toHaveAttribute("lang", code);
+    await expect(page.getByText("Download my data")).toHaveCount(
+      code === "en" ? 1 : 0
+    );
+  }
+});
+
+test("an unusable photo alone produces a resubmission request without invented findings", async ({
+  page,
+}) => {
+  await signUp(page, { email: uniqueEmail("tiny") });
+  await page
+    .locator("input[type=file]")
+    .setInputFiles("evaluation/images/tiny-real.png");
+  await page.getByRole("button", { name: /send message/i }).click();
+  await expect(page.getByText(/there is not enough evidence/i)).toBeVisible();
+  await expect(page.getByText(/clearer photo/i).first()).toBeVisible();
+  await expect(page.getByText(/remove the most affected leaves/i)).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByText(/there is not enough evidence/i)).toBeVisible();
 });

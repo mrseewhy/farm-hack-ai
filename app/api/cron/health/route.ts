@@ -32,8 +32,16 @@ export async function GET(request: Request) {
     );
   }
 
-  const snapshot = await getOperationalSnapshot(60);
-  const alerts = evaluateAlerts(snapshot);
+  // Include a full daily cycle plus scheduler jitter. Preserve the one-hour
+  // thresholds for recent spikes and deduplicate alerts across both windows.
+  const [snapshot, recent] = await Promise.all([
+    getOperationalSnapshot(25 * 60), getOperationalSnapshot(60),
+  ]);
+  const alerts = evaluateAlerts(recent);
+  const recentKeys = new Set(alerts.map(alert => alert.key));
+  for (const alert of evaluateAlerts(snapshot)) {
+    if (!recentKeys.has(alert.key)) alerts.push(alert);
+  }
   const now = new Date();
 
   let suppressed = 0;
@@ -91,7 +99,7 @@ export async function GET(request: Request) {
           metric: alert.metric,
           value: alert.value,
           threshold: alert.threshold,
-          windowMinutes: snapshot.windowMinutes,
+          windowMinutes: recentKeys.has(alert.key) ? recent.windowMinutes : snapshot.windowMinutes,
           delivered: false,
         }))
       )
@@ -121,6 +129,7 @@ export async function GET(request: Request) {
     {
       ok: true,
       snapshot,
+      recent,
       alertsFired: toFire.map((alert) => alert.key),
       suppressed,
       delivered,

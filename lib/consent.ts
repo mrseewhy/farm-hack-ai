@@ -6,16 +6,9 @@
  * value to Better Auth; the user-create hook rejects signups without it and
  * writes an append-only consent record.
  */
-export const CONSENT_POLICY_VERSION = "2026-11-07";
+export const CONSENT_POLICY_VERSION = "2026-12-18";
 
 export const DATA_PROCESSING_CONSENT = "data_processing";
-
-export const CONSENT_PURPOSES = [
-  "Create crop conversations and store the text and photos you send",
-  "Send text and photos to the AI provider to produce a crop assessment",
-  "Store metadata-only operational telemetry (no farmer text or photos)",
-  "Email you a follow-up reminder if you opt in to feedback requests",
-] as const;
 
 /**
  * Header the signup form sends alongside the Better Auth request.

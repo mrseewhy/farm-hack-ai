@@ -159,6 +159,16 @@ export const aiEvents = pgTable("ai_events", {
   index("ai_events_failure_kind_idx").on(table.failureKind),
 ]);
 
+export const assessmentUsage = pgTable("assessment_usage", {
+  // Intentionally independent of chat deletion. Retain only the rolling window.
+  messageId: integer("message_id").primaryKey(),
+  userId: text("user_id").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  leaseUntil: timestamp("lease_until", { withTimezone: true }),
+}, (table) => [
+  index("assessment_usage_user_time_idx").on(table.userId, table.createdAt),
+]);
+
 /**
  * Retry-later queue for assessments whose provider chain failed.
  *
@@ -407,6 +417,7 @@ export const tables = {
   adminAuditEvents,
   aiEvents,
   assessmentJobs,
+  assessmentUsage,
   userConsents,
   safetyReviews,
   errorEvents,

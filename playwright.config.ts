@@ -41,6 +41,12 @@ export default defineConfig({
     timeout: 180_000,
     env: {
       E2E_MODE: "1",
+      REQUIRE_EXPERT_GUIDANCE: "0",
+      ALERT_WEBHOOK_URL: "",
+      RESEND_API_KEY: "",
+      ALERT_EMAIL_TO: "",
+      CRON_SECRET: "local-e2e-cron",
+      AI_MAX_ASSESSMENTS_PER_DAY: "20",
       E2E_BASE_URL: baseURL,
       BETTER_AUTH_URL: baseURL,
       ...(process.env.DATABASE_URL

@@ -42,16 +42,16 @@ remain visible in admin telemetry.
 - **Google Gemini** via `@google/generative-ai`
 - **Cloudinary** for crop photo storage
 - **Zod** for structured AI output validation and server-action input validation
-- **Resend** utility, currently unused because email verification is disabled
+- **Resend** for configured account email and optional operational alerts
 
 ## Getting started
 
-Requirements: Node.js 20+, a PostgreSQL database, and (for AI features) a Gemini API key.
+Requirements: Node.js 22.23+, a PostgreSQL database, and (for AI features) a Gemini API key.
 
 ```bash
 npm install
 # Create a local .env with the variables listed below (it is git-ignored).
-npm run db:generate    # only after changing lib/data/dal/schema.ts
+npm run db:migrate:auth  # install the Better Auth tables first
 npm run db:migrate
 npm run db:seed:guidance
 npm run dev
@@ -79,10 +79,10 @@ Open <http://localhost:3000>. `/` redirects by session role.
 
 ## Engineering and operations
 
-These are the engineering controls around the product, not features. Local
-verification on 2026-11-07: **118 unit tests**, **7 Playwright journeys** against
-local PostgreSQL, TypeScript, ESLint, and a production build all pass. The
-GitHub Actions workflow itself has not yet run on a hosted runner.
+Local verification on 2026-12-18 passed **128 unit tests** with and without
+`CRON_SECRET`, **2 database integration tests**, and **16 Playwright journeys**
+against disposable PostgreSQL 18. TypeScript, ESLint and a production build
+also passed. Hosted CI and live provider delivery were outside this run.
 
 - **CI.** [`.github/workflows/ci.yml`](./.github/workflows/ci.yml) runs four jobs:
   typecheck/lint/unit tests/production build; PostgreSQL migration gate plus the
@@ -99,11 +99,15 @@ GitHub Actions workflow itself has not yet run on a hosted runner.
   suite needs a real (preferably local) PostgreSQL database:
   `DATABASE_URL=postgresql://… BETTER_AUTH_SECRET=… npm run test:e2e`
   (see `.env.e2e.local`, git-ignored, for a local example).
+  To include the worker, retention and concurrent usage tests, set
+  `E2E_DISPOSABLE_DB=1` only on an isolated loopback database. Those tests run
+  scheduled jobs against the entire test database. Test mail goes to the
+  private local `.next/test-mail.jsonl` file and alert delivery is disabled.
 - **Error tracking and alerting.** `instrumentation.ts` records bounded server
   errors (route shape, message, digest, stack hash — never bodies or cookies) in
   `error_events`. The protected `/api/cron/health` route evaluates error rate,
   p95 latency, quota failures, degraded runs, server-error spikes, and retry
-  backlog every 10 minutes, deduplicates alerts for 30 minutes, and delivers to
+  backlog over both the last hour and the last 25 hours. It deduplicates alerts for 30 minutes and delivers to
   `ALERT_WEBHOOK_URL` and/or Resend email. Delivery failures are stored on the
   alert row rather than swallowed.
 - **Cost and percentile reporting.** `ai_events` now stores provider token
@@ -149,10 +153,11 @@ All three require `Authorization: Bearer $CRON_SECRET`; without the secret they
 return 503 rather than exposing destructive work. Vercel sends that header when
 `CRON_SECRET` is set on the project. These are daily schedules because Vercel's
 Hobby plan rejects any cron expression that runs more than once per day; Hobby
-also fires a job anywhere within its scheduled hour, in UTC. With one retry run
-per day, a queued assessment waits at most until the next 02:00 UTC run. On a
-plan that supports it, or with any external scheduler, the same protected routes
-can be invoked more often without code changes.
+also fires a job anywhere within its scheduled hour, in UTC. Each retry invocation claims one job at a time and stops starting new work after
+195 seconds or ten jobs. A backlog can take several daily runs to drain. The
+worker recovers interrupted claims after four minutes. Farmers can reopen a
+queued message and retry manually. A scheduler with more frequent invocations
+can use the same protected endpoints.
 
 ## Architecture
 
@@ -168,18 +173,18 @@ Next.js server ── Better Auth session + role ── PostgreSQL (Drizzle)
    └── Cloudinary image upload (server-controlled; secrets stay server-side)
 ```
 
-Data access is split into `lib/data/dal/` (Drizzle schema, queries, connection) and `lib/data/actions/` (server actions). Route handlers under `app/api/` are used only for Better Auth (`app/api/auth/[...all]/route.ts`); all other data operations go through server actions. Validation schemas live in `lib/data/validation/`.
+Data access is split into `lib/data/dal/` (Drizzle schema, queries, connection) and `lib/data/actions/` (server actions). Route handlers under `app/api/` serve Better Auth and scheduled workers. Interactive data operations use server actions. Validation schemas live in `lib/data/validation/`.
 
 The request proxy (`proxy.ts`) and the route-group layouts (`app/(farmer)/layout.tsx`, `app/admin/layout.tsx`) both enforce authentication and role, and every admin server action re-checks `role === "admin"`. A fuller description is in [`docs/architecture.md`](./docs/architecture.md).
 
 ## AI pipeline and safety
 
 1. **Server-derived evidence.** Text and image URLs are read from the stored message and its attachments, never trusted from the client.
-2. **Structured output.** The model must return a JSON assessment matching a Zod schema (observed signs, possible causes, follow-up questions, actions, escalation, uncertainty). One repair attempt is made; otherwise the request fails closed.
+2. **Structured output.** The model must return a JSON assessment matching a Zod schema (observed signs, possible causes, follow-up questions, actions, escalation, uncertainty). Local coercion supplies safe defaults for missing fields. Unrecoverable responses use a safe fallback.
 3. **Image checks.** The file signature is verified (`lib/image.ts`) so a renamed non-image cannot reach the model; failed or unreadable images are reported to the farmer rather than silently ignored.
 4. **Multilingual safety audit.** `lib/safety.ts` removes or refuses pesticide names, dosages, and definite-diagnosis claims in all four supported languages and forces escalation where needed.
-5. **No-evidence policy.** With no text and no image, or with no findings, the assistant returns a safe fallback that asks for more evidence or local help.
-6. **Per-user limit.** A rolling 24-hour cap (default 20, `AI_MAX_ASSESSMENTS_PER_DAY`) limits cost and abuse.
+5. **No-evidence policy.** When no text or usable photo remains after image preparation, the server skips Gemini and asks for more evidence in the selected language. Empty findings raise uncertainty and prompt escalation.
+6. **Per-user limit.** A rolling 24-hour cap (default 20, `AI_MAX_ASSESSMENTS_PER_DAY`) counts distinct submitted messages, including provider failures. The independent usage ledger survives chat deletion. Retries share the original slot within the same window.
 7. **Monitoring.** Every attempt writes an `ai_events` row (model, prompt version, validation outcome, fallback/error, latency, safety flags) visible in the admin telemetry summary.
 
 ## Evaluation
@@ -208,6 +213,7 @@ Never commit `.env`. Required unless noted.
 | `GEMINI_API_KEY` | Gemini API key for crop assessment | Yes (for AI features) |
 | `GEMINI_MODEL` | Primary model id; defaults to `gemini-3.8-flash` | No |
 | `GEMINI_FALLBACK_MODELS` | Comma-separated fallbacks tried in order on overload/quota; defaults to `gemini-3.6-flash,gemini-3.5-flash-lite,gemini-3.1-flash-lite` | No |
+| `REQUIRE_EXPERT_GUIDANCE` | Set to `1` for a pilot to require reviewed crop guidance before model calls and publication | No |
 | `AI_MAX_ASSESSMENTS_PER_DAY` | Rolling per-user assessment cap; defaults to `20`, clamped to `[1, 500]` | No |
 | `AI_FOLLOW_UP_REMINDER_HOURS` | Hours before an assessment becomes a follow-up reminder; defaults to `48`, clamped to `[1, 720]` | No |
 | `CRON_SECRET` | Bearer secret for the scheduled routes; without it they return 503 | Yes (for scheduled jobs) |
@@ -219,10 +225,10 @@ Never commit `.env`. Required unless noted.
 | `RETENTION_TELEMETRY_DAYS` | Days before telemetry and alert rows are deleted; default `400` | No |
 | `RETENTION_ERROR_DAYS` | Days before server error records are deleted; default `90` | No |
 | `E2E_MODE` | Local/CI Playwright only: replaces the model and stores uploads locally; refused outside development | No |
-| `RESEND_API_KEY` | Resend API key for email verification | No (disabled) |
-| `EMAIL_FROM` | From address for emails | No (disabled) |
+| `RESEND_API_KEY` | Resend key for account verification and password reset | For account mail |
+| `EMAIL_FROM` | From address for emails | For account mail |
 
-> Gemini's free tier historically allowed only **20 generate-content requests per day per model**, which is not enough for a pilot. Enable billing on the Google AI project, or point `GEMINI_API_KEY` at a billed project, before launch. When a model is overloaded or out of quota, the app tries `GEMINI_FALLBACK_MODELS` in order and offers the farmer a retry action; provider details stay in the server log.
+> Gemini's free tier historically allowed only **20 generate-content requests per day per model**, which is not enough for a pilot. Enable billing on the Google AI project, or point `GEMINI_API_KEY` at a billed project, before launch. When a model is overloaded or out of quota, the app tries `GEMINI_FALLBACK_MODELS` in order and offers the farmer a retry action; telemetry retains the failure category and attempt count.
 
 ## Better Auth database setup
 
@@ -263,24 +269,23 @@ Retrieval is plant-scoped: an assessment receives only guidance matching the sel
 ## Privacy and retention
 
 - **Account data.** Email, hashed password (managed by Better Auth), and the preferred language are stored for the account's lifetime.
-- **Conversations, messages, photos, and assessments.** Stored so a farmer can revisit their history. A farmer can delete a conversation; deletion cascades to its messages, assessments, and follow-ups, and server-side code deletes the associated Cloudinary media before removing database rows. Deleting a message also removes its attached image record.
+- **Conversations, messages, photos, and assessments.** Stored so a farmer can revisit their history. A farmer can delete a conversation; deletion cascades to its messages, assessments, and follow-ups, and server-side code deletes the associated Cloudinary media before removing database rows. If photo deletion fails, the conversation stays available so the owner can retry.
 - **AI telemetry.** `ai_events` records model, prompt version, validation outcome, latency, and safety flags for monitoring. These rows carry no image data and are not used for diagnosis.
 - **Admin access.** Admin actions are recorded in `admin_audit_events`. Admins can view conversations only through the audited review flow.
 - **Enforcement.** The daily retention worker deletes conversations past their configured retention window (media first, then rows) plus expired telemetry, alerts, and error records, in bounded batches, and writes an audit row per run.
-- **Consent.** Signup requires the current consent policy version, and the auth hook writes an append-only `user_consents` record. The published notice at `/privacy` uses the same enforced retention values.
+- **Consent.** Signup requires the current consent policy version, and an insert trigger records the new user ID and policy version atomically. The export includes the actual records. Missing consent history stays unknown. The published notice at `/privacy` uses the same enforced retention values.
 - **Export.** Profile & settings downloads the farmer's own conversations, messages, images, assessments, and feedback as JSON.
 - No location data is collected. This is a prototype policy enforced by the code above, not a legal compliance statement; define a formal data-deletion request process and obtain legal review before any real deployment.
 
-## Email verification (currently disabled)
+## Account email and upgrade notes
 
-Email verification is temporarily disabled: new accounts can sign up and sign in immediately. To enable it later:
+Run `npm run db:migrate:auth` and `npm run db:migrate` in that order before deploying this revision. Migration 0009 adds the signup consent trigger and an independent usage ledger. It preserves the last day of assessments assuming the existing timestamps are UTC. Check historical timestamp conventions before migrating a database that previously used local wall time. No prior consent is inferred.
 
-1. Purchase and verify a domain in [Resend](https://resend.com).
-2. Add `RESEND_API_KEY` and `EMAIL_FROM` to `.env` (never commit it).
-3. Uncomment the `emailVerification` block in `lib/auth.ts`.
-4. Redeploy.
+Set `BETTER_AUTH_URL` to the application origin, `RESEND_API_KEY` to the service key and `EMAIL_FROM` to a verified sender to enable signup verification mail and password recovery. Email verification remains optional for sign-in. Password resets use single-use links and revoke existing sessions. Without mail configuration the reset page explains that delivery is unavailable.
 
-`lib/email.ts` contains the Resend utility ready to be wired in.
+An unsafe review hides the original from farmers, exports, reminders and future prompts. A follow-up leaves the withdrawal in place. Explicit approval reinstates it. Admins retain the original in the audited review view. The dashboard counts pending and follow-up cases separately from completed decisions.
+
+For a field pilot set `REQUIRE_EXPERT_GUIDANCE=1`. This excludes existing source-only guidance and prevents publication without a named reviewer and review date. The server returns a localized escalation notice for unsupported crops. Records still require genuine human review as described in [the validation plan](docs/validation-plan.md).
 
 ## Limitations
 

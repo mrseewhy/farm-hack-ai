@@ -11,7 +11,7 @@ export async function getOperationalSnapshot(
   windowMinutes = 60
 ): Promise<AlertSnapshot> {
   const safeWindow = Number.isFinite(windowMinutes)
-    ? Math.min(24 * 60, Math.max(5, Math.trunc(windowMinutes)))
+    ? Math.min(25 * 60, Math.max(5, Math.trunc(windowMinutes)))
     : 60;
 
   const ai = await db.execute(sql`
@@ -29,7 +29,7 @@ export async function getOperationalSnapshot(
         WHERE outcome IN ('fallback', 'error')
       )::int AS degraded
     FROM ai_events
-    WHERE created_at >= now() - make_interval(mins => ${safeWindow})
+    WHERE created_at >= (now() at time zone 'UTC') - make_interval(mins => ${safeWindow})
   `);
 
   const aiRow = (ai.rows[0] ?? {}) as Record<string, unknown>;
@@ -39,13 +39,16 @@ export async function getOperationalSnapshot(
   const errors = await db.execute(sql`
     SELECT count(*)::int AS count
     FROM error_events
-    WHERE created_at >= now() - make_interval(mins => ${safeWindow})
+    WHERE created_at >= (now() at time zone 'UTC') - make_interval(mins => ${safeWindow})
   `);
 
   const jobs = await db.execute(sql`
     SELECT
       count(*) FILTER (WHERE status = 'queued')::int AS queued,
-      count(*) FILTER (WHERE status = 'dead')::int AS dead
+      count(*) FILTER (WHERE status = 'dead')::int AS dead,
+      count(*) FILTER (WHERE status = 'running' AND updated_at < (now() at time zone 'UTC') - interval '4 minutes')::int AS stalled,
+      coalesce(extract(epoch from ((now() at time zone 'UTC') - min(created_at)
+        filter (where status in ('queued', 'running')))) / 60, 0)::int AS oldest
     FROM assessment_jobs
   `);
 
@@ -61,5 +64,7 @@ export async function getOperationalSnapshot(
     errorEvents: Number(errors.rows[0]?.count ?? 0),
     queuedJobs: Number(jobRow.queued ?? 0),
     deadJobs: Number(jobRow.dead ?? 0),
+    stalledJobs: Number(jobRow.stalled ?? 0),
+    oldestJobMinutes: Number(jobRow.oldest ?? 0),
   };
 }

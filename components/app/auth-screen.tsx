@@ -1,5 +1,6 @@
 "use client";
 
+import { useHydrated } from "@/lib/use-hydrated";
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -13,6 +14,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
   languages,
+  useDocumentLanguage,
   setPreferredLanguage,
   usePreferredLanguage,
   type Language,
@@ -29,6 +31,8 @@ export function AuthScreen({ mode }: { mode: "login" | "signup" }) {
   const [busy, setBusy] = useState(false);
   const preferredLanguage = usePreferredLanguage();
   const language = preferredLanguage;
+  useDocumentLanguage(language);
+  const hydrated = useHydrated();
 
   return (
     <div className="min-h-dvh bg-background">
@@ -70,7 +74,7 @@ export function AuthScreen({ mode }: { mode: "login" | "signup" }) {
                 {signup ? t("signupSubtitle", language) : t("loginSubtitle", language)}
               </p>
             </div>
-            <form
+            <form method="post"
               className="space-y-4"
               onSubmit={async (event) => {
                 event.preventDefault();
@@ -220,7 +224,7 @@ export function AuthScreen({ mode }: { mode: "login" | "signup" }) {
                   {notice}
                 </p>
               )}
-              <Button type="submit" disabled={busy} className="mt-2 w-full">
+              <Button type="submit" disabled={!hydrated || busy} className="mt-2 w-full">
                 {busy
                   ? t("pleaseWait", language)
                   : signup
@@ -229,6 +233,11 @@ export function AuthScreen({ mode }: { mode: "login" | "signup" }) {
                 <ArrowRight className="size-4" />
               </Button>
             </form>
+            {!signup && (
+              <Link className="mt-4 block text-center text-sm font-medium text-primary underline" href="/reset-password">
+                {t("forgot", language)}
+              </Link>
+            )}
             <p className="mt-6 text-center text-sm text-muted-foreground">
               {signup
                 ? t("alreadyHaveAccount", language)

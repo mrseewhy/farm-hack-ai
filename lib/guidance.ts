@@ -69,9 +69,15 @@ function isHttpUrl(value: unknown): boolean {
  * review date / licence terms are warnings (see `publicationWarnings`) rather
  * than blockers.
  */
-export function validatePublication(article: GuidanceArticle): string[] {
+export function validatePublication(
+  article: GuidanceArticle,
+  requireExpert = false
+): string[] {
   const errors: string[] = [];
   const provenance = normalizeProvenance(article.provenance);
+  if (requireExpert && provenance !== EXPERT_REVIEWED) {
+    errors.push("Pilot guidance needs review by a named agricultural expert.");
+  }
 
   if (provenance === EXPERT_REVIEWED) {
     if (!isNonEmpty(article.reviewer)) {
@@ -79,7 +85,7 @@ export function validatePublication(article: GuidanceArticle): string[] {
         "Expert-reviewed guidance requires the name of the qualified reviewer."
       );
     }
-    if (!article.reviewedAt) {
+    if (!article.reviewedAt || !formatDate(article.reviewedAt)) {
       errors.push("Expert-reviewed guidance requires the date it was reviewed.");
     }
   } else {
@@ -254,4 +260,14 @@ export function formatGuidanceContext(
   );
 
   return lines.join("\n");
+}
+
+/** Apply the same pilot gate to previously published rows and new articles. */
+export function guidanceForDeployment<T extends GuidanceArticle>(
+  articles: T[],
+  requireExpert = process.env.REQUIRE_EXPERT_GUIDANCE === "1"
+): T[] {
+  return requireExpert
+    ? articles.filter(article => validatePublication(article, true).length === 0)
+    : articles;
 }

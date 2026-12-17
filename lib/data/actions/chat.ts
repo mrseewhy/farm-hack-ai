@@ -9,8 +9,10 @@ import {
   messages,
   messageImages,
   assessments,
+  assessmentJobs,
 } from "@/lib/data/dal";
-import { eq, desc, and, inArray } from "drizzle-orm";
+import { hiddenReply, withdrawn, redactReply } from "@/lib/review-policy";
+import { getTableColumns, sql, eq, desc, and, inArray } from "drizzle-orm";
 import {
   createConversationSchema,
   createMessageSchema,
@@ -19,6 +21,7 @@ import {
   type CreateMessageInput,
   type ConversationListInput,
 } from "@/lib/data/validation";
+import { UsageUnavailable } from "@/lib/assessment-usage";
 import { parseInput } from "@/lib/errors";
 import { deleteStoredImage } from "@/lib/media";
 import {
@@ -106,10 +109,19 @@ export async function getConversation(conversationId: number) {
   }
 
   const conversationMessages = await db
-    .select()
+    .select({
+      ...getTableColumns(messages),
+      withdrawn: hiddenReply,
+      jobStatus: sql<string | null>`case
+        when messages.role <> 'user' then null
+        when exists (select 1 from assessments where message_id = messages.id) then 'succeeded'
+        when exists (select 1 from assessment_usage u where u.message_id = messages.id and u.lease_until >= now()) then 'running'
+        else coalesce(assessment_jobs.status, 'failed') end`,
+    })
     .from(messages)
+    .leftJoin(assessmentJobs, eq(assessmentJobs.messageId, messages.id))
     .where(eq(messages.conversationId, conversationId))
-    .orderBy(messages.createdAt);
+    .orderBy(messages.createdAt, messages.id);
 
   // One batched image query instead of one query per message (N+1).
   const imagesByMessage = new Map<
@@ -136,20 +148,32 @@ export async function getConversation(conversationId: number) {
   }
 
   const messagesWithImages = conversationMessages.map((message) => ({
-    ...message,
+    ...redactReply(message),
     images: imagesByMessage.get(message.id) ?? [],
   }));
 
   const assessmentsList = await db
     .select()
     .from(assessments)
-    .where(eq(assessments.conversationId, conversationId))
+    .where(and(eq(assessments.conversationId, conversationId), sql`not ${withdrawn}`))
     .orderBy(assessments.createdAt);
+
+  const linked = new Map(assessmentsList.map(row => [row.assistantMessageId, row]));
+  const legacy = new Map(assessmentsList.filter(row => row.assistantMessageId == null).map(row => [row.messageId, row]));
+  const hydrated = messagesWithImages.map((message, index) => {
+    if (message.role !== "assistant" || message.withdrawn) return message;
+    const row = linked.get(message.id) ?? legacy.get(messagesWithImages[index - 1]?.id);
+    if (!row) return message;
+    try {
+      return { ...message, assessment: JSON.parse(row.structuredResult) };
+    } catch {
+      return message;
+    }
+  });
 
   return {
     ...conversation[0],
-    messages: messagesWithImages,
-    assessments: assessmentsList,
+    messages: hydrated,
   };
 }
 
@@ -177,7 +201,7 @@ export async function createMessage(input: CreateMessageInput) {
   }
 
   // Update conversation title on first message if it's still default
-  if (validated.role === "user") {
+  if (validated.role === "user" && validated.content.trim()) {
     const existingMessages = await db
       .select({ id: messages.id })
       .from(messages)
@@ -251,11 +275,10 @@ export async function deleteConversation(conversationId: number) {
   for (const img of images) {
     try {
       await deleteStoredImage(img.cloudinaryPublicId);
-    } catch (error) {
-      console.error(
-        `Failed to delete stored image ${img.cloudinaryPublicId}:`,
-        error
-      );
+    } catch {
+      // Preserve the IDs for a later attempt. Both storage backends treat
+      // already-deleted files as success, including partially deleted batches.
+      return { success: false, conversationId };
     }
   }
 
@@ -280,14 +303,19 @@ export async function runAssessment(input: {
   conversationId: number;
   messageId: number;
   language: string;
-}): Promise<AssessmentRunResult> {
+}): Promise<AssessmentRunResult | { unavailable: string }> {
   const user = await getCurrentUser();
-  return executeAssessment({
-    userId: user.id,
-    conversationId: input.conversationId,
-    messageId: input.messageId,
-    language: input.language,
-  });
+  try {
+    return await executeAssessment({
+      userId: user.id,
+      conversationId: input.conversationId,
+      messageId: input.messageId,
+      language: input.language,
+    });
+  } catch (error) {
+    if (error instanceof UsageUnavailable) return { unavailable: error.message };
+    throw error;
+  }
 }
 
 /**
@@ -325,7 +353,13 @@ export async function deleteMessage(input: {
     throw new Error("Access denied to conversation");
   }
 
-  await db.delete(messages).where(eq(messages.id, input.messageId));
+  // Rollback is only for incomplete uploads, never persisted advice or media.
+  await db.delete(messages).where(and(
+    eq(messages.id, input.messageId), eq(messages.role, "user"),
+    sql`not exists (select 1 from message_images where message_id = messages.id)`,
+    sql`not exists (select 1 from assessments where message_id = messages.id)`,
+    sql`not exists (select 1 from assessment_jobs where message_id = messages.id)`
+  ));
 
   return { success: true };
 }

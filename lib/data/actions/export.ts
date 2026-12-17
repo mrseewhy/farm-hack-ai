@@ -1,7 +1,7 @@
 "use server";
 
 import { headers } from "next/headers";
-import { asc, eq, inArray } from "drizzle-orm";
+import { and, sql, getTableColumns, asc, eq, inArray } from "drizzle-orm";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/data/dal";
 import {
@@ -10,8 +10,9 @@ import {
   followUps,
   messageImages,
   messages,
+  userConsents,
 } from "@/lib/data/dal/schema";
-import { CONSENT_POLICY_VERSION } from "@/lib/consent";
+import { hiddenReply, withdrawn, redactReply } from "@/lib/review-policy";
 
 /**
  * Farmer-initiated data export.
@@ -37,7 +38,7 @@ export async function exportMyData() {
 
   const ownedMessages = conversationIds.length
     ? await db
-        .select()
+        .select({ ...getTableColumns(messages), withdrawn: hiddenReply })
         .from(messages)
         .where(inArray(messages.conversationId, conversationIds))
         .orderBy(asc(messages.createdAt))
@@ -56,7 +57,7 @@ export async function exportMyData() {
       ? db
           .select()
           .from(assessments)
-          .where(inArray(assessments.conversationId, conversationIds))
+          .where(and(inArray(assessments.conversationId, conversationIds), sql`not ${withdrawn}`))
       : Promise.resolve([]),
     conversationIds.length
       ? db
@@ -66,9 +67,13 @@ export async function exportMyData() {
       : Promise.resolve([]),
   ]);
 
+  const consents = await db.select().from(userConsents)
+    .where(eq(userConsents.userId, userId)).orderBy(asc(userConsents.id));
+  const accepted = consents.filter(row => row.consentKey === "data_processing").at(-1);
   return {
     exportedAt: new Date().toISOString(),
-    consentPolicyVersion: CONSENT_POLICY_VERSION,
+    consentPolicyVersion: accepted?.policyVersion ?? null,
+    consents,
     account: {
       id: userId,
       name: session.user.name,
@@ -87,7 +92,8 @@ export async function exportMyData() {
         .map((message) => ({
           id: message.id,
           role: message.role,
-          content: message.content,
+          content: redactReply(message).content,
+          withdrawn: message.withdrawn,
           language: message.language,
           createdAt: message.createdAt,
           images: ownedImages.filter((image) => image.messageId === message.id),

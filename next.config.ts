@@ -2,6 +2,8 @@ import type { NextConfig } from "next";
 import { securityHeaders } from "./lib/security-headers";
 
 const nextConfig: NextConfig = {
+  // Keep the development badge off the mobile photo picker.
+  devIndicators: false,
   // Playwright and other local tools reach the dev server over loopback. This
   // option only affects development; production builds ignore it.
   allowedDevOrigins: ["127.0.0.1", "localhost"],

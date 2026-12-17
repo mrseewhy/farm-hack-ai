@@ -32,6 +32,7 @@ export function safeRoutePath(value: string | undefined): string | null {
   const pathOnly = value.split("?")[0].split("#")[0];
   if (!pathOnly) return null;
   return pathOnly
+    .replace(/\/reset-password\/[^/]+/g, "/reset-password/:token")
     .replace(/\/\d+(?=\/|$)/g, "/:id")
     .replace(
       /\/[0-9a-f]{8}-[0-9a-f-]{27,}(?=\/|$)/gi,
@@ -57,7 +58,8 @@ export async function recordRequestError(input: RequestErrorInput): Promise<void
       method: bounded(input.method, 20) ?? "unknown",
       routePath: safeRoutePath(input.routePath),
       errorName: bounded(error.name, 120),
-      message: bounded(error.message, 500) ?? "Unknown error",
+      // Driver errors may contain SQL parameters, photo links or reset tokens.
+      message: "Request failed",
       digest: bounded(input.digest, 200),
       stackHash,
     });

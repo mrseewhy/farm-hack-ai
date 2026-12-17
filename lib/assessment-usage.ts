@@ -1,0 +1,44 @@
+import { sql } from "drizzle-orm";
+import { db } from "@/lib/data/dal/db";
+import { dailyAssessmentLimit } from "@/lib/rate-limit";
+
+export class UsageUnavailable extends Error {}
+
+// Serialize only the short reservation transaction, never the provider call.
+// The same message keeps one slot across retries, even when chat rows vanish.
+export async function reserveUsage(userId: string, messageId: number) {
+  return db.transaction(async (tx) => {
+    await tx.execute(
+      sql`select pg_advisory_xact_lock(hashtextextended(${userId}, 0))`
+    );
+    const result = await tx.execute(sql`
+      insert into assessment_usage (user_id, message_id, lease_until)
+      select ${userId}, ${messageId}, now() + interval '3 minutes'
+      where (select count(*) from assessment_usage
+             where user_id = ${userId} and created_at > now() - interval '24 hours'
+             and message_id <> ${messageId}) < ${dailyAssessmentLimit()}
+      on conflict (message_id) do update
+        set lease_until = excluded.lease_until,
+            created_at = case when assessment_usage.created_at <= now() - interval '24 hours'
+              then now() else assessment_usage.created_at end
+        where assessment_usage.user_id = excluded.user_id
+          and (assessment_usage.lease_until is null or assessment_usage.lease_until < now())
+      returning lease_until::text as lease_until
+    `);
+    const lease = result.rows[0]?.lease_until as string | undefined;
+    if (!lease) {
+      const active = await tx.execute(sql`
+        select 1 from assessment_usage where message_id = ${messageId} and lease_until >= now()
+      `);
+      throw new UsageUnavailable(active.rowCount ? "running" : "limited");
+    }
+    return lease;
+  });
+}
+
+export async function releaseUsage(messageId: number, lease: string) {
+  await db.execute(sql`
+    update assessment_usage set lease_until = null
+    where message_id = ${messageId} and lease_until = ${lease}::timestamptz
+  `);
+}

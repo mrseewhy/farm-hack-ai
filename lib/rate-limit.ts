@@ -1,16 +1,6 @@
 /**
- * Per-user AI assessment limiting.
- *
- * Gemini requests cost money and the free tier is small, so a single account
- * must not be able to consume the whole quota. This module owns the policy
- * (how many successful assessments one user may trigger in a rolling window)
- * and stays dependency-free so the dependency-free Node test runner can
- * exercise it without a database.
- *
- * The limit counts *stored assessments*, not HTTP calls: retrying a message
- * that already has an assessment is idempotent and does not consume the
- * budget. That also means failed model attempts are not counted here, so this
- * is an abuse deterrent rather than a complete cost ledger.
+ * One rolling 24-hour slot per distinct submitted assessment, including
+ * provider failures. The independent usage ledger deduplicates retries.
  */
 
 export const DEFAULT_DAILY_ASSESSMENT_LIMIT = 20;

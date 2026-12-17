@@ -3,6 +3,7 @@ import { authorizeCron } from "@/lib/cron";
 import { processAssessmentJobs } from "@/lib/assessment-service";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 300;
 export const runtime = "nodejs";
 
 /**
