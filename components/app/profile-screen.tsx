@@ -37,7 +37,7 @@ export function ProfileScreen({
   const [exportBusy, setExportBusy] = useState(false);
 
   return (
-    <div className="min-h-dvh bg-background">
+    <div className="page-shell bg-background">
       <header className="mx-auto flex max-w-5xl items-center justify-between px-5 py-5 sm:px-8">
         <Brand />
         <ThemeToggle />

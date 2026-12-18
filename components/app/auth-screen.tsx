@@ -5,9 +5,8 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { authClient } from "@/lib/auth-client";
-import { ArrowRight, Eye, EyeOff, Leaf } from "lucide-react";
-import { Brand } from "@/components/app/brand";
-import { ThemeToggle } from "@/components/app/theme-toggle";
+import { ArrowRight, Eye, EyeOff } from "lucide-react";
+import { CompactLayout } from "@/components/marketing/compact-layout";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -23,7 +22,7 @@ import { t } from "@/lib/i18n";
 
 import { CONSENT_HEADER, CONSENT_POLICY_VERSION } from "@/lib/consent";
 
-export function AuthScreen({ mode }: { mode: "login" | "signup" }) {
+export function AuthScreen({ mode, children }: { mode: "login" | "signup"; children?: React.ReactNode }) {
   const signup = mode === "signup";
   const router = useRouter();
   const [showPassword, setShowPassword] = useState(false);
@@ -35,32 +34,44 @@ export function AuthScreen({ mode }: { mode: "login" | "signup" }) {
   const hydrated = useHydrated();
 
   return (
-    <div className="min-h-dvh bg-background">
-      <header className="mx-auto flex max-w-7xl items-center justify-between px-5 py-5 sm:px-8">
-        <Brand href="/login" />
-        <ThemeToggle />
-      </header>
-      <main className="mx-auto grid min-h-[calc(100dvh-88px)] max-w-7xl items-center gap-12 px-5 pb-12 lg:grid-cols-2 lg:px-8">
-        <section className="hidden max-w-lg lg:block">
-          <div className="mb-7 flex size-16 items-center justify-center rounded-2xl bg-primary/10 text-primary">
-            <Leaf className="size-8" />
-          </div>
-          <p className="mb-3 text-sm font-semibold uppercase tracking-[0.18em] text-primary">
-            {t("heroEyebrow", language)}
-          </p>
-          <h1 className="text-5xl font-semibold leading-tight tracking-tight">
-            {t("heroTitle", language)}
-          </h1>
-          <p className="mt-5 text-lg leading-relaxed text-muted-foreground">
-            {t("heroSubtitle", language)}
-          </p>
-          <div className="mt-10 flex items-center gap-3 text-sm text-muted-foreground">
-            <span className="h-px w-10 bg-primary" />
-            {t("heroFooter", language)}
-          </div>
-        </section>
-        <Card className="mx-auto w-full max-w-md border-border/80 bg-card shadow-[0_24px_80px_-48px_rgba(15,50,29,.3)]">
-          <CardContent className="p-7 sm:p-9">
+    <CompactLayout>
+      <main id="main" className={children
+        ? "mx-auto grid w-full max-w-7xl flex-1 items-start gap-8 px-4 py-8 sm:px-8 lg:grid-cols-[1fr_26rem] lg:gap-16"
+        : "mx-auto grid w-full max-w-7xl flex-1 items-center gap-12 px-5 py-8 lg:grid-cols-2 lg:px-8"}>
+        {children ? (
+          <section className="mx-auto w-full min-w-0 max-w-3xl">
+            <h1 className="text-2xl font-semibold tracking-tight text-balance sm:text-3xl">
+              {t(signup ? "guestGate" : "loginSubtitle", language)}
+            </h1>
+            <div className="mt-2 flex items-center gap-5 text-sm font-semibold text-primary lg:hidden">
+              <a href="#account" className="py-3 underline underline-offset-4">
+                {t(signup ? "createAccount" : "signIn", language)}
+              </a>
+              <Link href={signup ? "/login?from=chat#account" : "/signup?from=chat#account"} className="py-3">
+                {t(signup ? "signIn" : "createAccount", language)}
+              </Link>
+            </div>
+            <div className="mt-4 sm:mt-6">{children}</div>
+          </section>
+        ) : (
+          <section className="hidden max-w-lg lg:block">
+            <p className="mb-3 text-sm font-semibold uppercase tracking-[0.18em] text-primary">
+              {t("heroEyebrow", language)}
+            </p>
+            <h1 className="text-balance text-5xl font-semibold leading-tight tracking-tight">
+              {t("heroTitle", language)}
+            </h1>
+            <p className="mt-5 text-lg leading-relaxed text-muted-foreground">
+              {t("heroSubtitle", language)}
+            </p>
+            <div className="mt-10 flex items-center gap-3 text-sm text-muted-foreground">
+              <span className="h-px w-10 bg-primary" />
+              {t("heroFooter", language)}
+            </div>
+          </section>
+        )}
+        <Card id="account" className="mx-auto w-full min-w-0 scroll-mt-24 max-w-md border-border/80 bg-card shadow-[0_24px_80px_-48px_rgba(15,50,29,.3)]">
+          <CardContent className="px-5 py-6 sm:p-8">
             <div className="mb-7">
               <p className="mb-2 text-sm font-medium text-primary">
                 {signup
@@ -73,6 +84,19 @@ export function AuthScreen({ mode }: { mode: "login" | "signup" }) {
               <p className="mt-2 text-sm text-muted-foreground">
                 {signup ? t("signupSubtitle", language) : t("loginSubtitle", language)}
               </p>
+              <div className="mt-3">
+                <p className="text-sm text-muted-foreground">
+                  {signup
+                    ? t("alreadyHaveAccount", language)
+                    : t("newToFarmhack", language)}{" "}
+                  <Link
+                    className="font-semibold text-primary hover:underline"
+                    href={(signup ? "/login" : "/signup") + (children ? "?from=chat#account" : "")}
+                  >
+                    {signup ? t("signInLink", language) : t("createAccountLink", language)}
+                  </Link>
+                </p>
+              </div>
             </div>
             <form method="post"
               className="space-y-4"
@@ -106,7 +130,7 @@ export function AuthScreen({ mode }: { mode: "login" | "signup" }) {
                     );
                     return;
                   }
-                  router.push("/");
+                  router.replace("/redirect");
                   router.refresh();
                 } catch {
                   setNotice(t("errorConnection", language));
@@ -198,11 +222,11 @@ export function AuthScreen({ mode }: { mode: "login" | "signup" }) {
                     name="consent"
                     type="checkbox"
                     required
-                    className="mt-1 size-4 accent-primary"
+                    className="mt-1 size-4 shrink-0 accent-primary"
                   />
                   <Label
                     htmlFor="consent"
-                    className="text-sm font-normal leading-5 text-muted-foreground"
+                    className="block text-sm font-normal leading-5 text-muted-foreground"
                   >
                     {t("consentAgree", language)}{" "}
                     <a
@@ -224,7 +248,7 @@ export function AuthScreen({ mode }: { mode: "login" | "signup" }) {
                   {notice}
                 </p>
               )}
-              <Button type="submit" disabled={!hydrated || busy} className="mt-2 w-full">
+              <Button type="submit" disabled={!hydrated || busy} className="mt-2 min-h-11 w-full">
                 {busy
                   ? t("pleaseWait", language)
                   : signup
@@ -238,20 +262,9 @@ export function AuthScreen({ mode }: { mode: "login" | "signup" }) {
                 {t("forgot", language)}
               </Link>
             )}
-            <p className="mt-6 text-center text-sm text-muted-foreground">
-              {signup
-                ? t("alreadyHaveAccount", language)
-                : t("newToFarmhack", language)}{" "}
-              <Link
-                className="font-semibold text-primary hover:underline"
-                href={signup ? "/login" : "/signup"}
-              >
-                {signup ? t("signInLink", language) : t("createAccountLink", language)}
-              </Link>
-            </p>
           </CardContent>
         </Card>
       </main>
-    </div>
+    </CompactLayout>
   );
 }

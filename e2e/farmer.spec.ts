@@ -68,7 +68,7 @@ test("a provider failure keeps the message and offers a retry", async ({ page })
   await expect(page.getByRole("button", { name: /retry analysis/i })).toBeEnabled();
 });
 
-test("empty chat fits the screen, scrolls to the notice and supports a photo-only turn", async ({
+test("empty chat fits the screen and supports a photo-only turn", async ({
   page,
 }, testInfo) => {
   await signUp(page, { email: uniqueEmail("small-screen") });
@@ -87,13 +87,13 @@ test("empty chat fits the screen, scrolls to the notice and supports a photo-onl
     const heading = await page.locator("h1").boundingBox();
     const composer = await page.locator("textarea").boundingBox();
     expect(heading!.y).toBeGreaterThanOrEqual(bounds!.y);
-    expect(bounds!.y + bounds!.height).toBeLessThanOrEqual(composer!.y);
+    expect(heading!.y + heading!.height).toBeLessThanOrEqual(composer!.y);
     expect(composer!.y + composer!.height).toBeLessThan(height);
     expect(await main.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
     await page.screenshot({ path: testInfo.outputPath("chat-" + width + ".png") });
-    const notice = main.getByText(/preliminary AI guidance/i);
-    await notice.scrollIntoViewIfNeeded();
-    await expect(notice).toBeInViewport({ ratio: 0.95 });
+    await expect(main.getByText(/preliminary AI guidance/i)).toHaveCount(0);
+    expect(await main.evaluate((el) => el.scrollHeight <= el.clientHeight)).toBe(true);
+    await expect(main.getByRole("button", { name: "Photo tips" })).toBeInViewport({ ratio: 1 });
   }
   await page
     .locator("input[type=file]")
@@ -102,7 +102,7 @@ test("empty chat fits the screen, scrolls to the notice and supports a photo-onl
   await page.getByRole("button", { name: /send message/i }).click();
   await expect(page.getByText(/test crop photo was attached/i)).toBeVisible();
   await page.reload();
-  await expect(page.locator("header")).toContainText("Crop photo");
+  await expect(page.getByRole("heading", { name: "Crop photo" })).toBeVisible();
   const number = page.locator("main ol li").first().locator("span").first();
   await expect(number).toHaveText("1.");
   for (const width of [320, 390]) {

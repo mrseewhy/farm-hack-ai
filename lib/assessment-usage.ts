@@ -12,25 +12,27 @@ export async function reserveUsage(userId: string, messageId: number) {
       sql`select pg_advisory_xact_lock(hashtextextended(${userId}, 0))`
     );
     const result = await tx.execute(sql`
-      insert into assessment_usage (user_id, message_id, lease_until)
-      select ${userId}, ${messageId}, now() + interval '3 minutes'
+      insert into assessment_usage (user_id, message_id, attempted_at, lease_until)
+      select ${userId}, ${messageId}, now(), now() + interval '3 minutes'
       where (select count(*) from assessment_usage
              where user_id = ${userId} and created_at > now() - interval '24 hours'
              and message_id <> ${messageId}) < ${dailyAssessmentLimit()}
       on conflict (message_id) do update
-        set lease_until = excluded.lease_until,
+        set lease_until = excluded.lease_until, attempted_at = now(),
             created_at = case when assessment_usage.created_at <= now() - interval '24 hours'
               then now() else assessment_usage.created_at end
         where assessment_usage.user_id = excluded.user_id
+          and (assessment_usage.attempted_at is null or assessment_usage.attempted_at < now() - interval '15 seconds')
           and (assessment_usage.lease_until is null or assessment_usage.lease_until < now())
       returning lease_until::text as lease_until
     `);
     const lease = result.rows[0]?.lease_until as string | undefined;
     if (!lease) {
       const active = await tx.execute(sql`
-        select 1 from assessment_usage where message_id = ${messageId} and lease_until >= now()
+        select lease_until >= now() as running from assessment_usage
+        where message_id = ${messageId} and (lease_until >= now() or attempted_at >= now() - interval '15 seconds')
       `);
-      throw new UsageUnavailable(active.rowCount ? "running" : "limited");
+      throw new UsageUnavailable(active.rows[0]?.running ? "running" : active.rowCount ? "cooldown" : "limited");
     }
     return lease;
   });

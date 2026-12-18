@@ -1,19 +1,27 @@
 import Script from "next/script";
+import localFont from "next/font/local";
 import type { Metadata } from "next";
 import "./globals.css";
+
+const bricolage = localFont({
+  src: "./fonts/bricolage-grotesque.woff2",
+  weight: "200 800",
+  variable: "--font-bricolage",
+  display: "swap",
+});
 
 export const metadata: Metadata = {
   title: "FarmHack AI",
   description: "Clear crop guidance for farmers",
   icons: {
     icon: "/favicon.svg",
-    apple: "/favicon.svg",
+    apple: { url: "/brand/apple-icon.png", sizes: "180x180" },
   },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html lang="en" className={bricolage.variable} suppressHydrationWarning>
       <head>
         <Script
           id="farmhack-theme-init"
@@ -31,7 +39,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           }}
         />
       </head>
-      <body className="min-h-dvh font-sans antialiased">{children}</body>
+      <body className="font-sans antialiased">{children}</body>
     </html>
   );
 }

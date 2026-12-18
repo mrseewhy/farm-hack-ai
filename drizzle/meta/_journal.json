@@ -71,6 +71,13 @@
       "when": 1797548545513,
       "tag": "0009_assessment_usage_and_signup_consent",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797589024921,
+      "tag": "0010_guest_prompts",
+      "breakpoints": true
     }
   ]
 }

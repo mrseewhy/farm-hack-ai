@@ -6,12 +6,22 @@ The project is deliberately framed as **preliminary AI guidance, not a confirmed
 
 ## What is here
 
+- **Public site** — Home (`/`), About (`/about`), Partners (`/partners`), How it Works (`/how-it-works`), FAQs (`/faqs`) and Contact (`/contact`). The chat buttons open `/chat`. After a saved guest turn, `/signup?from=chat` and `/login?from=chat` show the private reply alongside the account form.
 - **Farmer app** (`/chat`, `/chat/[id]`, `/profile`) — a mobile-friendly chat for any plant, with an icon-led plant picker, photo upload, a short structured assessment card, language switch, and outcome feedback.
 - **Admin workspace** (`/admin/dashboard`, `/admin/guidance`, `/admin/review/[conversationId]`) — usage metrics, AI telemetry, a review queue for uncertain assessments, and a guidance library with explicit provenance.
 - **AI pipeline** — Gemini multimodal call → Zod validation with one repair attempt → multilingual safety audit → no-evidence policy → persisted assessment.
 - **Evaluation harness** (`evaluation/`) — 38 synthetic cases (text + image) and a replay/record runner that produces reproducible JSON results.
 
 See the roadmap and per-item evidence in [`more-tasks.md`](./more-tasks.md) and the evaluation write-up in [`evaluation/report.md`](./evaluation/report.md).
+
+## Guest chat
+
+Run `npm run db:migrate` before starting this revision. Migration 0010 adds the IP ledger and a retry timestamp to assessment usage.
+
+- `/chat` accepts one guest question with an optional photo. Saved conversation URLs remain private. A unique PostgreSQL `inet` key reserves one guest turn per public IP across all instances. Networks that share an IP share the allowance. The IP record references the saved user message and expires at the conversation retention cutoff (365 days by default), even if the conversation was deleted earlier.
+- An HttpOnly receipt lets the original browser reopen the answer for 24 hours. After registration or sign-in, the farmer can choose to transfer the chat to their account. The IP alone never grants access to the text, reply or photo. The usage slot follows the transferred conversation.
+- On Vercel the server uses [the platform-provided client IP](https://vercel.com/docs/headers/request-headers#x-vercel-forwarded-for). For other production hosts set `FARMHACK_TRUSTED_IP_HEADER` to a header your reverse proxy overwrites with a single validated client address, and restrict direct access to the origin. Missing or ambiguous IPs disable guest submissions. Development uses `x-forwarded-for` on loopback.
+- Signed-in prompts reserve a slot before the message is saved. The default is 20 distinct prompts per rolling 24 hours, adjustable with `AI_MAX_ASSESSMENTS_PER_DAY`. Retrying a saved prompt has a 15-second cooldown and reuses its slot. Failed uploads can roll back a slot before analysis starts.
 
 ## Live deployment
 
@@ -57,7 +67,7 @@ npm run db:seed:guidance
 npm run dev
 ```
 
-Open <http://localhost:3000>. `/` redirects by session role.
+Open <http://localhost:3000>. The public homepage is at `/`. Use `/redirect` for the role-based account destination.
 
 ### Everyday commands
 
@@ -216,6 +226,8 @@ Never commit `.env`. Required unless noted.
 | `DATABASE_URL` | PostgreSQL connection string | Yes |
 | `BETTER_AUTH_URL` | App origin (e.g. `http://localhost:3000`) | Yes |
 | `BETTER_AUTH_SECRET` | Secret for session signing | Yes |
+| `FARMHACK_WHATSAPP_NUMBER` | Public WhatsApp number with country code for WhatsApp links and the Contact page. | No |
+| `FARMHACK_CONTACT_EMAIL` | Public contact email. Contact opens a draft in the visitor’s email app or WhatsApp. Development uses hello@farmhack.example if unset. Set a real address or WhatsApp number before launch. Without either, production still offers chat and FAQs. | No |
 | `CLOUDINARY_CLOUD_NAME` | Cloudinary cloud name for photo uploads | Yes (for photos) |
 | `CLOUDINARY_API_KEY` | Cloudinary API key | Yes (for photos) |
 | `CLOUDINARY_API_SECRET` | Cloudinary API secret | Yes (for photos) |

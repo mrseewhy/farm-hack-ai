@@ -6,11 +6,20 @@ Create a calm, text-first chat interface familiar to users of modern AI chat pro
 
 The admin area uses the same tokens and component library, with a denser dashboard layout. Keep farmer and admin navigation separate so a farmer is never shown admin controls.
 
+## FarmHack AI identity
+
+The mark forms an F from a curved stem and a separate leaf. A tapered cut through the stem suggests a leaf vein. Keep that gap open when resizing the mark.
+
+- Use the shared `Brand` component in navigation and its `compact` size in the chat sidebar. The outlined lettering stays the same in every language.
+- For print and slides, use [the primary SVG](public/brand/farmhack.svg) on pale backgrounds or [the reversed SVG](public/brand/farmhack-dark.svg) on dark ones. Leave at least half the symbol height clear around the logo.
+- For small or square placements, use [the mark](public/brand/farmhack-mark.svg) or [the reversed mark](public/brand/farmhack-dark-mark.svg). The green tile in [profile.png](public/brand/profile.png) includes space for a circular WhatsApp crop. Use the 192px and 512px exports for app icons.
+- The second leaf uses `#60AE54` on light surfaces and `#BBF47E` on dark surfaces. Reserve these accents for the symbol. Text and controls use the semantic palette below.
+
 ## Foundation
 
 - **Framework:** Next.js, Tailwind CSS, shadcn/ui.
 - **Theme:** light, dark, and system preference using CSS variables. A visible theme toggle offers light/dark selection; persist the choice.
-- **Typography:** a readable sans-serif such as Geist or Inter. Use a font with reliable Yoruba diacritics and Igbo characters; verify every supported language in the actual UI.
+- **Typography:** Bricolage Grotesque for the wordmark and English page headings. Use the locally hosted [variable font](app/fonts/bricolage-grotesque.woff2) at 600 for headings. The [SIL Open Font License](app/fonts/bricolage-grotesque-OFL.txt) accompanies it. Keep the system sans-serif stack for body copy, controls, chat and translated headings to preserve Yoruba, Hausa and Igbo character coverage.
 - **Spacing:** 4px base scale. Main chat column maximum width about 768px; content may narrow on phones.
 - **Radii:** medium rounding for controls and cards, larger rounding for composer; avoid excessive pill shapes.
 - **Icons:** Lucide icons with text labels or accessible names.

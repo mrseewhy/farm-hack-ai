@@ -1,0 +1,90 @@
+import { db, conversations, messages, messageImages, assessments, assessmentJobs } from "@/lib/data/dal";
+import { hiddenReply, withdrawn, redactReply } from "@/lib/review-policy";
+import { getTableColumns, sql, eq, and, inArray } from "drizzle-orm";
+
+// Internal only. The caller must derive the owner from the session or guest receipt.
+export async function loadConversation(ownerId: string, conversationId: number) {
+  const conversation = await db
+    .select()
+    .from(conversations)
+    .where(
+      and(eq(conversations.id, conversationId), eq(conversations.userId, ownerId))
+    )
+    .limit(1);
+
+  if (conversation.length === 0) {
+    return null;
+  }
+
+  const conversationMessages = await db
+    .select({
+      ...getTableColumns(messages),
+      withdrawn: hiddenReply,
+      feedbackSubmitted: sql<boolean>`exists (
+        select 1 from follow_ups f where f.message_id = messages.id
+          and f.conversation_id = messages.conversation_id
+      )`,
+      jobStatus: sql<string | null>`case
+        when messages.role <> 'user' then null
+        when exists (select 1 from assessments where message_id = messages.id) then 'succeeded'
+        when exists (select 1 from assessment_usage u where u.message_id = messages.id and u.lease_until >= now()) then 'running'
+        else coalesce(assessment_jobs.status, 'failed') end`,
+    })
+    .from(messages)
+    .leftJoin(assessmentJobs, eq(assessmentJobs.messageId, messages.id))
+    .where(eq(messages.conversationId, conversationId))
+    .orderBy(messages.createdAt, messages.id);
+
+  // One batched image query instead of one query per message (N+1).
+  const imagesByMessage = new Map<
+    number,
+    Array<typeof messageImages.$inferSelect>
+  >();
+  if (conversationMessages.length > 0) {
+    const imageRows = await db
+      .select()
+      .from(messageImages)
+      .where(
+        inArray(
+          messageImages.messageId,
+          conversationMessages.map((message) => message.id)
+        )
+      )
+      .orderBy(messageImages.createdAt);
+
+    for (const image of imageRows) {
+      const list = imagesByMessage.get(image.messageId) ?? [];
+      list.push(image);
+      imagesByMessage.set(image.messageId, list);
+    }
+  }
+
+  const messagesWithImages = conversationMessages.map((message) => ({
+    ...redactReply(message),
+    images: imagesByMessage.get(message.id) ?? [],
+  }));
+
+  const assessmentsList = await db
+    .select()
+    .from(assessments)
+    .where(and(eq(assessments.conversationId, conversationId), sql`not ${withdrawn}`))
+    .orderBy(assessments.createdAt);
+
+  const linked = new Map(assessmentsList.map(row => [row.assistantMessageId, row]));
+  const legacy = new Map(assessmentsList.filter(row => row.assistantMessageId == null).map(row => [row.messageId, row]));
+  const hydrated = messagesWithImages.map((message, index) => {
+    if (message.role !== "assistant" || message.withdrawn) return message;
+    const row = linked.get(message.id) ?? legacy.get(messagesWithImages[index - 1]?.id);
+    if (!row) return message;
+    try {
+      return { ...message, assessment: JSON.parse(row.structuredResult) };
+    } catch {
+      return message;
+    }
+  });
+
+  return {
+    ...conversation[0],
+    messages: hydrated,
+  };
+}

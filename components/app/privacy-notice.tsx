@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { Brand } from "@/components/app/brand";
+import { ArrowRight } from "lucide-react";
+import { PageHeader } from "@/components/marketing/page-header";
 import { CONSENT_POLICY_VERSION } from "@/lib/consent";
 import { t } from "@/lib/i18n";
 import { useDocumentLanguage, usePreferredLanguage } from "@/lib/preferences";
@@ -13,27 +14,30 @@ export function PrivacyNotice({
 }) {
   const language = usePreferredLanguage();
   useDocumentLanguage(language);
+  const sections = [
+    ["privacyCollection", t("dataUse", language)],
+    ["privacyGuest", t("guestPrivacy", language).replace("{chat}", String(days.conversations))],
+    ["privacyRetention", t("retention", language)
+      .replace("{chat}", String(days.conversations))
+      .replace("{metrics}", String(days.telemetry))
+      .replace("{errors}", String(days.errors))],
+    ["privacyControl", t("dataChoices", language)],
+  ];
   return (
-    <main className="mx-auto min-h-dvh max-w-3xl space-y-6 px-5 py-10 leading-7 sm:px-8">
-      <Brand href="/" />
-      <h1 className="text-3xl font-semibold">{t("privacy", language)}</h1>
-      <p className="text-sm text-muted-foreground">v{CONSENT_POLICY_VERSION}</p>
-      <p>{t("dataUse", language)}</p>
-      <p>
-        {t("retention", language)
-          .replace("{chat}", String(days.conversations))
-          .replace("{metrics}", String(days.telemetry))
-          .replace("{errors}", String(days.errors))}
-      </p>
-      <p>{t("dataChoices", language)}</p>
-      <div className="flex flex-wrap gap-4">
-        <Link href="/signup" className="underline">
-          {t("createAccount", language)}
+    <>
+      <PageHeader title={t("privacy", language)} description={t("privacySummary", language)} />
+      <article className="mx-auto max-w-4xl px-5 py-12 sm:px-8 sm:py-16">
+        <p className="mb-6 text-sm font-medium text-muted-foreground">v{CONSENT_POLICY_VERSION}</p>
+        {sections.map(([title, text]) => (
+          <section key={title} className="border-t py-7">
+            <h2 className="text-2xl font-semibold tracking-tight sm:text-3xl">{t(title, language)}</h2>
+            <p className="mt-3 leading-relaxed text-muted-foreground sm:text-lg">{text}</p>
+          </section>
+        ))}
+        <Link className="inline-flex min-h-11 items-center gap-2 font-semibold text-primary hover:underline" href="/contact?topic=privacy">
+          {t("privacyContact", language)} <ArrowRight className="size-4" aria-hidden />
         </Link>
-        <Link href="/profile" className="underline">
-          {t("profileSettings", language)}
-        </Link>
-      </div>
-    </main>
+      </article>
+    </>
   );
 }

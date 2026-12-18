@@ -46,6 +46,11 @@ test("an interrupted job recovers, later turns stay out of retries, and daily he
   await db.query("update messages set content='Older request' where id=$1", [
     job.message_id,
   ]);
+  // Simulate the same elapsed time on the per-prompt retry cooldown.
+  await db.query(
+    "update assessment_usage set attempted_at=now() - interval '6 minutes' where message_id=$1",
+    [job.message_id]
+  );
   // The marker in a newer turn would break this retry if included in history.
   await db.query(
     "insert into messages (conversation_id,role,content) values ($1,'user','e2e-force-provider-failure')",
@@ -168,6 +173,11 @@ test("concurrent submissions share one final account slot even across chat delet
     [userId]
   );
   expect(saved.rowCount).toBe(1);
+  const submitted = await db.query(
+    "select m.id from messages m join conversations c on c.id=m.conversation_id where c.user_id=$1 and m.role='user'",
+    [userId]
+  );
+  expect(submitted.rowCount).toBe(1);
   await db.query("delete from conversations where user_id=$1", [userId]);
   expect(await count()).toBe(20);
   await second.close();

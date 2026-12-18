@@ -88,6 +88,9 @@ export async function runRetentionCleanup(
       DELETE FROM assessment_usage WHERE created_at <= now() - interval '24 hours'
         AND (lease_until is null OR lease_until <= now())
     `);
+    await db.execute(sql`
+      DELETE FROM guest_prompts WHERE created_at < ${conversationCutoff.toISOString()}::timestamptz
+    `);
     const telemetry = await db.execute(sql`
       DELETE FROM ai_events WHERE created_at < ${telemetryCutoff.toISOString()}
     `);

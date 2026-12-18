@@ -1,0 +1,185 @@
+import { test, expect, type Page } from "@playwright/test";
+import { randomBytes } from "node:crypto";
+import { Pool } from "pg";
+import { signUp, uniqueEmail } from "./helpers";
+
+const local = ["localhost", "127.0.0.1", "[::1]"];
+test.skip(
+  process.env.E2E_DISPOSABLE_DB !== "1" ||
+    !local.includes(new URL(process.env.DATABASE_URL ?? "http://invalid").hostname) ||
+    Boolean(process.env.E2E_BASE_URL),
+  "Guest tests exercise the development IP header on a disposable local DB"
+);
+
+const db = new Pool({ connectionString: process.env.DATABASE_URL });
+test.afterAll(async () => { await db.end(); });
+
+async function guest(page: Page, ip: string) {
+  await page.setExtraHTTPHeaders({ "x-forwarded-for": ip });
+  await page.goto("/chat");
+  await expect(page.locator("textarea")).toBeEnabled();
+  await expect(page.locator('a[href^="/login"], a[href^="/signup"]')).toHaveCount(0);
+}
+
+function testIp() {
+  return "2001:db8::" + randomBytes(6).toString("hex").match(/.{4}/g)!.join(":");
+}
+
+test("guest photo and question survive refresh, are private and can be claimed once", async ({ page, browser }) => {
+  const ip = testIp();
+  const question = "Why are the lower leaves on my maize yellow?";
+  await page.setViewportSize({ width: 320, height: 680 });
+  await guest(page, ip);
+  await page.getByRole("button", { name: "Crop", exact: true }).click();
+  await page.getByRole("button", { name: "Maize" }).click();
+  await expect(page.getByRole("button", { name: "Maize" })).toBeVisible();
+  await page.locator("input[type=file]").setInputFiles("e2e/fixtures/leaf.png");
+  await page.locator("textarea").fill(question);
+  await page.getByRole("button", { name: /send message/i }).click();
+  await expect(page.getByText(/test crop photo was attached/i)).toBeVisible();
+  await expect(page.locator("textarea")).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: /create an account to keep chatting/i })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("main").getByText(question)).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  const saved = await db.query(
+    "select m.content, m.conversation_id from guest_prompts g join messages m on m.id=g.message_id where g.ip=$1", [ip]
+  );
+  expect(saved.rows[0].content).toBe(question);
+  const id = saved.rows[0].conversation_id;
+  const other = await browser.newPage({ extraHTTPHeaders: { "x-forwarded-for": ip } });
+  await other.goto("/chat");
+  await expect(other.getByText(/already been used/i)).toBeVisible();
+  await expect(other.locator("textarea")).toHaveCount(0);
+  expect(await other.content()).not.toContain(question);
+  await other.goto(`/chat/${id}`);
+  await expect(other).toHaveURL(/\/login$/);
+  await other.close();
+
+  await expect(page).toHaveURL(/\/signup\?from=chat$/);
+  await page.locator("#account").getByRole("link", { name: "Sign in" }).click();
+  await expect(page).toHaveURL(/\/login\?from=chat/);
+  await expect(page.getByRole("button", { name: "Sign in" })).toBeEnabled();
+  await expect(page.getByRole("main").getByText(question)).toBeVisible();
+  await page.locator("#account").getByRole("link", { name: "Create an account" }).click();
+  await page.getByLabel(/full name/i).fill("E2E Guest");
+  await page.getByLabel(/email address/i).fill(uniqueEmail("guest"));
+  await page.getByLabel(/^password$/i).fill("FarmHack-e2e-2026");
+  await page.getByRole("checkbox").check();
+  await page.getByRole("button", { name: "Create account" }).click();
+  await expect(page).toHaveURL(/\/chat$/);
+  await page.getByRole("button", { name: /add my guest chat/i }).click();
+  await expect(page).toHaveURL(new RegExp(`/chat/${id}$`));
+  await expect(page.getByRole("main").getByText(question)).toBeVisible();
+  await page.locator("textarea").fill("What should I check tomorrow?");
+  await page.getByRole("button", { name: /send message/i }).click();
+  await expect(page.getByText(/observed signs/i)).toHaveCount(2);
+});
+
+test("two simultaneous guests on one IP can submit only one prompt", async ({ page, browser }) => {
+  const second = await browser.newPage();
+  const ip = testIp();
+  await Promise.all([guest(page, ip), guest(second, ip)]);
+  await Promise.all([page, second].map(async (tab, index) => {
+    await tab.locator("textarea").fill(`Maize looks dry in field ${index}`);
+    await tab.getByRole("button", { name: /send message/i }).click();
+    await expect(tab.getByRole("heading", { name: /create an account to keep chatting/i })).toBeVisible();
+    await expect(tab.locator("textarea")).toHaveCount(0);
+  }));
+  const counts = await db.query(
+    "select count(*)::int n from guest_prompts g join assessments a on a.message_id=g.message_id where g.ip=$1", [ip]
+  );
+  expect(counts.rows[0].n).toBe(1);
+  await expect.poll(async () => {
+    const tabs = [page, second];
+    const replies = await Promise.all(tabs.map(tab => tab.getByText(/suggested actions/i).count()));
+    const blocked = await Promise.all(tabs.map(tab => tab.getByText(/already been used/i).count()));
+    return [replies[0] + replies[1], blocked[0] + blocked[1]];
+  }).toEqual([1, 1]);
+  await second.close();
+});
+
+test("a provider outage queues the guest prompt and keeps the next turn gated", async ({ page }) => {
+  const ip = testIp();
+  await guest(page, ip);
+  await page.locator("textarea").fill("e2e-force-provider-failure: brown spots");
+  await page.getByRole("button", { name: /send message/i }).click();
+  await expect(page.getByText(/we’ll retry automatically/i)).toBeVisible();
+  await expect(page.getByRole("button", { name: /retry analysis/i })).toHaveCount(0);
+  await page.reload();
+  await expect(page.locator("textarea")).toHaveCount(0);
+  const jobs = await db.query(
+    "select j.status from guest_prompts g join assessment_jobs j on j.message_id=g.message_id where g.ip=$1",
+    [ip]
+  );
+  expect(jobs.rows).toEqual([{ status: "queued" }]);
+
+  // A valid-looking cookie cannot extend the private transcript window.
+  await db.query(
+    "update conversations set created_at=(now() at time zone 'UTC') - interval '25 hours' where id=(select conversation_id from messages join guest_prompts on guest_prompts.message_id=messages.id where ip=$1)",
+    [ip]
+  );
+  await page.reload();
+  await expect(page.getByText(/already been used/i)).toBeVisible();
+  expect(await page.content()).not.toContain("e2e-force-provider-failure");
+});
+
+test("a returning farmer can sign in after one guest question and keep the reply", async ({ page, browser }) => {
+  const email = uniqueEmail("returning");
+  const password = "FarmHack-e2e-2026";
+  const account = await browser.newPage();
+  await signUp(account, { email, password });
+  await account.close();
+
+  await page.setExtraHTTPHeaders({ "x-forwarded-for": testIp() });
+  await page.goto("/");
+  await page.getByRole("link", { name: "Ask FarmHack AI" }).first().click();
+  await expect(page).toHaveURL(/\/chat$/);
+  await page.locator("textarea").fill("My pepper leaves turned yellow.");
+  await page.getByRole("button", { name: /send message/i }).click();
+  await expect(page).toHaveURL(/\/signup\?from=chat$/);
+  await page.getByRole("link", { name: "Sign in", exact: true }).click();
+  await expect(page).toHaveURL(/\/login\?from=chat/);
+  await expect(page.getByRole("button", { name: "Sign in" })).toBeEnabled();
+  await page.getByLabel(/email address/i).fill(email);
+  await page.getByLabel(/^password$/i).fill(password);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page).toHaveURL(/\/chat$/);
+  await page.getByRole("button", { name: /add my guest chat/i }).click();
+  await expect(page).toHaveURL(/\/chat\/\d+$/);
+  await expect(page.getByRole("main").getByText("My pepper leaves turned yellow.", { exact: true })).toBeVisible();
+  await expect(page.locator("textarea")).toBeEnabled();
+});
+
+test("unavailable guest access offers retry without a premature auth prompt", async ({ page }) => {
+  await page.setExtraHTTPHeaders({ "x-forwarded-for": "unavailable" });
+  await page.goto("/chat");
+  await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
+  await expect(page.locator('a[href^="/login"], a[href^="/signup"]')).toHaveCount(0);
+  await page.setExtraHTTPHeaders({ "x-forwarded-for": testIp() });
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(page.locator("textarea")).toBeEnabled();
+});
+
+test("guest chat fits before typing and opens guidance on demand", async ({ page }) => {
+  await guest(page, testIp());
+  const main = page.getByRole("main");
+  for (const [width, height] of [[320, 520], [375, 667], [390, 844], [768, 1024], [1366, 768]]) {
+    await page.setViewportSize({ width, height });
+    await page.evaluate(() => document.fonts.ready);
+    expect(await main.evaluate(el => el.scrollHeight <= el.clientHeight && el.scrollWidth <= el.clientWidth)).toBe(true);
+    await expect(main.locator("textarea")).toBeInViewport({ ratio: 1 });
+    await expect(main.getByRole("button", { name: "Photo tips" })).toBeInViewport({ ratio: 1 });
+    await expect(main.getByText(/IP address|preliminary AI guidance/i)).toHaveCount(0);
+    await expect(main.locator('a[href="/privacy"]')).toHaveCount(0);
+  }
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.getByRole("button", { name: "Symptoms" }).click();
+  await page.getByRole("button", { name: "Yellowing leaves" }).click();
+  await expect(page.locator("textarea")).toHaveValue("Yellowing leaves");
+  await page.getByRole("button", { name: "Photo tips" }).click();
+  await expect(page.getByText(/natural light/i)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByText(/natural light/i)).toBeHidden();
+  await expect(page.locator("textarea")).toHaveValue("Yellowing leaves");
+});

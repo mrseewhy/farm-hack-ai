@@ -64,3 +64,29 @@ test("the rolling window starts exactly 24 hours before now", () => {
     now - ASSESSMENT_WINDOW_MS
   );
 });
+import { guestIp } from "../lib/guest-ip.ts";
+
+test("guest IP comes only from the configured edge, never a forwarded chain", () => {
+  const headers = new Headers({
+    "x-forwarded-for": "192.0.2.11",
+    "x-vercel-forwarded-for": "192.0.2.12",
+    "x-real-ip": "192.0.2.13",
+  });
+  assert.equal(guestIp(headers, { NODE_ENV: "production" }), null);
+  assert.equal(guestIp(headers, { VERCEL: "1" }), "192.0.2.12");
+  assert.equal(guestIp(headers, { FARMHACK_TRUSTED_IP_HEADER: "x-real-ip" }), "192.0.2.13");
+  headers.set("x-vercel-forwarded-for", "192.0.2.3, 192.0.2.12");
+  assert.equal(guestIp(headers, { VERCEL: "1" }), null);
+  headers.delete("x-vercel-forwarded-for");
+  assert.equal(guestIp(headers, { VERCEL: "1" }), null);
+});
+
+test("canonical guest IP collapses mapped IPv4 and rejects invalid addresses", () => {
+  const read = value => guestIp(new Headers({ "x-forwarded-for": value }), { NODE_ENV: "development" });
+  assert.equal(read("::ffff:192.0.2.1"), "192.0.2.1");
+  assert.equal(read("::ffff:c000:201"), "192.0.2.1");
+  assert.equal(read("2001:DB8:0:0:0:0:0:1"), "2001:db8::1");
+  for (const input of ["unknown", "", "10.0.0.1:1234", "fe80::1%eth0", "10.0.0.1/8"]) {
+    assert.equal(read(input), null);
+  }
+});

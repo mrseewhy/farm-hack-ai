@@ -4,8 +4,7 @@ import { headers } from "next/headers";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/data/dal";
 import { conversations, messageImages, messages } from "@/lib/data/dal";
-import { looksLikeImage } from "@/lib/image";
-import { deleteStoredImage, storeCropImage } from "@/lib/media";
+import { storePhoto } from "@/lib/data/store-photo";
 import { and, eq } from "drizzle-orm";
 
 const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10MB
@@ -97,55 +96,5 @@ export async function uploadCropImage(formData: FormData, messageId: number) {
     return { error: "Message does not belong to this conversation" };
   }
 
-  // Upload to Cloudinary
-  try {
-    const bytes = await file.arrayBuffer();
-    const buffer = Buffer.from(bytes);
-
-    // The browser-supplied MIME type is only a hint. Check the file signature
-    // so a renamed non-image cannot be uploaded to Cloudinary.
-    if (!looksLikeImage(buffer)) {
-      return { error: "File is not a valid JPEG, PNG, or WebP image." };
-    }
-
-    const uploadResult = await storeCropImage(buffer, file.type);
-
-    // Bind the verified upload to the message. Ownership was already checked
-    // above, so no remote file is left behind by a failed access check.
-    let imageId: number | null = null;
-    try {
-      const [image] = await db
-        .insert(messageImages)
-        .values({
-          messageId,
-          cloudinaryPublicId: uploadResult.publicId,
-          secureUrl: uploadResult.secureUrl,
-        })
-        .returning();
-      imageId = image.id;
-    } catch (insertError) {
-      // The file is already stored; if binding it to the database fails,
-      // delete it so it cannot become an orphan.
-      try {
-        await deleteStoredImage(uploadResult.publicId);
-      } catch {
-        console.error(
-          "Failed to delete orphaned uploaded image",
-          messageId
-        );
-      }
-      throw insertError;
-    }
-
-    return {
-      success: true,
-      publicId: uploadResult.publicId,
-      secureUrl: uploadResult.secureUrl,
-      conversationId,
-      imageId,
-    };
-  } catch {
-    console.error("Crop photo upload failed");
-    return { error: "Upload failed. Please try again." };
-  }
+  return storePhoto(file, conversationId, messageId);
 }

@@ -4,6 +4,7 @@ import {
   text,
   timestamp,
   integer,
+  inet,
   boolean,
   index,
   uniqueIndex,
@@ -159,11 +160,22 @@ export const aiEvents = pgTable("ai_events", {
   index("ai_events_failure_kind_idx").on(table.failureKind),
 ]);
 
+// An IP controls admission only. Only the browser's random receipt can
+// reopen a guest conversation. Deleting a chat cannot reset the allowance.
+export const guestPrompts = pgTable("guest_prompts", {
+  ip: inet("ip").primaryKey(),
+  messageId: integer("message_id").unique().references(() => messages.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+}, (table) => [
+  index("guest_prompts_created_at_idx").on(table.createdAt),
+]);
+
 export const assessmentUsage = pgTable("assessment_usage", {
   // Intentionally independent of chat deletion. Retain only the rolling window.
   messageId: integer("message_id").primaryKey(),
   userId: text("user_id").notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  attemptedAt: timestamp("attempted_at", { withTimezone: true }),
   leaseUntil: timestamp("lease_until", { withTimezone: true }),
 }, (table) => [
   index("assessment_usage_user_time_idx").on(table.userId, table.createdAt),
@@ -418,6 +430,7 @@ export const tables = {
   aiEvents,
   assessmentJobs,
   assessmentUsage,
+  guestPrompts,
   userConsents,
   safetyReviews,
   errorEvents,

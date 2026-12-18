@@ -1,5 +1,7 @@
-import { headers } from "next/headers";
-import { redirect } from "next/navigation";
-import { auth } from "@/lib/auth";
-import { AuthScreen } from "@/components/app/auth-screen";
-export default async function SignupPage() { const session = await auth.api.getSession({ headers: await headers() }); if (session) redirect(session.user.role === "admin" ? "/admin/dashboard" : "/chat"); return <AuthScreen mode="signup" />; }
+import { AuthPage } from "@/components/app/auth-page";
+
+export const metadata = { title: "Create account | FarmHack AI" };
+
+export default async function Page({ searchParams }: PageProps<"/signup">) {
+  return <AuthPage mode="signup" fromChat={(await searchParams).from === "chat"} />;
+}

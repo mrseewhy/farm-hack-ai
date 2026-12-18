@@ -9,30 +9,22 @@ import {
   AlertTriangle,
   ArrowUp,
   Bell,
-  Bug,
   Camera,
-  Carrot,
-  CircleDot,
-  Droplets,
   Eye,
   Info,
   Leaf,
   ListChecks,
-  Menu,
+  MessagesSquare,
   Plus,
   RefreshCw,
-  RotateCw,
-  Scan,
   Search,
   Settings,
   Sprout,
-  Sun,
-  Wheat,
   X,
 } from "lucide-react";
-import { Brand } from "@/components/app/brand";
+import { ChatStarters } from "./chat-starters";
+import { CompactLayout } from "@/components/marketing/compact-layout";
 import { PlantIllustration } from "@/components/app/plant-illustration";
-import { ThemeToggle } from "@/components/app/theme-toggle";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
@@ -46,7 +38,6 @@ import { useHydrated } from "@/lib/use-hydrated";
 import { prepareCropUpload } from "@/lib/prepare-upload";
 import { safeErrorMessage } from "@/lib/errors";
 import {
-  createConversation,
   getConversations,
   getConversation,
   createMessage,
@@ -57,6 +48,7 @@ import {
   recordFollowUp,
   getFollowUpReminders,
 } from "@/lib/data/actions";
+import { askGuest, continueGuestChat } from "@/lib/data/actions/guest";
 import { cn } from "@/lib/utils";
 
 export type Message = {
@@ -101,33 +93,6 @@ type Conversation = {
   updatedAt: Date;
 };
 
-/**
- * The guided intake prompts shown on an empty chat. Each entry is an i18n key
- * so tapping one composes the farmer's draft in their own language.
- */
-const GUIDED_SYMPTOMS = [
-  { key: "symptomYellowLeaves", Icon: Sun },
-  { key: "symptomDarkSpots", Icon: CircleDot },
-  { key: "symptomWilting", Icon: Droplets },
-  { key: "symptomHoles", Icon: Scan },
-  { key: "symptomInsects", Icon: Bug },
-  { key: "symptomLeafCurl", Icon: RotateCw },
-  { key: "symptomFruitRot", Icon: Carrot },
-] as const;
-
-/**
- * Plant choices. Icons make the choice recognisable without reading, and
- * "plant" keeps the assistant usable when the farmer does not know the name.
- */
-const PLANT_OPTIONS = [
-  { value: "tomato", labelKey: "plantTomato", Icon: CircleDot },
-  { value: "pepper", labelKey: "plantPepper", Icon: Leaf },
-  { value: "maize", labelKey: "plantMaize", Icon: Wheat },
-  { value: "cassava", labelKey: "plantCassava", Icon: Sprout },
-  { value: "yam", labelKey: "plantYam", Icon: Carrot },
-  { value: "plant", labelKey: "plantOther", Icon: Scan },
-] as const;
-
 /** One compact, icon-led section of an assessment. */
 function AssessmentRow({
   icon,
@@ -171,10 +136,14 @@ type Reminder = {
 };
 
 export function ChatScreen({
+  guest,
+  canContinueGuest,
   initialLanguage,
   conversationId,
   initialConversation,
 }: {
+  guest?: "ready" | "used" | "unavailable";
+  canContinueGuest?: boolean;
   initialLanguage: Language | null | undefined;
   conversationId?: number;
   initialConversation?: Conversation & {
@@ -183,8 +152,12 @@ export function ChatScreen({
 }) {
   const router = useRouter();
   const hydrated = useHydrated();
+  const [guestBlocked, setGuestBlocked] = useState(false);
+  const gated = guestBlocked || guest === "used" || guest === "unavailable";
   const [language, setLanguage] = useState<Language>(initialLanguage ?? "English");
-  const [messages, setMessages] = useState<Message[]>(initialConversation?.messages ?? []);
+  const [savedMessages, setMessages] = useState<Message[]>(initialConversation?.messages ?? []);
+  // Guest replies are server-rendered again on refresh, including safety withdrawals.
+  const messages = guest ? initialConversation?.messages ?? [] : savedMessages;
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [currentConversationId, setCurrentConversationId] = useState<number | null>(conversationId ?? null);
   const [draft, setDraft] = useState("");
@@ -210,13 +183,14 @@ export function ChatScreen({
   const [reminderDismissed, setReminderDismissed] = useState(false);
 
   useEffect(() => {
+    if (guest) return;
     const reduceMotion = window.matchMedia(
       "(prefers-reduced-motion: reduce)"
     ).matches;
     endRef.current?.scrollIntoView({
       behavior: reduceMotion ? "auto" : "smooth",
     });
-  }, [messages.length]);
+  }, [guest, messages.length]);
 
   // Rehydrate on return and while waiting. Never overwrite a send in progress.
   useEffect(() => {
@@ -252,12 +226,26 @@ export function ChatScreen({
 
   // Load conversation list on mount
   useEffect(() => {
-    loadConversations();
-  }, []);
+    if (!guest) loadConversations();
+  }, [guest]);
+
+  useEffect(() => {
+    if (guest !== "used" || !messages.length) return;
+    const sync = () => {
+      if (!document.hidden) router.refresh();
+    };
+    const timer = window.setInterval(sync, waiting ? 30000 : 60000);
+    window.addEventListener("focus", sync);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", sync);
+    };
+  }, [guest, messages.length, waiting, router]);
 
   // Ask the server whether any assessment is old enough to follow up on.
   // Reminders are guidance, not critical path, so a failure is only logged.
   useEffect(() => {
+    if (guest) return;
     let cancelled = false;
     (async () => {
       try {
@@ -276,7 +264,7 @@ export function ChatScreen({
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [guest]);
 
   async function loadConversations() {
     try {
@@ -362,7 +350,7 @@ export function ChatScreen({
   }
 
   async function sendMessage() {
-    if (sending || (!draft.trim() && !uploadingFile)) return;
+    if (gated || sending || (!draft.trim() && !uploadingFile)) return;
     setProgress("saving");
     setSending(true);
     setError(null);
@@ -378,39 +366,44 @@ export function ChatScreen({
         }
       }
 
-      // Ensure we have a conversation
-      let convId = currentConversationId;
-      if (!convId) {
-        const newConv = await createConversation({
-          title: draft.trim().slice(0, 50) || t("cropPhoto", language),
-          crop: plant,
-          language,
-        });
-        convId = newConv.id;
-        setCurrentConversationId(convId);
-        // Keep the URL on the saved conversation so a reload restores it.
-        // replaceState avoids a router navigation that would remount the screen
-        // while the optimistic message and assessment are still in flight.
-        window.history.replaceState(null, "", `/chat/${convId}`);
-        setActiveConversation({
-          id: newConv.id,
-          userId: "",
-          title: newConv.title,
-          crop: newConv.crop,
-          createdAt: new Date(),
-          updatedAt: new Date(),
-        });
-        // Refresh conversation list to include the new one
-        await loadConversations();
+      if (guest) {
+        const form = new FormData();
+        form.set("content", draft.trim());
+        form.set("crop", plant);
+        form.set("language", language);
+        if (photo) form.set("file", photo);
+        setProgress("analyzing");
+        const result = await askGuest(form);
+        if (result === "used") {
+          setGuestBlocked(true);
+          setDraft("");
+          removeUpload();
+          router.refresh();
+        } else {
+          setError(t(result === "photo" ? "photoPrepareFailed" : "errorSendFailed", language));
+        }
+        return;
       }
 
-      // Save user message
-      const userMessage = await createMessage({
-        conversationId: convId,
+      const result = await createMessage({
+        conversationId: currentConversationId,
+        crop: plant,
         role: "user",
         content: draft.trim(),
         language,
       });
+      if ("limited" in result) {
+        setError(t("promptLimit", language));
+        return;
+      }
+      const { conversation, message: userMessage } = result;
+      const convId = conversation.id;
+      if (!currentConversationId) {
+        setCurrentConversationId(convId);
+        window.history.replaceState(null, "", `/chat/${convId}`);
+        setActiveConversation(conversation);
+        await loadConversations();
+      }
 
       // Upload image if present. The upload and its binding to the message
       // happen server-side; the caller never supplies Cloudinary IDs directly.
@@ -561,19 +554,7 @@ export function ChatScreen({
 
   const sidebar = (
     <div className="flex h-full flex-col">
-      <div className="flex items-center justify-between px-4 py-5">
-        <Brand />
-        <Button
-          variant="ghost"
-          size="icon"
-          onClick={newChat}
-          aria-label={t("newChat", language)}
-          disabled={sending}
-        >
-          <Plus className="size-5" />
-        </Button>
-      </div>
-      <div className="px-3">
+      <div className="px-3 pt-4 max-md:pr-13">
         <Button
           variant="outline"
           className="w-full justify-start gap-2 bg-background"
@@ -638,7 +619,7 @@ export function ChatScreen({
         >
           <Settings className="size-4" /> {t("profileSettings", language)}
         </Link>
-        <div className="mt-1 flex items-center justify-between">
+        <div className="mt-1">
           <button
             type="button"
             onClick={async () => {
@@ -654,48 +635,431 @@ export function ChatScreen({
           >
             {t("signOut", language)}
           </button>
-          <ThemeToggle />
         </div>
       </div>
     </div>
   );
 
+  const transcript = (
+    <div className="space-y-6" aria-live="polite">
+      {messages.map((message) => (
+        <article
+          key={message.id}
+          className={cn(
+            "flex",
+            message.role === "user" ? "justify-end" : "justify-start"
+          )}
+        >
+          <div
+            className={cn(
+              "max-w-[85%] wrap-anywhere rounded-2xl px-4 py-3 text-sm leading-6",
+              message.role === "user"
+                ? "rounded-tr-sm bg-primary text-primary-foreground"
+                : "rounded-tl-sm bg-muted text-muted-foreground dark:bg-muted dark:text-muted-foreground"
+            )}
+          >
+            {message.images.length > 0 && (
+              <div className="mb-3 flex gap-2">
+                {message.images.map((img) => (
+                  <Image
+                    key={img.id}
+                    src={img.secureUrl}
+                    alt={t("cropPhoto", language)}
+                    width={128}
+                    height={96}
+                    className="h-24 w-32 rounded-lg object-cover"
+                  />
+                ))}
+              </div>
+            )}
+            {/* Assistant messages with structured assessments render the
+                cards below; the stored markdown summary would duplicate
+                the same advice verbatim. */}
+            {message.withdrawn ? (
+              <p role="alert" className="font-medium text-destructive">
+                {safetyText(language).withheld}
+              </p>
+            ) : !message.assessment && message.content}
+            {message.role === "user" && message.jobStatus && message.jobStatus !== "succeeded" && (
+              <div role="status" className="mt-2 border-t border-current/25 pt-2">
+                <p>{t(message.jobStatus === "queued" ? (guest ? "guestQueued" : "assessmentQueued") :
+                  message.jobStatus === "cooldown" ? "retryLater" :
+                  message.jobStatus === "running" ? "analyzing" :
+                  message.jobStatus === "limited" ? "limitReached" : "errorAssessmentFailed", language)}</p>
+                {!guest && message.jobStatus !== "running" && (
+                  <Button size="sm" variant="secondary" className="mt-2"
+                    onClick={() => assessMessage(message.conversationId, message.id)}
+                    disabled={sending}>
+                    <RefreshCw className="size-3.5" />{t("retry", language)}
+                  </Button>
+                )}
+              </div>
+            )}
+            {message.role === "assistant" && message.assessment && (
+              <div className="mt-3 pt-3 border-t border-border/50">
+                {message.assessment.imageIssues &&
+                  message.assessment.imageIssues.failed > 0 && (
+                    <div
+                      role="status"
+                      className="mb-2 rounded-md bg-destructive/10 px-2 py-1.5 text-xs text-destructive"
+                    >
+                      {t("imageNotExamined", language)}
+                    </div>
+                  )}
+                <div className="space-y-3">
+                  {message.assessment.immediateActions.length > 0 && (
+                    <AssessmentRow
+                      icon={<ListChecks className="size-3.5" />}
+                      title={t("suggestedActions", language)}
+                    >
+                      <ol className="space-y-1">
+                        {message.assessment.immediateActions.map(
+                          (action, index) => (
+                            <li key={action} className="flex gap-2">
+                              <span className="shrink-0 whitespace-nowrap font-semibold text-primary">
+                                {index + 1}.
+                              </span>
+                              <span>{action}</span>
+                            </li>
+                          )
+                        )}
+                      </ol>
+                    </AssessmentRow>
+                  )}
+                  {message.assessment.observedSigns.length > 0 && (
+                    <AssessmentRow
+                      icon={<Eye className="size-3.5" />}
+                      title={t("observedSigns", language)}
+                    >
+                      <ul className="space-y-1">
+                        {message.assessment.observedSigns.map(
+                          (sign) => (
+                            <li key={sign} className="flex gap-2">
+                              <Leaf className="mt-0.5 size-3 shrink-0 text-primary/70" />
+                              <span>{sign}</span>
+                            </li>
+                          )
+                        )}
+                      </ul>
+                    </AssessmentRow>
+                  )}
+                  {message.assessment.possibleCauses.length > 0 && (
+                    <AssessmentRow
+                      icon={<Info className="size-3.5" />}
+                      title={t("possibleCauses", language)}
+                    >
+                      <ul className="space-y-1">
+                        {message.assessment.possibleCauses.map(
+                          (cause) => (
+                            <li key={cause}>{cause}</li>
+                          )
+                        )}
+                      </ul>
+                    </AssessmentRow>
+                  )}
+                  {message.assessment.followUpQuestions.length > 0 && (
+                    <AssessmentRow
+                      icon={<Search className="size-3.5" />}
+                      title={t("thingsToCheck", language)}
+                    >
+                      <ul className="space-y-1">
+                        {message.assessment.followUpQuestions.map(
+                          (question) => (
+                            <li key={question}>{question}</li>
+                          )
+                        )}
+                      </ul>
+                    </AssessmentRow>
+                  )}
+                </div>
+                {message.assessment.whenToSeekHelp && (
+                  <div className="mt-3">
+                    <AssessmentRow
+                      icon={<AlertTriangle className="size-3.5" />}
+                      title={t("whenToSeekHelp", language)}
+                      tone="warn"
+                    >
+                      <p>{message.assessment.whenToSeekHelp}</p>
+                    </AssessmentRow>
+                  </div>
+                )}
+                {message.assessment.uncertainty.level !== "low" && (
+                  <div className="mt-2">
+                    <AssessmentRow
+                      icon={<Info className="size-3.5" />}
+                      title={t("uncertainty", language)}
+                      tone="warn"
+                    >
+                      <p>
+                        {t(message.assessment.uncertainty.level, language)} —{" "}
+                        {message.assessment.uncertainty.reason}
+                      </p>
+                    </AssessmentRow>
+                  </div>
+                )}
+                <p className="mt-3 text-[11px] leading-4 text-muted-foreground/80">
+                  {t("limitationsNotice", language)}
+                </p>
+                {!guest && !message.feedbackSubmitted &&
+                  (feedbackStage?.messageId === message.id ? (
+                    <div className="mt-3 pt-3 border-t border-border/50">
+                      <p className="text-xs font-semibold text-primary mb-2">
+                        {t("feedbackQuestion", language)}
+                      </p>
+                      <div className="mb-3 flex flex-wrap gap-2">
+                        <Button
+                          size="sm"
+                          variant={
+                            feedbackStage.helpful === "yes"
+                              ? "default"
+                              : "outline"
+                          }
+                          onClick={() => submitFollowUp(message.id, "yes")}
+                        >
+                          {t("outcomeHelped", language)}
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant={
+                            feedbackStage.helpful === "no"
+                              ? "default"
+                              : "outline"
+                          }
+                          onClick={() => submitFollowUp(message.id, "no")}
+                        >
+                          {t("outcomeNotHelped", language)}
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant={
+                            feedbackStage.helpful === "unsure"
+                              ? "default"
+                              : "outline"
+                          }
+                          onClick={() => submitFollowUp(message.id, "unsure")}
+                        >
+                          {t("outcomeUnsure", language)}
+                        </Button>
+                      </div>
+                      <Label htmlFor={`follow-up-observation-${message.id}`}>
+                        {t("observationLabel", language)}
+                      </Label>
+                      <Textarea
+                        id={`follow-up-observation-${message.id}`}
+                        value={observation}
+                        onChange={(e) => setObservation(e.target.value)}
+                        placeholder={t("observationPlaceholder", language)}
+                        className="mt-2 h-24"
+                        disabled={submittingFeedback}
+                      />
+                      <Button
+                        onClick={finalizeFollowUp}
+                        disabled={
+                          submittingFeedback ||
+                          !feedbackStage.helpful ||
+                          !observation.trim()
+                        }
+                        className="mt-2 w-full"
+                      >
+                        {submittingFeedback
+                          ? t("submitting", language)
+                          : t("submitFeedback", language)}
+                      </Button>
+                    </div>
+                  ) : (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="mt-3"
+                      onClick={() => openFeedback(message.id)}
+                    >
+                      {t("feedbackTitle", language)}
+                    </Button>
+                  ))}
+                {message.feedbackSubmitted && (
+                  <p className="mt-2 text-xs text-muted-foreground">
+                    {t("thankYouFeedback", language)}
+                  </p>
+                )}
+              </div>
+            )}
+            {message.role === "assistant" && !message.assessment && !message.withdrawn && (
+              <p className="mt-2 text-xs text-muted-foreground">
+                {t("cropAssessment", language)} · {message.language}
+              </p>
+            )}
+          </div>
+        </article>
+      ))}
+      <div ref={endRef} />
+    </div>
+  );
+
+  // The auth page provides the surrounding layout for a saved guest turn.
+  if (guest && messages.length) return transcript;
+
+  const starting = !gated && !messages.length;
+  const composer = (
+    <div className={cn(
+      "border bg-card p-3 shadow-[0_8px_32px_-12px_rgba(18,65,37,0.17)] focus-within:border-primary/70 focus-within:ring-2 focus-within:ring-primary/10",
+      starting ? "rounded-3xl border-primary/25 sm:p-4" : "rounded-2xl"
+    )}>
+      {progress && <p role="status" className="mb-2 flex items-center gap-2 text-sm">
+        <RefreshCw className="size-4 animate-spin motion-reduce:animate-none" />{t(progress, language)}
+      </p>}
+      {uploadingFile && (
+        <div className="mb-2 flex items-center gap-2 rounded-lg bg-muted p-2 text-xs">
+          {uploadPreview && <Image src={uploadPreview} alt={t("cropPhoto", language)}
+            unoptimized width={48} height={48} className="size-12 rounded object-cover" />}
+          <span className="min-w-0 flex-1 truncate">{uploadingFile.name}</span>
+          <button disabled={sending} aria-label={t("removePhoto", language)} onClick={removeUpload}>
+            <X className="size-4" />
+          </button>
+        </div>
+      )}
+      {error && (
+        <div
+          role="alert"
+          className="mb-2 rounded-lg bg-destructive/10 p-3 text-sm text-destructive"
+        >
+          <p>{error}</p>
+        </div>
+      )}
+      <Textarea
+        aria-label={t("messageLabel", language)}
+        maxLength={10000}
+        value={draft}
+        onChange={(event) => setDraft(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === "Enter" && !event.shiftKey) {
+            event.preventDefault();
+            sendMessage();
+          }
+        }}
+        placeholder={t("placeholderMessage", language)}
+        className={cn(
+          "min-h-12 max-h-32 resize-none border-0 bg-transparent px-1.5 text-foreground shadow-none focus-visible:ring-0 dark:bg-transparent",
+          starting && "md:min-h-18 md:text-base"
+        )}
+        disabled={!hydrated || sending}
+      />
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-1">
+          <input
+            ref={fileRef}
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            className="hidden"
+            onChange={handleFileSelect}
+            disabled={!hydrated || sending || !!uploadingFile}
+          />
+          <Button
+            variant="ghost"
+            size="icon"
+            className={starting ? "h-10 w-auto gap-2 rounded-full bg-muted px-3 text-primary" : undefined}
+            aria-label={t("attachPhoto", language)}
+            title={t("attachPhoto", language)}
+            onClick={() => fileRef.current?.click()}
+            disabled={!hydrated || sending || !!uploadingFile}
+          >
+            <Camera className="size-4" />
+            {starting && <>
+              <span className="sm:hidden">{t("photoLabel", language)}</span>
+              <span className="hidden sm:inline">{t("attachPhoto", language)}</span>
+            </>}
+          </Button>
+          <select
+            aria-label={t("conversationLanguage", language)}
+            value={language}
+            onChange={async (event) => {
+              const next = event.target.value as Language;
+              if (guest) {
+                setLanguage(next);
+                setPreferredLanguage(next);
+                return;
+              }
+              const result = await authClient.updateUser({
+                preferredLanguage: next,
+              });
+              if (!result.error) {
+                setLanguage(next);
+                setPreferredLanguage(next);
+              }
+            }}
+            className={cn(
+              "rounded-lg bg-transparent px-2 py-2 text-xs font-medium text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 disabled:pointer-events-none",
+              sending && "disabled:opacity-50 disabled:pointer-events-none"
+            )}
+            disabled={!hydrated || sending}
+          >
+            {languages.map((name) => (
+              <option key={name} value={name}>
+                {name}
+              </option>
+            ))}
+          </select>
+        </div>
+        <Button
+          size="icon"
+          aria-label={t("sendMessage", language)}
+          disabled={!hydrated || (!draft.trim() && !uploadingFile) || sending}
+          onClick={sendMessage}
+          className={starting ? "size-10 rounded-full" : "rounded-xl"}
+        >
+          <ArrowUp className="size-5" />
+        </Button>
+      </div>
+    </div>
+  );
+
   return (
-    <div className="flex h-dvh overflow-hidden bg-background">
-      <aside className="hidden w-[272px] shrink-0 border-r bg-sidebar md:block">{sidebar}</aside>
+    <CompactLayout chat>
+      {!guest && <aside className="hidden w-[272px] shrink-0 border-r bg-sidebar md:block">{sidebar}</aside>}
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex h-14 shrink-0 items-center justify-between border-b px-4 md:px-7">
-          <div className="flex min-w-0 items-center gap-2">
-            <Sheet open={mobileDrawerOpen} onOpenChange={setMobileDrawerOpen}>
-              <SheetTrigger render={<Button variant="ghost" size="icon" className="md:hidden" aria-label={t("yourConversations", language)} />}>
-                <Menu className="size-5" />
-              </SheetTrigger>
-              <SheetContent side="left" className="w-[280px] p-0">
-                <SheetTitle className="sr-only">{t("yourConversations", language)}</SheetTitle>
-                {sidebar}
-              </SheetContent>
-            </Sheet>
-            {isNewChat ? (
-              <span className="font-medium">
-                {t("newConversationTitle", language)}
-              </span>
-            ) : (
-              <span className="truncate font-medium">
-                {activeConversation?.title || t("conversationTitle", language)}
-              </span>
+        {!guest && (
+          <div className={cn("flex h-14 shrink-0 items-center justify-between border-b px-4 md:px-7", starting && "h-11 md:hidden")}>
+            <div className="flex min-w-0 items-center gap-2">
+              <Sheet open={mobileDrawerOpen} onOpenChange={setMobileDrawerOpen}>
+                <SheetTrigger render={<Button variant="ghost" size="icon" className="md:hidden" aria-label={t("yourConversations", language)} />}>
+                  <MessagesSquare className="size-5" />
+                </SheetTrigger>
+                <SheetContent side="left" className="w-[280px] p-0">
+                  <SheetTitle className="sr-only">{t("yourConversations", language)}</SheetTitle>
+                  {sidebar}
+                </SheetContent>
+              </Sheet>
+              {isNewChat || !messages.length ? (
+                <span className="font-medium">{t("newConversationTitle", language)}</span>
+              ) : (
+                <div className="min-w-0">
+                  <h1 className="truncate font-semibold">{activeConversation?.title || t("conversationTitle", language)}</h1>
+                  <p className="truncate text-xs text-muted-foreground">{t("tagline", language)}</p>
+                </div>
+              )}
+            </div>
+            {sending && (
+              <RefreshCw className="size-4 animate-spin md:hidden" aria-label={t("pleaseWait", language)} />
             )}
           </div>
-          <div className="md:hidden">
-            {sending ? (
-              <Button variant="ghost" size="icon" disabled aria-label={t("pleaseWait", language)}>
-                <RefreshCw className="size-4 animate-spin" />
-              </Button>
-            ) : (
-              <ThemeToggle />
-            )}
+        )}
+
+        {canContinueGuest && !currentConversationId && (
+          <div className="bg-primary/5 px-3 py-2 text-center">
+            <Button variant="outline" disabled={!hydrated || sending} onClick={async () => {
+              setSending(true);
+              try {
+                const id = await continueGuestChat();
+                if (id) router.replace(`/chat/${id}`);
+                else router.refresh();
+              } catch {
+                setError(t("errorLoadConversation", language));
+              } finally {
+                setSending(false);
+              }
+            }}>{t("continueGuest", language)}</Button>
           </div>
-        </header>
+        )}
 
         {reminder && !reminderDismissed && (
           <div className="shrink-0 border-b bg-primary/5 px-4 py-3 md:px-7">
@@ -729,435 +1093,63 @@ export function ChatScreen({
         )}
 
         <main
+          id="main"
           className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain"
         >
-          <div
-            className={`mx-auto flex w-full max-w-3xl shrink-0 flex-col px-4 py-5 sm:px-6 ${messages.length ? "" : "my-auto"}`}
-          >
-            {!messages.length ? (
-              <div className="text-center">
-                <PlantIllustration className="mx-auto mb-3 hidden h-24 w-36 [@media(min-height:950px)]:block" />
-                <p className="mb-2 text-sm font-semibold text-primary">{t("yourCropCompanion", language)}</p>
-                <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
+          {starting ? (
+            <div className="mx-auto my-auto w-full max-w-3xl shrink-0 px-4 py-3 sm:px-6 [@media(max-height:575px)]:py-1">
+              <header className="mb-[clamp(1rem,3.5dvh,2rem)] [@media(max-height:575px)]:mb-3 text-center">
+                <PlantIllustration className="mx-auto mb-4 hidden h-20 w-28 [@media(min-height:760px)]:block" />
+                <h1 className="text-[clamp(1.625rem,4vw,2.75rem)] [@media(max-height:575px)]:text-2xl leading-[1.12] font-semibold tracking-[-0.04em] text-balance">
                   {t("whatIsHappening", language)}
                 </h1>
-                <p className="mx-auto mt-3 max-w-lg text-sm leading-6 text-muted-foreground sm:text-base">
-                  {t("describeSigns", language)}
+                <p className="mt-2 text-sm text-balance text-muted-foreground sm:mt-3 sm:text-base">
+                  {t(guest ? "guestTrial" : "describeSigns", language)}
                 </p>
-                <div className="mx-auto mt-7 max-w-lg">
-                  <p className="text-sm font-semibold text-primary">{t("plantQuestion", language)}</p>
-                  <p className="mt-1 text-xs text-muted-foreground">{t("plantHint", language)}</p>
-                  <div className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-6">
-                    {PLANT_OPTIONS.map(({ value, labelKey, Icon }) => (
-                      <button
-                        key={value}
-                        type="button"
-                        aria-pressed={plant === value}
-                        disabled={!hydrated || sending}
-                        onClick={() => setPlant(value)}
-                        className={cn(
-                          "flex flex-col items-center gap-1 rounded-xl border px-2 py-2.5 text-[11px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                          plant === value
-                            ? "border-primary bg-primary/10 text-primary"
-                            : "bg-card text-muted-foreground hover:border-primary/50"
-                        )}
-                      >
-                        <Icon className="size-4" />
-                        {t(labelKey, language)}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-                <div className="mx-auto mt-6 max-w-md">
-                  <p className="text-sm font-semibold text-primary">{t("guidedTitle", language)}</p>
-                  <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
-                    {GUIDED_SYMPTOMS.map(({ key, Icon }) => (
-                      <button
-                        key={key}
-                        type="button"
-                        disabled={!hydrated || sending}
-                        onClick={() => addSymptom(t(key, language))}
-                        className="flex items-center gap-2 rounded-xl border bg-card px-2.5 py-2 text-left text-[11px] font-medium text-muted-foreground transition-colors hover:border-primary hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                      >
-                        <Icon className="size-4 shrink-0 text-primary" />
-                        <span>{t(key, language)}</span>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-                <div className="mt-6 grid gap-2 text-left sm:grid-cols-3">
-                  {[
-                    { Icon: Scan, text: t("tipWholePlant", language) },
-                    { Icon: Camera, text: t("tipAffectedPart", language) },
-                    { Icon: Sun, text: t("tipGoodLighting", language) },
-                  ].map(({ Icon, text }) => (
-                    <div
-                      key={text}
-                      className="flex items-center gap-2 rounded-xl bg-muted/60 px-3 py-2 text-[11px] leading-4 text-muted-foreground"
-                    >
-                      <Icon className="size-4 shrink-0 text-primary" />
-                      <span>{text}</span>
-                    </div>
-                  ))}
-                </div>
-                <p className="mx-auto mt-8 max-w-md text-xs leading-5 text-muted-foreground">
-                  {t("limitationsNotice", language)}
-                </p>
-              </div>
-            ) : (
-              <div className="space-y-6" aria-live="polite">
-                {messages.map((message) => (
-                  <article
-                    key={message.id}
-                    className={cn(
-                      "flex",
-                      message.role === "user" ? "justify-end" : "justify-start"
-                    )}
-                  >
-                    <div
-                      className={cn(
-                        "max-w-[85%] wrap-anywhere rounded-2xl px-4 py-3 text-sm leading-6",
-                        message.role === "user"
-                          ? "rounded-tr-sm bg-primary text-primary-foreground"
-                          : "rounded-tl-sm bg-muted text-muted-foreground dark:bg-muted dark:text-muted-foreground"
-                      )}
-                    >
-                      {message.images.length > 0 && (
-                        <div className="mb-3 flex gap-2">
-                          {message.images.map((img) => (
-                            <Image
-                              key={img.id}
-                              src={img.secureUrl}
-                              alt={t("cropPhoto", language)}
-                              width={128}
-                              height={96}
-                              className="h-24 w-32 rounded-lg object-cover"
-                            />
-                          ))}
-                        </div>
-                      )}
-                      {/* Assistant messages with structured assessments render the
-                          cards below; the stored markdown summary would duplicate
-                          the same advice verbatim. */}
-                      {message.withdrawn ? (
-                        <p role="alert" className="font-medium text-destructive">
-                          {safetyText(language).withheld}
-                        </p>
-                      ) : !message.assessment && message.content}
-                      {message.role === "user" && message.jobStatus && message.jobStatus !== "succeeded" && (
-                        <div role="status" className="mt-2 border-t border-current/25 pt-2">
-                          <p>{t(message.jobStatus === "queued" ? "assessmentQueued" :
-                            message.jobStatus === "running" ? "analyzing" :
-                            message.jobStatus === "limited" ? "limitReached" : "errorAssessmentFailed", language)}</p>
-                          {message.jobStatus !== "running" && (
-                            <Button size="sm" variant="secondary" className="mt-2"
-                              onClick={() => assessMessage(message.conversationId, message.id)}
-                              disabled={sending}>
-                              <RefreshCw className="size-3.5" />{t("retry", language)}
-                            </Button>
-                          )}
-                        </div>
-                      )}
-                      {message.role === "assistant" && message.assessment && (
-                        <div className="mt-3 pt-3 border-t border-border/50">
-                          {message.assessment.imageIssues &&
-                            message.assessment.imageIssues.failed > 0 && (
-                              <div
-                                role="status"
-                                className="mb-2 rounded-md bg-destructive/10 px-2 py-1.5 text-xs text-destructive"
-                              >
-                                {t("imageNotExamined", language)}
-                              </div>
-                            )}
-                          <div className="space-y-3">
-                            {message.assessment.immediateActions.length > 0 && (
-                              <AssessmentRow
-                                icon={<ListChecks className="size-3.5" />}
-                                title={t("suggestedActions", language)}
-                              >
-                                <ol className="space-y-1">
-                                  {message.assessment.immediateActions.map(
-                                    (action, index) => (
-                                      <li key={action} className="flex gap-2">
-                                        <span className="shrink-0 whitespace-nowrap font-semibold text-primary">
-                                          {index + 1}.
-                                        </span>
-                                        <span>{action}</span>
-                                      </li>
-                                    )
-                                  )}
-                                </ol>
-                              </AssessmentRow>
-                            )}
-                            {message.assessment.observedSigns.length > 0 && (
-                              <AssessmentRow
-                                icon={<Eye className="size-3.5" />}
-                                title={t("observedSigns", language)}
-                              >
-                                <ul className="space-y-1">
-                                  {message.assessment.observedSigns.map(
-                                    (sign) => (
-                                      <li key={sign} className="flex gap-2">
-                                        <Leaf className="mt-0.5 size-3 shrink-0 text-primary/70" />
-                                        <span>{sign}</span>
-                                      </li>
-                                    )
-                                  )}
-                                </ul>
-                              </AssessmentRow>
-                            )}
-                            {message.assessment.possibleCauses.length > 0 && (
-                              <AssessmentRow
-                                icon={<Info className="size-3.5" />}
-                                title={t("possibleCauses", language)}
-                              >
-                                <ul className="space-y-1">
-                                  {message.assessment.possibleCauses.map(
-                                    (cause) => (
-                                      <li key={cause}>{cause}</li>
-                                    )
-                                  )}
-                                </ul>
-                              </AssessmentRow>
-                            )}
-                            {message.assessment.followUpQuestions.length > 0 && (
-                              <AssessmentRow
-                                icon={<Search className="size-3.5" />}
-                                title={t("thingsToCheck", language)}
-                              >
-                                <ul className="space-y-1">
-                                  {message.assessment.followUpQuestions.map(
-                                    (question) => (
-                                      <li key={question}>{question}</li>
-                                    )
-                                  )}
-                                </ul>
-                              </AssessmentRow>
-                            )}
-                          </div>
-                          {message.assessment.whenToSeekHelp && (
-                            <div className="mt-3">
-                              <AssessmentRow
-                                icon={<AlertTriangle className="size-3.5" />}
-                                title={t("whenToSeekHelp", language)}
-                                tone="warn"
-                              >
-                                <p>{message.assessment.whenToSeekHelp}</p>
-                              </AssessmentRow>
-                            </div>
-                          )}
-                          {message.assessment.uncertainty.level !== "low" && (
-                            <div className="mt-2">
-                              <AssessmentRow
-                                icon={<Info className="size-3.5" />}
-                                title={t("uncertainty", language)}
-                                tone="warn"
-                              >
-                                <p>
-                                  {t(message.assessment.uncertainty.level, language)} —{" "}
-                                  {message.assessment.uncertainty.reason}
-                                </p>
-                              </AssessmentRow>
-                            </div>
-                          )}
-                          <p className="mt-3 text-[11px] leading-4 text-muted-foreground/80">
-                            {t("limitationsNotice", language)}
-                          </p>
-                          {!message.feedbackSubmitted &&
-                            (feedbackStage?.messageId === message.id ? (
-                              <div className="mt-3 pt-3 border-t border-border/50">
-                                <p className="text-xs font-semibold text-primary mb-2">
-                                  {t("feedbackQuestion", language)}
-                                </p>
-                                <div className="mb-3 flex flex-wrap gap-2">
-                                  <Button
-                                    size="sm"
-                                    variant={
-                                      feedbackStage.helpful === "yes"
-                                        ? "default"
-                                        : "outline"
-                                    }
-                                    onClick={() => submitFollowUp(message.id, "yes")}
-                                  >
-                                    {t("outcomeHelped", language)}
-                                  </Button>
-                                  <Button
-                                    size="sm"
-                                    variant={
-                                      feedbackStage.helpful === "no"
-                                        ? "default"
-                                        : "outline"
-                                    }
-                                    onClick={() => submitFollowUp(message.id, "no")}
-                                  >
-                                    {t("outcomeNotHelped", language)}
-                                  </Button>
-                                  <Button
-                                    size="sm"
-                                    variant={
-                                      feedbackStage.helpful === "unsure"
-                                        ? "default"
-                                        : "outline"
-                                    }
-                                    onClick={() => submitFollowUp(message.id, "unsure")}
-                                  >
-                                    {t("outcomeUnsure", language)}
-                                  </Button>
-                                </div>
-                                <Label htmlFor={`follow-up-observation-${message.id}`}>
-                                  {t("observationLabel", language)}
-                                </Label>
-                                <Textarea
-                                  id={`follow-up-observation-${message.id}`}
-                                  value={observation}
-                                  onChange={(e) => setObservation(e.target.value)}
-                                  placeholder={t("observationPlaceholder", language)}
-                                  className="mt-2 h-24"
-                                  disabled={submittingFeedback}
-                                />
-                                <Button
-                                  onClick={finalizeFollowUp}
-                                  disabled={
-                                    submittingFeedback ||
-                                    !feedbackStage.helpful ||
-                                    !observation.trim()
-                                  }
-                                  className="mt-2 w-full"
-                                >
-                                  {submittingFeedback
-                                    ? t("submitting", language)
-                                    : t("submitFeedback", language)}
-                                </Button>
-                              </div>
-                            ) : (
-                              <Button
-                                size="sm"
-                                variant="ghost"
-                                className="mt-3"
-                                onClick={() => openFeedback(message.id)}
-                              >
-                                {t("feedbackTitle", language)}
-                              </Button>
-                            ))}
-                          {message.feedbackSubmitted && (
-                            <p className="mt-2 text-xs text-muted-foreground">
-                              {t("thankYouFeedback", language)}
-                            </p>
-                          )}
-                        </div>
-                      )}
-                      {message.role === "assistant" && !message.assessment && !message.withdrawn && (
-                        <p className="mt-2 text-xs text-muted-foreground">
-                          {t("cropAssessment", language)} · {message.language}
-                        </p>
-                      )}
-                    </div>
-                  </article>
-                ))}
-                <div ref={endRef} />
-              </div>
-            )}
-          </div>
+              </header>
+              {composer}
+              <ChatStarters
+                language={language}
+                plant={plant}
+                setPlant={setPlant}
+                addSymptom={addSymptom}
+                disabled={!hydrated || sending}
+              />
+            </div>
+          ) : gated ? (
+            <header className="m-auto max-w-md px-4 py-5 text-center">
+              <PlantIllustration className="mx-auto mb-6 h-24 w-36" />
+              <h1 className="text-3xl font-semibold tracking-tight">
+                {t(guest === "unavailable" ? "appName" : "guestGate", language)}
+              </h1>
+              <p className="mt-3 text-pretty text-muted-foreground">
+                {t(guest === "unavailable" ? "guestUnavailable" : "guestUsed", language)}
+              </p>
+            </header>
+          ) : (
+            <div className="mx-auto w-full max-w-3xl px-4 py-5 sm:px-6">{transcript}</div>
+          )}
         </main>
 
-        <div
-          className="mx-auto max-h-[55dvh] w-full max-w-3xl shrink-0 overflow-y-auto px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-1 sm:px-6"
-        >
-          <div className="rounded-2xl border bg-card p-3 shadow-[0_12px_36px_-24px_rgba(0,0,0,.45)]">
-            {progress && <p role="status" className="mb-2 flex items-center gap-2 text-sm">
-              <RefreshCw className="size-4 animate-spin motion-reduce:animate-none" />{t(progress, language)}
-            </p>}
-            {uploadingFile && (
-              <div className="mb-2 flex items-center gap-2 rounded-lg bg-muted p-2 text-xs">
-                {uploadPreview && <Image src={uploadPreview} alt={t("cropPhoto", language)}
-                  unoptimized width={48} height={48} className="size-12 rounded object-cover" />}
-                <span className="min-w-0 flex-1 truncate">{uploadingFile.name}</span>
-                <button disabled={sending} aria-label={t("removePhoto", language)} onClick={removeUpload}>
-                  <X className="size-4" />
-                </button>
-              </div>
-            )}
-            {error && (
-              <div
-                role="alert"
-                className="mb-2 rounded-lg bg-destructive/10 p-3 text-sm text-destructive"
-              >
-                <p>{error}</p>
-              </div>
-            )}
-            <Textarea
-              aria-label={t("messageLabel", language)}
-              value={draft}
-              onChange={(event) => setDraft(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === "Enter" && !event.shiftKey) {
-                  event.preventDefault();
-                  sendMessage();
-                }
-              }}
-              placeholder={t("placeholderMessage", language)}
-              className="min-h-12 max-h-32 resize-none border-0 bg-transparent text-foreground shadow-none focus-visible:ring-0"
-              disabled={!hydrated || sending}
-            />
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-1">
-                <input
-                  ref={fileRef}
-                  type="file"
-                  accept="image/jpeg,image/png,image/webp"
-                  className="hidden"
-                  onChange={handleFileSelect}
-                  disabled={!hydrated || sending || !!uploadingFile}
-                />
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  aria-label={t("attachPhoto", language)}
-                  title={t("attachPhoto", language)}
-                  onClick={() => fileRef.current?.click()}
-                  disabled={!hydrated || sending || !!uploadingFile}
-                >
-                  <Camera className="size-4" />
-                </Button>
-                <select
-                  aria-label={t("conversationLanguage", language)}
-                  value={language}
-                  onChange={async (event) => {
-                    const next = event.target.value as Language;
-                    const result = await authClient.updateUser({
-                      preferredLanguage: next,
-                    });
-                    if (!result.error) {
-                      setLanguage(next);
-                      setPreferredLanguage(next);
-                    }
-                  }}
-                  className={cn(
-                    "rounded-lg bg-transparent px-2 py-2 text-xs font-medium text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 disabled:pointer-events-none",
-                    sending && "disabled:opacity-50 disabled:pointer-events-none"
-                  )}
-                  disabled={!hydrated || sending}
-                >
-                  {languages.map((name) => (
-                    <option key={name} value={name}>
-                      {name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <Button
-                size="icon"
-                aria-label={t("sendMessage", language)}
-                disabled={!hydrated || (!draft.trim() && !uploadingFile) || sending}
-                onClick={sendMessage}
-                className="rounded-xl"
-              >
-                <ArrowUp className="size-4" />
-              </Button>
+        {guest === "unavailable" ? (
+          <Button className="mx-auto mb-6" onClick={() => router.refresh()}>
+            <RefreshCw className="size-4" /> {t("tryAgain", language)}
+          </Button>
+        ) : gated ? (
+          <div className="shrink-0 border-t bg-sidebar px-4 py-4 text-center sm:py-6">
+            <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-sm font-semibold">
+              <Link href="/signup" className="rounded-xl bg-primary px-5 py-3 text-primary-foreground hover:bg-primary/90">{t("createAccount", language)}</Link>
+              <Link href="/login" className="py-3 text-primary hover:underline">{t("signIn", language)}</Link>
             </div>
           </div>
-        </div>
+        ) : (
+          !starting && (
+            <div className="mx-auto max-h-[55dvh] w-full max-w-3xl shrink-0 overflow-y-auto border-t px-4 py-3 sm:px-6">
+              {composer}
+            </div>
+          )
+        )}
       </div>
-    </div>
+    </CompactLayout>
   );
 }

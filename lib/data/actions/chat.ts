@@ -3,21 +3,13 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
-import { db } from "@/lib/data/dal";
+import { db, conversations, messages, messageImages } from "@/lib/data/dal";
+import { loadConversation } from "@/lib/data/load-conversation";
+import { savePrompt } from "@/lib/data/prompt";
+import { sql, eq, desc, and } from "drizzle-orm";
 import {
-  conversations,
-  messages,
-  messageImages,
-  assessments,
-  assessmentJobs,
-} from "@/lib/data/dal";
-import { hiddenReply, withdrawn, redactReply } from "@/lib/review-policy";
-import { getTableColumns, sql, eq, desc, and, inArray } from "drizzle-orm";
-import {
-  createConversationSchema,
   createMessageSchema,
   conversationListSchema,
-  type CreateConversationInput,
   type CreateMessageInput,
   type ConversationListInput,
 } from "@/lib/data/validation";
@@ -41,30 +33,6 @@ async function getCurrentUser() {
     redirect("/login");
   }
   return session.user;
-}
-
-/**
- * Create a new conversation for the authenticated user.
- */
-export async function createConversation(input: CreateConversationInput) {
-  const validated = parseInput(
-    createConversationSchema,
-    input,
-    "Could not start a new conversation. Please check your message and try again."
-  );
-  const user = await getCurrentUser();
-
-  const [conversation] = await db
-    .insert(conversations)
-    .values({
-      userId: user.id,
-      title: validated.title,
-      crop: validated.crop,
-      language: validated.language,
-    })
-    .returning();
-
-  return conversation;
 }
 
 /**
@@ -96,89 +64,7 @@ export async function getConversations(
 export async function getConversation(conversationId: number) {
   const user = await getCurrentUser();
 
-  const conversation = await db
-    .select()
-    .from(conversations)
-    .where(
-      and(eq(conversations.id, conversationId), eq(conversations.userId, user.id))
-    )
-    .limit(1);
-
-  if (conversation.length === 0) {
-    return null;
-  }
-
-  const conversationMessages = await db
-    .select({
-      ...getTableColumns(messages),
-      withdrawn: hiddenReply,
-      feedbackSubmitted: sql<boolean>`exists (
-        select 1 from follow_ups f where f.message_id = messages.id
-          and f.conversation_id = messages.conversation_id
-      )`,
-      jobStatus: sql<string | null>`case
-        when messages.role <> 'user' then null
-        when exists (select 1 from assessments where message_id = messages.id) then 'succeeded'
-        when exists (select 1 from assessment_usage u where u.message_id = messages.id and u.lease_until >= now()) then 'running'
-        else coalesce(assessment_jobs.status, 'failed') end`,
-    })
-    .from(messages)
-    .leftJoin(assessmentJobs, eq(assessmentJobs.messageId, messages.id))
-    .where(eq(messages.conversationId, conversationId))
-    .orderBy(messages.createdAt, messages.id);
-
-  // One batched image query instead of one query per message (N+1).
-  const imagesByMessage = new Map<
-    number,
-    Array<typeof messageImages.$inferSelect>
-  >();
-  if (conversationMessages.length > 0) {
-    const imageRows = await db
-      .select()
-      .from(messageImages)
-      .where(
-        inArray(
-          messageImages.messageId,
-          conversationMessages.map((message) => message.id)
-        )
-      )
-      .orderBy(messageImages.createdAt);
-
-    for (const image of imageRows) {
-      const list = imagesByMessage.get(image.messageId) ?? [];
-      list.push(image);
-      imagesByMessage.set(image.messageId, list);
-    }
-  }
-
-  const messagesWithImages = conversationMessages.map((message) => ({
-    ...redactReply(message),
-    images: imagesByMessage.get(message.id) ?? [],
-  }));
-
-  const assessmentsList = await db
-    .select()
-    .from(assessments)
-    .where(and(eq(assessments.conversationId, conversationId), sql`not ${withdrawn}`))
-    .orderBy(assessments.createdAt);
-
-  const linked = new Map(assessmentsList.map(row => [row.assistantMessageId, row]));
-  const legacy = new Map(assessmentsList.filter(row => row.assistantMessageId == null).map(row => [row.messageId, row]));
-  const hydrated = messagesWithImages.map((message, index) => {
-    if (message.role !== "assistant" || message.withdrawn) return message;
-    const row = linked.get(message.id) ?? legacy.get(messagesWithImages[index - 1]?.id);
-    if (!row) return message;
-    try {
-      return { ...message, assessment: JSON.parse(row.structuredResult) };
-    } catch {
-      return message;
-    }
-  });
-
-  return {
-    ...conversation[0],
-    messages: hydrated,
-  };
+  return loadConversation(user.id, conversationId);
 }
 
 /**
@@ -193,58 +79,12 @@ export async function createMessage(input: CreateMessageInput) {
   );
   const user = await getCurrentUser();
 
-  // Verify the conversation belongs to the user
-  const conversation = await db
-    .select({ id: conversations.id, userId: conversations.userId })
-    .from(conversations)
-    .where(eq(conversations.id, validated.conversationId))
-    .limit(1);
-
-  if (conversation.length === 0 || conversation[0].userId !== user.id) {
-    throw new Error("Conversation not found or access denied");
+  try {
+    return await db.transaction(tx => savePrompt(tx, user.id, validated));
+  } catch (error) {
+    if (error instanceof UsageUnavailable) return { limited: true } as const;
+    throw error;
   }
-
-  // Update conversation title on first message if it's still default
-  if (validated.role === "user" && validated.content.trim()) {
-    const existingMessages = await db
-      .select({ id: messages.id })
-      .from(messages)
-      .where(eq(messages.conversationId, validated.conversationId));
-
-    if (existingMessages.length === 0) {
-      // This is the first message - use content as title (truncated)
-      const title =
-        validated.content.length > 50
-          ? validated.content.slice(0, 50) + "..."
-          : validated.content;
-      await db
-        .update(conversations)
-        .set({ title, updatedAt: new Date() })
-        .where(eq(conversations.id, validated.conversationId));
-    }
-  }
-
-  const [message] = await db
-    .insert(messages)
-    .values({
-      conversationId: validated.conversationId,
-      role: validated.role,
-      content: validated.content,
-      language: validated.language,
-      // Status is server-owned; persisted messages are always sent.
-      status: "sent",
-    })
-    .returning();
-
-  // Retention uses updated_at as "last activity", so every new message must
-  // move it. Without this, an active conversation could be deleted because the
-  // timestamp was frozen at the first message.
-  await db
-    .update(conversations)
-    .set({ updatedAt: new Date() })
-    .where(eq(conversations.id, validated.conversationId));
-
-  return message;
 }
 
 /**
@@ -354,6 +194,14 @@ export async function deleteMessage(input: {
       .where(and(eq(conversations.id, input.conversationId), eq(conversations.userId, user.id)))
       .for("update");
     if (!owned) throw new Error("Access denied to conversation");
+    // A failed attachment can release only a slot that never reached the model.
+    // Roll back the release if a concurrent upload or assessment won.
+    const unused = await tx.execute(sql`
+      delete from assessment_usage where message_id = ${input.messageId}
+        and user_id = ${user.id} and attempted_at is null and lease_until is null
+        and exists (select 1 from messages where id = ${input.messageId} and conversation_id = ${owned.id})
+        and not exists (select 1 from message_images where message_id = ${input.messageId})
+    `);
     const [removed] = await tx.delete(messages).where(and(
       eq(messages.id, input.messageId),
       eq(messages.conversationId, owned.id),
@@ -363,6 +211,7 @@ export async function deleteMessage(input: {
       sql`not exists (select 1 from assessment_jobs where message_id = messages.id)`,
       sql`not exists (select 1 from assessment_usage where message_id = messages.id)`
     )).returning({ id: messages.id });
+    if (!removed && unused.rowCount) throw new Error("Message already in use");
     if (!removed) return { success: false, removedConversation: false };
     const [empty] = await tx.delete(conversations).where(and(
       eq(conversations.id, owned.id),

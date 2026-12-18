@@ -1,0 +1,61 @@
+import Link from "next/link";
+import { ArrowRight } from "lucide-react";
+import { PageHeader, Site } from "@/components/marketing/site";
+
+const description = "How to use FarmHack AI, what to expect from crop assessments and how to get help.";
+
+export const metadata = {
+  title: "Terms of Use — FarmHack AI",
+  description,
+};
+
+const sections = [
+  {
+    title: "Using FarmHack AI",
+    body: "These terms apply when you use FarmHack AI as a guest or with an account. You can describe changes in your crops, share a photo and ask about possible causes. Use the service for crop questions and only share material you have permission to use.",
+  },
+  {
+    title: "Making decisions about your crops",
+    body: "FarmHack AI gives preliminary guidance based on the details you provide. Similar symptoms can have different causes, and an AI assessment can be wrong. Check important decisions with a local agricultural adviser or extension worker, especially before buying a treatment, applying chemicals or removing plants.",
+  },
+  {
+    title: "Guest questions and accounts",
+    body: "You can ask one guest question per IP address. If you share a network, someone else may have used that question already. To continue, create an account or sign in. You can add the guest conversation to your account from the same browser within 24 hours.",
+  },
+  {
+    title: "Your messages and photos",
+    body: "Keep photos focused on the crop. Leave out faces, identity documents and other people’s private information. We use your messages and photos to generate crop guidance. Our Privacy Policy explains how we store questions with IP addresses to enforce the guest limit, who processes your photos and how to manage your records.",
+  },
+  {
+    title: "Account security and fair use",
+    body: "Keep your password private and sign out on shared devices. Do not access another person’s conversations, bypass usage limits or interfere with the service. If you suspect someone else has used your account, reset your password and contact us.",
+  },
+  {
+    title: "Reporting problems",
+    body: "If a reply appears inaccurate or unsafe, use the feedback controls on the reply or contact us. Include the crop, the issue and what you expected to happen. Never send a password or a password reset link.",
+  },
+];
+
+export default function TermsPage() {
+  return (
+    <Site>
+      <PageHeader title="Terms of Use" description={description} />
+      <article className="mx-auto max-w-4xl px-5 py-12 sm:px-8 sm:py-16">
+        {sections.map(({ title, body }) => (
+          <section key={title} className="border-t py-7 first:border-0 first:pt-0">
+            <h2 className="text-2xl font-semibold tracking-tight sm:text-3xl">{title}</h2>
+            <p className="mt-3 leading-relaxed text-muted-foreground sm:text-lg">{body}</p>
+          </section>
+        ))}
+        <div className="flex flex-wrap gap-x-8 border-t pt-5 font-semibold text-primary">
+          <Link className="inline-flex min-h-11 items-center gap-2 hover:underline" href="/privacy">
+            Read the Privacy Policy <ArrowRight className="size-4" aria-hidden />
+          </Link>
+          <Link className="inline-flex min-h-11 items-center gap-2 hover:underline" href="/contact">
+            Contact FarmHack AI <ArrowRight className="size-4" aria-hidden />
+          </Link>
+        </div>
+      </article>
+    </Site>
+  );
+}

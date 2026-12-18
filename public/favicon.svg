@@ -1,15 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
-  <defs>
-    <linearGradient id="farmhack-gradient" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" style="stop-color:#236b45;stop-opacity:1" />
-      <stop offset="100%" style="stop-color:#1d5a38;stop-opacity:1" />
-    </linearGradient>
-  </defs>
-  <rect width="32" height="32" rx="8" fill="url(#farmhack-gradient)" />
-  <g fill="#ffffff">
-    <path d="M16 2a6 6 0 0 0-6 6v2a6 6 0 0 0 12 0V8a6 6 0 0 0-6-6Z" />
-    <path d="M10 12a4 4 0 0 0-4 4v2a4 4 0 0 0 8 0v-2a4 4 0 0 0-4-4Z" />
-    <path d="M16 24a2 2 0 0 0-2 2v1a2 2 0 0 0 4 0v-1a2 2 0 0 0-2-2Z" />
-    <circle cx="16" cy="14" r="1" fill="#ffffff" />
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 130 130" width="130" height="130">
+  <title>FarmHack AI</title>
+  <rect width="130" height="130" rx="31" fill="#236b45"/>
+  <g transform="translate(15 15)">
+    <path fill="#ffffff" d="M5 97V50Q5 3 55 3H95Q94 34 60 34H52C33 34 19 47 10 68Q23 50 36 46V66Q36 94 5 97Z"/>
+  <path fill="#bbf47e" d="M43 75Q43 42 76 42H88Q87 75 56 75Z"/>
   </g>
 </svg>

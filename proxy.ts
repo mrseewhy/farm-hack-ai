@@ -36,7 +36,7 @@ export async function proxy(request: NextRequest) {
 
   // Not authenticated: block protected routes, allow everything else
   if (!isAuthenticated) {
-    if (isAdminRoute || isFarmerRoute) {
+    if (isAdminRoute || (isFarmerRoute && pathname !== "/chat")) {
       return NextResponse.redirect(new URL("/login", request.url));
     }
     return NextResponse.next();

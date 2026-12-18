@@ -1,0 +1,177 @@
+import { test, expect } from "@playwright/test";
+
+const pages = [
+  ["/", "Home"],
+  ["/about", "About"],
+  ["/partners", "Partners"],
+  ["/how-it-works", "How it Works"],
+  ["/faqs", "FAQs"],
+  ["/contact", "Contact"],
+];
+
+for (const width of [320, 1280]) {
+  test(`public pages and chat navigation at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto("/");
+    await expect(page.locator("#partners, #about, #faq, #how-it-works")).toHaveCount(0);
+    for (const [path, label] of pages) {
+      if (width === 320) await page.getByRole("button", { name: "Open menu" }).click();
+      const nav = page.getByRole("navigation", { name: width === 320 ? "Mobile" : "Main" });
+      await expect(nav.getByRole("link")).toHaveText(pages.map(([, name]) => name));
+      await nav.getByRole("link", { name: label, exact: true }).click();
+      await expect(page).toHaveURL(path);
+      await expect(page.locator("main h1")).toBeVisible();
+      if (path !== "/") {
+        await expect(page.locator("main header h1")).toContainText(label);
+        await expect(page.locator("main header p")).toBeVisible();
+      }
+      await expect(page.locator('a[href^="/login"], a[href^="/signup"]')).toHaveCount(0);
+      const actions = page.getByRole("link", { name: "Ask FarmHack AI" });
+      await expect(actions.first()).toBeVisible();
+      for (const action of await actions.all()) await expect(action).toHaveAttribute("href", "/chat");
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    }
+    await page.getByRole("link", { name: "Ask FarmHack AI" }).first().click();
+    await expect(page).toHaveURL(/\/chat$/);
+    await expect(page.locator("main h1")).toBeVisible();
+  });
+}
+
+test("partner enquiry, FAQ links and privacy header", async ({ page }) => {
+  await page.goto("/partners");
+  await page.getByRole("link", { name: "Discuss a pilot" }).click();
+  await expect(page).toHaveURL("/contact?topic=pilot");
+  await expect(page.getByRole("heading", { name: "Discuss a pilot" })).toBeVisible();
+  await page.goto("/faqs");
+  await page.getByText("Can I use FarmHack AI offline?").click();
+  await page.getByRole("link", { name: /add FarmHack AI/ }).click();
+  await expect(page).toHaveURL("/how-it-works#install");
+  await expect(page.locator("#install")).toBeInViewport();
+  await page.getByRole("link", { name: "Privacy Policy" }).click();
+  await expect(page.locator("main header h1")).toHaveText("Privacy Policy");
+  await expect(page.locator("main header p")).toBeVisible();
+  await expect(page.locator('a[href^="/login"], a[href^="/signup"]')).toHaveCount(0);
+});
+
+test("Home offers crop examples and short introductions to the other pages", async ({ page }) => {
+  await page.goto("/");
+  const main = page.getByRole("main");
+  for (const [path] of pages.slice(1)) {
+    await expect(main.locator(`a[href="${path}"]`).first()).toBeVisible();
+  }
+  await main.getByRole("button", { name: "Cassava" }).click();
+  await expect(main.getByText(/My cassava leaves/)).toBeVisible();
+  await main.getByLabel("Sample language").selectOption("Hausa");
+  await expect(main.getByText(/Ganyen rogona/)).toBeVisible();
+  await expect(main.locator("details")).toHaveCount(3);
+  await main.getByText("Do I need an account?").click();
+  await expect(main.getByRole("link", { name: "ask one crop question" })).toHaveAttribute("href", "/chat");
+  await main.getByRole("link", { name: "View all FAQs" }).click();
+  await expect(page).toHaveURL("/faqs");
+  await expect(page.getByText("Can I use my own language?")).toBeVisible();
+});
+
+test("FAQ search includes answers, filters topics and clears empty results", async ({ page }) => {
+  await page.goto("/faqs");
+  const search = page.getByLabel("Search the FAQs");
+  await search.fill("Cloudinary");
+  await expect(page.locator("details")).toHaveCount(1);
+  await page.getByText("What happens to my messages and photos?").click();
+  await expect(page.getByText(/Cloudinary stores crop photos/)).toBeVisible();
+  await page.getByRole("button", { name: "Getting started" }).click();
+  await expect(page.getByRole("heading", { name: "Try a different search" })).toBeVisible();
+  await page.getByRole("button", { name: "Show all questions" }).click();
+  await expect(search).toHaveValue("");
+  await page.getByRole("button", { name: "Partnerships", exact: true }).click();
+  await expect(page.locator("details")).toHaveCount(2);
+});
+
+test("partner and data links select the right message topic", async ({ page }) => {
+  await page.goto("/partners");
+  await page.getByRole("link", { name: "Offer your expertise" }).click();
+  const topic = page.getByLabel("What can we help with?");
+  await expect(topic).toHaveValue("expertise");
+  await topic.selectOption("support");
+  await expect(page.getByRole("heading", { name: "Get help with the service" })).toBeVisible();
+  await page.getByRole("link", { name: "Read our privacy notice" }).click();
+  await page.getByRole("link", { name: "Ask about your data" }).click();
+  await expect(topic).toHaveValue("privacy");
+});
+
+for (const width of [320, 1280]) {
+  test(`chat and account pages share navigation and a compact footer at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 720 });
+    const copyrightStyle = () => page.getByRole("contentinfo").getByText(/©/).evaluate((el) => {
+      const style = getComputedStyle(el);
+      return {
+        background: getComputedStyle(el.closest("footer")!).backgroundColor,
+        color: style.color,
+        font: style.font,
+        border: getComputedStyle(el.parentElement!).borderTop,
+        offset: el.getBoundingClientRect().left + el.getBoundingClientRect().width / 2 - document.documentElement.clientWidth / 2,
+        paddingBelow: el.closest("footer")!.getBoundingClientRect().bottom - el.getBoundingClientRect().bottom,
+      };
+    });
+    await page.goto("/");
+    const homeStyle = await copyrightStyle();
+    expect(Math.abs(homeStyle.offset)).toBeLessThan(1);
+    expect(homeStyle.border).toMatch(/^1px solid/);
+    const legal = page.getByRole("contentinfo");
+    await legal.getByRole("link", { name: "Terms of Use" }).click();
+    await expect(page).toHaveURL("/terms");
+    await expect(page.locator("main header h1")).toHaveText("Terms of Use");
+    await expect(page.locator("main header p")).toBeVisible();
+    await expect(page.getByText(/local agricultural adviser/i)).toBeVisible();
+    expect(await copyrightStyle()).toEqual(homeStyle);
+    await legal.getByRole("link", { name: "Privacy Policy" }).click();
+    await expect(page).toHaveURL("/privacy");
+    await expect(page.locator("main header h1")).toHaveText("Privacy Policy");
+    await expect(page.getByText(/one question per IP address/i)).toBeVisible();
+    expect(await copyrightStyle()).toEqual(homeStyle);
+    for (const path of ["/chat", "/login", "/signup", "/reset-password"]) {
+      await page.goto(path);
+      const banner = page.getByRole("banner");
+      await expect(banner).toHaveCount(1);
+      await expect(banner.locator('a[href^="/login"], a[href^="/signup"]')).toHaveCount(0);
+      await expect(page.locator("main#main")).toBeVisible();
+      const footer = page.getByRole("contentinfo");
+      await expect(footer).toHaveText(`© ${new Date().getFullYear()} FarmHack AI`);
+      expect(await copyrightStyle()).toEqual(homeStyle);
+      if (path === "/chat") {
+        await expect(footer).toBeInViewport();
+        await expect(page.locator('main a[href="/privacy"]')).toHaveCount(0);
+        await expect(page.locator("main")).not.toContainText(/preliminary AI guidance|IP address/i);
+        await expect(banner.getByRole("link", { name: "Ask FarmHack AI" })).toHaveCount(0);
+      } else {
+        await expect(banner.getByRole("link", { name: "Ask FarmHack AI" })).toHaveAttribute("href", "/chat");
+      }
+      if (width === 320) await banner.getByRole("button", { name: "Open menu" }).click();
+      const nav = banner.getByRole("navigation", { name: width === 320 ? "Mobile" : "Main" });
+      await expect(nav.getByRole("link")).toHaveText(pages.map(([, name]) => name));
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+      await nav.getByRole("link", { name: "Home" }).click();
+      await expect(page).toHaveURL("/");
+    }
+  });
+}
+
+test("footers reach the bottom of short and long pages after a resize", async ({ page }) => {
+  for (const path of [...pages.map(([url]) => url), "/terms", "/privacy", "/chat", "/login", "/signup", "/reset-password"]) {
+    await page.goto(path);
+    const footer = page.getByRole("contentinfo");
+    await expect(footer).toBeVisible();
+    for (const [width, height] of [[390, 844], [1440, 1200], [320, 520]]) {
+      await page.setViewportSize({ width, height });
+      const layout = await footer.evaluate((el) => ({
+        bottom: el.getBoundingClientRect().bottom + window.scrollY,
+        pageHeight: document.documentElement.scrollHeight,
+        contentEnd: document.querySelector("main")!.getBoundingClientRect().bottom,
+        footerStart: el.getBoundingClientRect().top,
+      }));
+      expect(layout.bottom, path).toBeGreaterThanOrEqual(height - 1);
+      expect(Math.abs(layout.pageHeight - layout.bottom), path).toBeLessThan(1);
+      expect(layout.contentEnd, path).toBeLessThanOrEqual(layout.footerStart + 1);
+      if (path === "/chat") expect(layout.pageHeight).toBe(height);
+    }
+  }
+});

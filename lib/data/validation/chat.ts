@@ -23,7 +23,8 @@ export type CreateConversationInput = z.infer<typeof createConversationSchema>;
  * Schema for creating a new message.
  */
 export const createMessageSchema = z.object({
-  conversationId: z.number().int().positive(),
+  conversationId: z.number().int().positive().nullable(),
+  crop: createConversationSchema.shape.crop,
   // Clients can only create user messages. Assistant messages are written
   // server-side by the AI pipeline via runAssessment.
   role: z.enum(["user"]),
