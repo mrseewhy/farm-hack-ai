@@ -10,7 +10,7 @@ The admin area uses the same tokens and component library, with a denser dashboa
 
 The mark forms an F from a curved stem and a separate leaf. A tapered cut through the stem suggests a leaf vein. Keep that gap open when resizing the mark.
 
-- Use the shared `Brand` component in navigation and its `compact` size in the chat sidebar. The outlined lettering stays the same in every language.
+- Use the shared `Brand` component in the shared navigation on public, account and chat screens. The outlined lettering stays the same in every language.
 - For print and slides, use [the primary SVG](public/brand/farmhack.svg) on pale backgrounds or [the reversed SVG](public/brand/farmhack-dark.svg) on dark ones. Leave at least half the symbol height clear around the logo.
 - For small or square placements, use [the mark](public/brand/farmhack-mark.svg) or [the reversed mark](public/brand/farmhack-dark-mark.svg). The green tile in [profile.png](public/brand/profile.png) includes space for a circular WhatsApp crop. Use the 192px and 512px exports for app icons.
 - The second leaf uses `#60AE54` on light surfaces and `#BBF47E` on dark surfaces. Reserve these accents for the symbol. Text and controls use the semantic palette below.
@@ -55,17 +55,17 @@ Meet WCAG AA contrast for actual text sizes; adjust token values if testing find
 
 ### Chat, desktop
 
-- Left sidebar around 260–280px wide, full height. Include product mark/name, `New chat`, recent conversations, theme toggle, and account/logout area.
+- Keep the site navigation and compact copyright footer. Inside the same 80rem frame, use a rounded 240–272px history panel for new chats, saved conversations, profile and sign-out. Keep the brand and theme control in the site navigation.
 - Account area includes a Profile & settings link above the sign-in/sign-out action. Profile has language and password sections.
 - Main panel fills remaining width. The conversation content has a centred maximum width and ample side padding.
-- Empty state places the introduction and composer around the vertical centre of the main panel.
-- Active state shows message list above a sticky bottom composer. Auto-scroll to the newest message unless the user has scrolled upward.
+- The signed-in welcome screen shares the green background and farmland illustration with the account pages. Centre the prompt and composer above the fields. Keep the artwork off the reading surface in saved conversations.
+- Keep the reply composer visible while messages scroll. Show the start of the latest answer so the first action is visible. Use the same full-width response cards for guest and signed-in guidance.
 - User and assistant messages are visually distinct without relying only on colour. Assistant replies can have structured sections for signs, possible causes, questions, and actions.
 
 ### Chat, mobile
 
 - Sidebar becomes a drawer opened from the header. Use shadcn/ui `Sheet` with focus management.
-- Header shows menu, current/new chat title, and an accessible theme control.
+- Put Chats beside the site menu in the main header. Keep theme selection in the menu. Show the active conversation heading with a shortcut for a new chat.
 - Composer stays visible above mobile safe-area inset and adapts when the keyboard opens.
 - Upload previews and action buttons remain touch-friendly (at least 44px targets where practical).
 

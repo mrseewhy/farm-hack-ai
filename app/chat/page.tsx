@@ -11,7 +11,7 @@ export default async function ChatPage() {
   const session = await auth.api.getSession({ headers: await headers() });
   if (session?.user.role === "admin") redirect("/admin/dashboard");
   if (session?.user.role === "farmer") {
-    return <ChatScreen initialLanguage={session.user.preferredLanguage} />;
+    return <ChatScreen name={session.user.name} initialLanguage={session.user.preferredLanguage} />;
   }
   if (session) redirect("/login");
 

@@ -203,3 +203,35 @@ test("large phone photos fit the upload envelope and invalid files keep the draf
   await page.reload();
   await expect(page.locator("main img")).toHaveCount(1);
 });
+
+test("signed-in chat keeps history and account controls accessible on desktop and mobile", async ({ page }) => {
+  const question = "My pepper leaves are curling after three days of heavy rainfall. What should I check?";
+  await signUp(page, { name: "Amina Musa", email: uniqueEmail("history") });
+  await expect(page.getByRole("banner")).toHaveCount(1);
+  await expect(page.getByRole("link", { name: "Profile & settings" })).toBeVisible();
+  await expect(page.getByRole("complementary").getByText("Amina Musa")).toBeVisible();
+  await sendSymptom(page, question);
+  await expect(page.getByRole("heading", { name: question })).toBeVisible();
+  await expect(page.getByRole("banner")).toHaveCount(1);
+  const saved = page.url();
+  await page.setViewportSize({ width: 390, height: 844 });
+  const history = page.getByRole("button", { name: "Your conversations" });
+  await expect(page.getByRole("banner").getByRole("button", { name: "Your conversations" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Send message" })).toBeInViewport();
+  await history.click();
+  const drawer = page.getByRole("dialog");
+  await expect(drawer.getByRole("link", { name: "Profile & settings" })).toBeVisible();
+  await expect(drawer.getByRole("button", { name: "Sign out" })).toBeVisible();
+  await expect(drawer.getByRole("button", { name: /My pepper leaves/ })).toHaveAttribute("aria-current", "page");
+  await drawer.getByRole("button", { name: "New chat" }).click();
+  await expect(page).toHaveURL("/chat");
+  await expect(drawer).not.toBeVisible();
+  await expect(page.getByRole("button", { name: "Photo tips" })).toBeInViewport();
+  await history.click();
+  await drawer.getByRole("button", { name: /My pepper leaves/ }).click();
+  await expect(page).toHaveURL(saved);
+  await expect(page.getByText("Suggested actions")).toBeInViewport();
+  await expect(page.getByRole("textbox", { name: "Message" })).toBeEditable();
+  await expect(page.getByRole("contentinfo")).toBeInViewport();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+});

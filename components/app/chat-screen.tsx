@@ -18,10 +18,11 @@ import {
   Plus,
   RefreshCw,
   Search,
-  Settings,
   Sprout,
   X,
 } from "lucide-react";
+import { Farmland } from "@/components/marketing/farmland";
+import { ChatHistory } from "./chat-history";
 import { ChatStarters } from "./chat-starters";
 import { CompactLayout } from "@/components/marketing/compact-layout";
 import { PlantIllustration } from "@/components/app/plant-illustration";
@@ -118,10 +119,10 @@ function AssessmentRow({
         {icon}
       </span>
       <div className="min-w-0 flex-1">
-        <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground in-[.guest-assessment]:text-xs in-[.guest-assessment]:text-primary">
+        <p className="text-xs font-semibold uppercase tracking-wide text-primary">
           {title}
         </p>
-        <div className="mt-1 space-y-1 text-xs leading-5 text-foreground/85 in-[.guest-assessment]:text-sm in-[.guest-assessment]:leading-6">
+        <div className="mt-1 space-y-1 text-sm leading-6 text-foreground/85">
           {children}
         </div>
       </div>
@@ -137,10 +138,12 @@ type Reminder = {
 
 export function ChatScreen({
   guest,
+  name = "",
   initialLanguage,
   conversationId,
   initialConversation,
 }: {
+  name?: string;
   guest?: "ready" | "answered" | "used" | "unavailable";
   initialLanguage: Language | null | undefined;
   conversationId?: number;
@@ -202,7 +205,7 @@ export function ChatScreen({
   useDocumentLanguage(language);
   const [progress, setProgress] = useState("");
   const waiting = messages.some(m => m.jobStatus === "queued" || m.jobStatus === "running");
-  const endRef = useRef<HTMLDivElement>(null);
+  const latestMessage = useRef<HTMLElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const [activeConversation, setActiveConversation] = useState<Conversation | null>(initialConversation ?? null);
@@ -215,7 +218,9 @@ export function ChatScreen({
     const reduceMotion = window.matchMedia(
       "(prefers-reduced-motion: reduce)"
     ).matches;
-    endRef.current?.scrollIntoView({
+    // Begin at the first suggested action even when a reply is taller than the screen.
+    latestMessage.current?.scrollIntoView({
+      block: "start",
       behavior: reduceMotion ? "auto" : "smooth",
     });
   }, [guest, messages.length]);
@@ -583,103 +588,47 @@ export function ChatScreen({
     }
   }
 
-  const isNewChat = !currentConversationId;
+  const sidebar = !guest && (
+    <ChatHistory
+      name={name}
+      language={language}
+      conversations={conversations}
+      currentId={currentConversationId}
+      busy={sending}
+      onNew={newChat}
+      onSelect={selectConversation}
+      onDelete={handleDeleteConversation}
+      onSignOut={async () => {
+        await authClient.signOut();
+        router.push("/login");
+        router.refresh();
+      }}
+    />
+  );
 
-  const sidebar = (
-    <div className="flex h-full flex-col">
-      <div className="px-3 pt-4 max-md:pr-13">
-        <Button
-          variant="outline"
-          className="w-full justify-start gap-2 bg-background"
-          onClick={newChat}
-          disabled={sending}
-        >
-          <Plus className="size-4" /> {t("newChat", language)}
-        </Button>
-      </div>
-      <nav aria-label={t("yourConversations", language)} className="mt-7 flex-1 overflow-y-auto px-5 pb-5">
-        <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-          {t("yourConversations", language)}
-        </p>
-        {conversations.length === 0 ? (
-          <p className="mt-5 text-sm leading-6 text-muted-foreground">
-            {t("conversationsWillAppear", language)}
-          </p>
-        ) : (
-          conversations.map((conv) => (
-            <div
-              key={conv.id}
-              className={cn(
-                "group flex items-center rounded-lg transition-colors",
-                currentConversationId === conv.id
-                  ? "bg-sidebar-accent"
-                  : "hover:bg-sidebar-accent"
-              )}
-            >
-              <button
-                type="button"
-                onClick={() => selectConversation(conv.id)}
-                className={cn(
-                  "flex min-w-0 flex-1 items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
-                  currentConversationId === conv.id
-                    ? "text-primary"
-                    : "text-muted-foreground hover:text-foreground"
-                )}
-              >
-                <Sprout className="size-4" />
-                <span className="truncate">{conv.title}</span>
-              </button>
-              <button
-                type="button"
-                disabled={sending}
-                onClick={() => handleDeleteConversation(conv.id)}
-                className="mr-1 rounded-md p-1 text-destructive/60 md:opacity-0 transition-opacity hover:text-destructive focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring group-hover:opacity-100"
-                aria-label={t("deleteConversation", language)}
-              >
-                <X className="size-4" />
-              </button>
-            </div>
-          ))
-        )}
-      </nav>
-      <div className="border-t px-3 py-3">
-        <Link
-          href="/profile"
-          className={cn(
-            "flex items-center gap-2 rounded-lg px-2 py-2 text-sm hover:bg-sidebar-accent",
-            sending ? "opacity-50 pointer-events-none" : ""
-          )}
-        >
-          <Settings className="size-4" /> {t("profileSettings", language)}
-        </Link>
-        <div className="mt-1">
-          <button
-            type="button"
-            onClick={async () => {
-              await authClient.signOut();
-              router.push("/login");
-              router.refresh();
-            }}
-            className={cn(
-              "rounded-lg px-2 py-2 text-sm text-muted-foreground hover:text-foreground disabled:opacity-50 disabled:pointer-events-none",
-              sending && "disabled:opacity-50 disabled:pointer-events-none"
-            )}
-            disabled={sending}
-          >
-            {t("signOut", language)}
-          </button>
-        </div>
-      </div>
-    </div>
+  const historyDrawer = !guest && (
+    <Sheet open={mobileDrawerOpen} onOpenChange={setMobileDrawerOpen}>
+      <SheetTrigger render={
+        <Button className="h-11 gap-2 rounded-[10px] px-3 font-semibold md:hidden" aria-label={t("yourConversations", language)} />
+      }>
+        <MessagesSquare className="size-4" />
+        <span className="max-w-20 truncate max-[360px]:sr-only">{t("chats", language)}</span>
+      </SheetTrigger>
+      <SheetContent side="left" className="data-[side=left]:w-[min(90vw,20rem)] bg-card [--radius:0.75rem] p-0 [&_[data-slot=sheet-close]]:top-4 [&_[data-slot=sheet-close]]:size-10">
+        <SheetTitle className="sr-only">{t("yourConversations", language)}</SheetTitle>
+        {sidebar}
+      </SheetContent>
+    </Sheet>
   );
 
   const transcript = (
     <div className="space-y-6" aria-live="polite">
-      {messages.map((message) => (
+      {messages.map((message, index) => (
         <article
           key={message.id}
+          ref={index === messages.length - 1 ? latestMessage : undefined}
           className={cn(
-            "flex",
+            "flex scroll-mt-4",
             message.role === "user" ? "justify-end" : "justify-start"
           )}
         >
@@ -688,9 +637,7 @@ export function ChatScreen({
               "max-w-[85%] wrap-anywhere rounded-2xl px-4 py-3 text-sm leading-6",
               message.role === "user"
                 ? "rounded-tr-sm bg-primary text-primary-foreground"
-                : guest
-                  ? "w-full max-w-full rounded-3xl border border-black/5 bg-card p-5 text-card-foreground shadow-sm sm:p-7 dark:border-white/10"
-                  : "rounded-tl-sm bg-muted text-muted-foreground"
+                : "w-full max-w-full rounded-3xl border border-black/5 bg-card p-5 text-card-foreground shadow-sm sm:p-7 dark:border-white/10"
             )}
           >
             {message.images.length > 0 && (
@@ -731,7 +678,7 @@ export function ChatScreen({
               </div>
             )}
             {message.role === "assistant" && message.assessment && (
-              <div className={guest ? "guest-assessment" : "mt-3 border-t border-border/50 pt-3"}>
+              <div>
                 {message.assessment.imageIssues &&
                   message.assessment.imageIssues.failed > 0 && (
                     <div
@@ -832,7 +779,7 @@ export function ChatScreen({
                     </AssessmentRow>
                   </div>
                 )}
-                <p className={guest ? "mt-5 border-t pt-4 text-xs leading-5 text-muted-foreground" : "mt-3 text-[11px] leading-4 text-muted-foreground/80"}>
+                <p className="mt-5 border-t pt-4 text-xs leading-5 text-muted-foreground">
                   {t("limitationsNotice", language)}
                 </p>
                 {!guest && !message.feedbackSubmitted &&
@@ -905,7 +852,7 @@ export function ChatScreen({
                     <Button
                       size="sm"
                       variant="ghost"
-                      className="mt-3"
+                      className="mt-3 h-auto min-h-10 whitespace-normal rounded-xl bg-muted px-3 font-semibold text-primary"
                       onClick={() => openFeedback(message.id)}
                     >
                       {t("feedbackTitle", language)}
@@ -926,23 +873,29 @@ export function ChatScreen({
           </div>
         </article>
       ))}
-      <div ref={endRef} />
     </div>
   );
 
   const starting = !gated && !messages.length;
+  const activeChat = !guest && !starting;
+  const title = activeConversation?.title;
+  // Generated titles stop after 50 characters. Use the original question
+  // when available so the heading can truncate naturally at the screen edge.
+  const heading = title && messages[0]?.content.startsWith(title)
+    ? messages[0].content : title || t("conversationTitle", language);
   const followUp = guest === "answered";
   const composer = (
     <div className={cn(
       "border bg-card p-3 shadow-[0_8px_32px_-12px_rgba(18,65,37,0.17)] focus-within:border-primary/70 focus-within:ring-2 focus-within:ring-primary/10",
       starting ? "rounded-3xl border-primary/25 sm:p-4" : "rounded-2xl",
-      followUp && "flex items-center gap-2 p-2"
+      followUp && "flex items-center gap-2 p-2",
+      activeChat && "rounded-3xl border-primary/25 p-2 sm:grid sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:gap-x-2"
     )}>
-      {progress && <p role="status" className="mb-2 flex items-center gap-2 text-sm">
+      {progress && <p role="status" className="col-span-full mb-2 flex items-center gap-2 text-sm">
         <RefreshCw className="size-4 animate-spin motion-reduce:animate-none" />{t(progress, language)}
       </p>}
       {uploadingFile && (
-        <div className="mb-2 flex items-center gap-2 rounded-lg bg-muted p-2 text-xs">
+        <div className="col-span-full mb-2 flex items-center gap-2 rounded-lg bg-muted p-2 text-xs">
           {uploadPreview && <Image src={uploadPreview} alt={t("cropPhoto", language)}
             unoptimized width={48} height={48} className="size-12 rounded object-cover" />}
           <span className="min-w-0 flex-1 truncate">{uploadingFile.name}</span>
@@ -954,7 +907,7 @@ export function ChatScreen({
       {error && (
         <div
           role="alert"
-          className="mb-2 rounded-lg bg-destructive/10 p-3 text-sm text-destructive"
+          className="col-span-full mb-2 rounded-lg bg-destructive/10 p-3 text-sm text-destructive"
         >
           <p>{error}</p>
         </div>
@@ -970,15 +923,16 @@ export function ChatScreen({
             sendMessage();
           }
         }}
-        placeholder={t(followUp ? "followUpPlaceholder" : "placeholderMessage", language)}
+        placeholder={t(!starting ? "followUpPlaceholder" : "placeholderMessage", language)}
         className={cn(
           "min-h-12 max-h-32 resize-none border-0 bg-transparent px-1.5 text-foreground shadow-none focus-visible:ring-0 dark:bg-transparent",
           starting && "md:min-h-18 md:text-base",
-          followUp && "min-h-10 md:text-base"
+          followUp && "min-h-10 md:text-base",
+          activeChat && "min-h-10 px-3 md:text-base"
         )}
         disabled={!hydrated || sending}
       />
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between gap-2">
         {!followUp && (
           <div className="flex items-center gap-1">
             <input
@@ -992,7 +946,7 @@ export function ChatScreen({
             <Button
               variant="ghost"
               size="icon"
-              className={starting ? "h-10 w-auto gap-2 rounded-full bg-muted px-3 text-primary" : undefined}
+              className={starting ? "h-10 w-auto gap-2 rounded-full bg-muted px-3 text-primary" : "size-11 rounded-full bg-muted text-primary"}
               aria-label={t("attachPhoto", language)}
               title={t("attachPhoto", language)}
               onClick={() => fileRef.current?.click()}
@@ -1041,7 +995,7 @@ export function ChatScreen({
           aria-label={t("sendMessage", language)}
           disabled={!hydrated || (!draft.trim() && !uploadingFile) || sending}
           onClick={sendMessage}
-          className={starting || followUp ? "size-10 rounded-full" : "rounded-xl"}
+          className="size-10 rounded-full"
         >
           <ArrowUp className="size-5" />
         </Button>
@@ -1050,147 +1004,155 @@ export function ChatScreen({
   );
 
   return (
-    <CompactLayout chat>
-      {!guest && <aside className="hidden w-[272px] shrink-0 border-r bg-sidebar md:block">{sidebar}</aside>}
+    <CompactLayout chat navigationAction={historyDrawer}>
+      <div className={cn("relative isolate flex min-w-0 flex-1", !guest && (
+        starting ? "bg-[#e9f3e4] dark:bg-[#123526]" : "bg-[#f3f7f1] dark:bg-background"
+      ))}>
+        {!guest && starting && (
+          <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 -z-10 overflow-hidden">
+            <Farmland behindChat />
+          </div>
+        )}
+        <div className={cn("flex min-w-0 flex-1", !guest && "mx-auto max-w-7xl md:gap-4 md:px-6 lg:gap-8 lg:px-8")}>
+          {!guest && (
+            <aside className="my-6 hidden w-60 shrink-0 flex-col rounded-3xl border border-black/5 bg-card shadow-[0_14px_42px_rgba(12,54,32,0.07)] md:flex lg:w-[272px] dark:border-white/10">
+              {sidebar}
+            </aside>
+          )}
 
-      <div className="flex min-w-0 flex-1 flex-col">
-        {!guest && (
-          <div className={cn("flex h-14 shrink-0 items-center justify-between border-b px-4 md:px-7", starting && "h-11 md:hidden")}>
-            <div className="flex min-w-0 items-center gap-2">
-              <Sheet open={mobileDrawerOpen} onOpenChange={setMobileDrawerOpen}>
-                <SheetTrigger render={<Button variant="ghost" size="icon" className="md:hidden" aria-label={t("yourConversations", language)} />}>
-                  <MessagesSquare className="size-5" />
-                </SheetTrigger>
-                <SheetContent side="left" className="w-[280px] p-0">
-                  <SheetTitle className="sr-only">{t("yourConversations", language)}</SheetTitle>
-                  {sidebar}
-                </SheetContent>
-              </Sheet>
-              {isNewChat || !messages.length ? (
-                <span className="font-medium">{t("newConversationTitle", language)}</span>
+          <div className="flex min-w-0 flex-1 flex-col">
+            {activeChat && (
+              <div className="mx-auto flex min-h-14 w-full max-w-3xl shrink-0 items-center gap-3 border-b px-4 sm:min-h-18 sm:px-6">
+                <Sprout aria-hidden className="size-5 shrink-0 text-primary" />
+                <h1 className="min-w-0 flex-1 truncate text-lg font-semibold tracking-tight sm:text-xl" title={heading}>
+                  {heading}
+                </h1>
+                <Button onClick={newChat} disabled={sending} size="icon" variant="outline"
+                  className="size-11 rounded-xl bg-card text-primary md:hidden" aria-label={t("newChat", language)}>
+                  <Plus className="size-5" />
+                </Button>
+              </div>
+            )}
+
+            {reminder && !reminderDismissed && (
+              <div className="max-h-[25dvh] shrink-0 overflow-y-auto border-b bg-card px-4 py-3 md:px-7">
+                <div className="mx-auto flex w-full max-w-3xl flex-wrap items-start gap-3">
+                  <Bell className="mt-0.5 size-4 shrink-0 text-primary" />
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-medium">
+                      {t("reminderTitle", language)}
+                    </p>
+                    <p className="mt-0.5 text-xs leading-5 text-muted-foreground">
+                      {t("reminderBody", language)}
+                    </p>
+                  </div>
+                  <div className="ml-auto flex flex-wrap items-center gap-1">
+                    <Button
+                      size="sm"
+                      onClick={() => selectConversation(reminder.conversationId)}
+                    >
+                      {t("reminderAction", language)}
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => setReminderDismissed(true)}
+                    >
+                      {t("reminderDismiss", language)}
+                    </Button>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            <main
+              id="main"
+              className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain"
+            >
+              {starting ? (
+                <div className={cn(
+                  "mx-auto my-auto w-full max-w-3xl shrink-0 px-4 py-3 sm:px-6 [@media(max-height:575px)]:py-1",
+                  !guest && "[@media(min-height:640px)]:pb-[clamp(3rem,11dvh,7rem)]"
+                )}>
+                  <header className="mb-[clamp(1rem,3.5dvh,2rem)] [@media(max-height:575px)]:mb-3 text-center">
+                    {guest && <PlantIllustration className="mx-auto mb-4 hidden h-20 w-28 [@media(min-height:760px)]:block" />}
+                    <h1 className={cn(
+                      "font-semibold tracking-[-0.04em] text-balance [@media(max-height:575px)]:text-2xl",
+                      guest ? "text-[clamp(1.625rem,4vw,2.75rem)]" : "text-[clamp(2rem,3.5vw,3rem)] text-[#103b29] dark:text-white",
+                      "leading-[1.12]"
+                    )}>
+                      {t("whatIsHappening", language)}
+                    </h1>
+                    <p className={cn("mt-2 text-sm text-balance text-muted-foreground sm:mt-3 sm:text-base", !guest && "text-[#375445] dark:text-[#d4e9dc]")}>
+                      {t(guest ? "guestTrial" : "describeSigns", language)}
+                    </p>
+                  </header>
+                  {composer}
+                  <ChatStarters
+                    language={language}
+                    plant={plant}
+                    setPlant={setPlant}
+                    addSymptom={addSymptom}
+                    disabled={!hydrated || sending}
+                  />
+                </div>
+              ) : gated ? (
+                <header className="m-auto max-w-md px-4 py-5 text-center">
+                  <PlantIllustration className="mx-auto mb-6 h-24 w-36" />
+                  <h1 className="text-3xl font-semibold tracking-tight">
+                    {t(guest === "unavailable" ? "appName" : "guestGate", language)}
+                  </h1>
+                  <p className="mt-3 text-pretty text-muted-foreground">
+                    {t(guest === "unavailable" ? "guestUnavailable" : "guestUsed", language)}
+                  </p>
+                </header>
               ) : (
-                <div className="min-w-0">
-                  <h1 className="truncate font-semibold">{activeConversation?.title || t("conversationTitle", language)}</h1>
-                  <p className="truncate text-xs text-muted-foreground">{t("tagline", language)}</p>
+                <div className="mx-auto w-full max-w-3xl px-4 py-5 sm:px-6">
+                  {followUp && (
+                    <h1 className="mb-5 text-2xl font-semibold tracking-tight sm:text-3xl">
+                      {t("guestQuestionTitle", language)}
+                    </h1>
+                  )}
+                  {transcript}
+                  {followUp && (
+                    <section aria-labelledby="continue-chat" className="mt-5 flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-[#e9f3e4] p-4 sm:p-5 dark:bg-[#123526]">
+                      <h2 id="continue-chat" className="min-w-0 flex-1 basis-56 text-lg leading-snug font-semibold tracking-tight text-balance">
+                        {t("guestInvitation", language)}
+                      </h2>
+                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm font-semibold">
+                        <Link href="/login?from=chat" onClick={saveFollowUp} className="inline-flex min-h-11 items-center rounded-[10px] bg-primary px-4 text-primary-foreground hover:bg-primary/90">
+                          {t("signIn", language)}
+                        </Link>
+                        <Link href="/signup?from=chat" onClick={saveFollowUp} className="inline-flex min-h-11 items-center text-primary hover:underline">
+                          {t("createAccountLink", language)}
+                        </Link>
+                      </div>
+                    </section>
+                  )}
                 </div>
               )}
-            </div>
-            {sending && (
-              <RefreshCw className="size-4 animate-spin md:hidden" aria-label={t("pleaseWait", language)} />
+            </main>
+
+            {guest === "unavailable" ? (
+              <Button className="mx-auto mb-6" onClick={() => router.refresh()}>
+                <RefreshCw className="size-4" /> {t("tryAgain", language)}
+              </Button>
+            ) : gated ? (
+              <div className="shrink-0 border-t bg-sidebar px-4 py-4 text-center sm:py-6">
+                <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-sm font-semibold">
+                  <Link href="/signup" className="rounded-xl bg-primary px-5 py-3 text-primary-foreground hover:bg-primary/90">{t("createAccount", language)}</Link>
+                  <Link href="/login" className="py-3 text-primary hover:underline">{t("signIn", language)}</Link>
+                </div>
+              </div>
+            ) : (
+              !starting && (
+                <div className={cn("mx-auto max-h-[55dvh] w-full max-w-3xl shrink-0 overflow-y-auto px-4 py-3 sm:px-6", guest && "border-t")}>
+                  {composer}
+                </div>
+              )
             )}
           </div>
-        )}
-
-        {reminder && !reminderDismissed && (
-          <div className="shrink-0 border-b bg-primary/5 px-4 py-3 md:px-7">
-            <div className="mx-auto flex w-full max-w-3xl items-start gap-3">
-              <Bell className="mt-0.5 size-4 shrink-0 text-primary" />
-              <div className="min-w-0 flex-1">
-                <p className="text-sm font-medium">
-                  {t("reminderTitle", language)}
-                </p>
-                <p className="mt-0.5 text-xs leading-5 text-muted-foreground">
-                  {t("reminderBody", language)}
-                </p>
-              </div>
-              <div className="flex shrink-0 items-center gap-1">
-                <Button
-                  size="sm"
-                  onClick={() => selectConversation(reminder.conversationId)}
-                >
-                  {t("reminderAction", language)}
-                </Button>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => setReminderDismissed(true)}
-                >
-                  {t("reminderDismiss", language)}
-                </Button>
-              </div>
-            </div>
-          </div>
-        )}
-
-        <main
-          id="main"
-          className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain"
-        >
-          {starting ? (
-            <div className="mx-auto my-auto w-full max-w-3xl shrink-0 px-4 py-3 sm:px-6 [@media(max-height:575px)]:py-1">
-              <header className="mb-[clamp(1rem,3.5dvh,2rem)] [@media(max-height:575px)]:mb-3 text-center">
-                <PlantIllustration className="mx-auto mb-4 hidden h-20 w-28 [@media(min-height:760px)]:block" />
-                <h1 className="text-[clamp(1.625rem,4vw,2.75rem)] [@media(max-height:575px)]:text-2xl leading-[1.12] font-semibold tracking-[-0.04em] text-balance">
-                  {t("whatIsHappening", language)}
-                </h1>
-                <p className="mt-2 text-sm text-balance text-muted-foreground sm:mt-3 sm:text-base">
-                  {t(guest ? "guestTrial" : "describeSigns", language)}
-                </p>
-              </header>
-              {composer}
-              <ChatStarters
-                language={language}
-                plant={plant}
-                setPlant={setPlant}
-                addSymptom={addSymptom}
-                disabled={!hydrated || sending}
-              />
-            </div>
-          ) : gated ? (
-            <header className="m-auto max-w-md px-4 py-5 text-center">
-              <PlantIllustration className="mx-auto mb-6 h-24 w-36" />
-              <h1 className="text-3xl font-semibold tracking-tight">
-                {t(guest === "unavailable" ? "appName" : "guestGate", language)}
-              </h1>
-              <p className="mt-3 text-pretty text-muted-foreground">
-                {t(guest === "unavailable" ? "guestUnavailable" : "guestUsed", language)}
-              </p>
-            </header>
-          ) : (
-            <div className="mx-auto w-full max-w-3xl px-4 py-5 sm:px-6">
-              {followUp && (
-                <h1 className="mb-5 text-2xl font-semibold tracking-tight sm:text-3xl">
-                  {t("guestQuestionTitle", language)}
-                </h1>
-              )}
-              {transcript}
-              {followUp && (
-                <section aria-labelledby="continue-chat" className="mt-5 flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-[#e9f3e4] p-4 sm:p-5 dark:bg-[#123526]">
-                  <h2 id="continue-chat" className="min-w-0 flex-1 basis-56 text-lg leading-snug font-semibold tracking-tight text-balance">
-                    {t("guestInvitation", language)}
-                  </h2>
-                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm font-semibold">
-                    <Link href="/login?from=chat" onClick={saveFollowUp} className="inline-flex min-h-11 items-center rounded-[10px] bg-primary px-4 text-primary-foreground hover:bg-primary/90">
-                      {t("signIn", language)}
-                    </Link>
-                    <Link href="/signup?from=chat" onClick={saveFollowUp} className="inline-flex min-h-11 items-center text-primary hover:underline">
-                      {t("createAccountLink", language)}
-                    </Link>
-                  </div>
-                </section>
-              )}
-            </div>
-          )}
-        </main>
-
-        {guest === "unavailable" ? (
-          <Button className="mx-auto mb-6" onClick={() => router.refresh()}>
-            <RefreshCw className="size-4" /> {t("tryAgain", language)}
-          </Button>
-        ) : gated ? (
-          <div className="shrink-0 border-t bg-sidebar px-4 py-4 text-center sm:py-6">
-            <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-sm font-semibold">
-              <Link href="/signup" className="rounded-xl bg-primary px-5 py-3 text-primary-foreground hover:bg-primary/90">{t("createAccount", language)}</Link>
-              <Link href="/login" className="py-3 text-primary hover:underline">{t("signIn", language)}</Link>
-            </div>
-          </div>
-        ) : (
-          !starting && (
-            <div className="mx-auto max-h-[55dvh] w-full max-w-3xl shrink-0 overflow-y-auto border-t px-4 py-3 sm:px-6">
-              {composer}
-            </div>
-          )
-        )}
+        </div>
       </div>
     </CompactLayout>
   );

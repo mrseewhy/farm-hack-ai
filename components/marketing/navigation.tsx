@@ -8,7 +8,10 @@ import { Brand } from "@/components/app/brand";
 import { ThemeToggle } from "@/components/app/theme-toggle";
 import { siteLinks } from "./links";
 
-export function Navigation({ showChatLink = true }: { showChatLink?: boolean } = {}) {
+export function Navigation({ showChatLink = true, action }: {
+  showChatLink?: boolean;
+  action?: React.ReactNode;
+} = {}) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -46,6 +49,7 @@ export function Navigation({ showChatLink = true }: { showChatLink?: boolean } =
           <div className="hidden items-center gap-4 lg:flex [&_button]:size-11">
             <ThemeToggle />
           </div>
+          {action}
           {showChatLink && (
             <Link
               href="/chat"

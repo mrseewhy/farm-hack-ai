@@ -101,6 +101,7 @@ const translations: Record<Language, Record<string, string>> = {
 
     // Navigation
     newChat: "New chat",
+    chats: "Chats",
     yourConversations: "Your conversations",
     conversationsWillAppear: "Your conversations will appear here.",
     profileSettings: "Profile & settings",
@@ -310,6 +311,7 @@ const translations: Record<Language, Record<string, string>> = {
 
     // Navigation
     newChat: "Ìjíròrò tuntun",
+    chats: "Ìjíròrò",
     yourConversations: "Àwọn ìjíròrò rẹ",
     conversationsWillAppear: "Àwọn ìjíròrò rẹ yóò farahàn níbí.",
     profileSettings: "Profáìlì àti ètò",
@@ -521,6 +523,7 @@ const translations: Record<Language, Record<string, string>> = {
 
     // Navigation
     newChat: "Sabuwar tattaunawa",
+    chats: "Hira",
     yourConversations: "Tattaunawarka",
     conversationsWillAppear: "Tattaunawarka za su bayyana a nan.",
     profileSettings: "Bayanan martaba da saituna",
@@ -732,6 +735,7 @@ const translations: Record<Language, Record<string, string>> = {
 
     // Navigation
     newChat: "Mkparịta ụka ọhụrụ",
+    chats: "Mkparịta ụka",
     yourConversations: "Mkparịta ụka gị",
     conversationsWillAppear: "Mkparịta ụka gị ga-apụta ebe a.",
     profileSettings: "Profaịlụ na nhazi",

@@ -31,7 +31,7 @@ export default async function SavedChatPage({
 
   return <ChatScreen
     key={conversationId}
-    initialLanguage={session.user.preferredLanguage}
+    name={session.user.name} initialLanguage={session.user.preferredLanguage}
     conversationId={conversationId}
     initialConversation={{ ...conversation, messages: conversation.messages as Message[] }}
   />;
