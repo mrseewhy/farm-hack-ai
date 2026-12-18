@@ -1,16 +1,15 @@
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowDown, ArrowUpRight, MessageCircle, Sprout } from "lucide-react";
+import { ArrowDown, ArrowUpRight, MessageCircle } from "lucide-react";
 import farmer from "@/public/images/tomato-farmer.png";
 import leaf from "@/public/images/yellow-tomato-leaf.png";
 
 export function Hero() {
   return (
     <section aria-labelledby="hero-title" className="field-sky overflow-hidden">
-      <div className="mx-auto grid max-w-7xl items-center gap-9 px-5 pt-10 pb-12 sm:px-8 md:grid-cols-[1.04fr_1fr] md:gap-6 md:py-16 lg:gap-12 lg:py-20">
-        <div className="relative z-10">
-          <p className="eyebrow"><Sprout aria-hidden className="size-5" /> For Nigerian farmers</p>
-          <h1 id="hero-title" className="mt-4 text-[clamp(1.95rem,10vw,4rem)] leading-[1.02] font-semibold tracking-[-0.055em] text-[#103b29] md:text-[clamp(2.45rem,5.05vw,4.32rem)] dark:text-white">
+      <div className="home-hero mx-auto grid max-w-7xl items-center px-5 sm:px-8">
+        <div className="hero-copy relative z-10">
+          <h1 id="hero-title" className="text-[clamp(1.95rem,10vw,3.5rem)] leading-[1.02] font-semibold tracking-[-0.055em] text-[#103b29] dark:text-white">
             What’s happening <br />
             <span className="text-primary">to your <span className="relative inline-block">crops?
               <svg aria-hidden viewBox="0 0 220 18" className="absolute top-[95%] left-0 w-full fill-[#ecb346] dark:fill-[#f6d47b]">
@@ -19,16 +18,16 @@ export function Hero() {
             </span></span>
           </h1>
           <p className="mt-7 max-w-[29rem] text-base leading-relaxed text-pretty text-[#365548] sm:text-lg lg:mt-9 lg:text-xl dark:text-[#d0e4d7]">
-            Describe what you see or share a photo. Get an initial AI assessment and practical checks in English, Yoruba, Hausa or Igbo.
+            Describe what you see or share a photo. Explore possible causes and what to check next.
           </p>
           <ChatActions sample />
         </div>
-        <div className="relative isolate mx-auto w-full max-w-xl pb-5 md:pb-7">
+        <div className="hero-photo relative isolate mx-auto w-full max-w-xl">
           <div aria-hidden className="absolute top-[2%] left-[6%] -z-10 aspect-square w-[29%] rounded-full bg-[#f4cc70]" />
-          <div className="relative aspect-[1.27] overflow-hidden rounded-[42%_1.5rem_1.5rem_1.5rem] md:aspect-[1.06] md:rounded-[44%_2rem_2rem_2rem]">
+          <div className="hero-image absolute inset-x-0 top-0 bottom-5 overflow-hidden rounded-[42%_1.5rem_1.5rem_1.5rem] md:bottom-7 md:rounded-[44%_2rem_2rem_2rem]">
             <Image src={farmer} alt="A farmer checking her phone beside tomatoes growing on the vine." fill
               sizes="(min-width: 1280px) 1140px, (min-width: 768px) 98vw, 165vw" loading="eager" fetchPriority="high"
-              className="object-cover object-[94%_center]" />
+              className="object-cover object-[94%_32%]" />
           </div>
           <Link href="/how-it-works" className="group absolute bottom-0 left-3 flex max-w-[calc(100%-1.5rem)] items-center gap-3 rounded-2xl border border-black/5 bg-card p-2.5 pr-4 shadow-[0_12px_32px_-9px_#133d3040] md:-left-5 md:max-w-full lg:-left-8 lg:gap-4 lg:p-3 lg:pr-5 dark:border-white/10">
             <Image src={leaf} alt="" sizes="72px" className="size-13 shrink-0 rounded-xl object-cover lg:size-17" />
@@ -62,7 +61,6 @@ export function ChatActions({ sample = false, whatsappUrl }: { sample?: boolean;
           </a>
         )}
       </div>
-      {sample && <p className="mt-3 text-[0.8125rem] leading-5 text-pretty sm:text-sm text-muted-foreground">One guest question per IP address. Sign in for more.</p>}
     </div>
   );
 }

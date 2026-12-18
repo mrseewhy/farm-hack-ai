@@ -40,7 +40,7 @@ const topics = [
 
 const pilotFields = [
   { key: "organisation", label: "Organisation or group", placeholder: "Cooperative name" },
-  { key: "area", label: "Town and state", placeholder: "Iseyin, Oyo" },
+  { key: "area", label: "Region and country", placeholder: "Oyo, Nigeria" },
   { key: "crops", label: "Crops grown", placeholder: "Maize and cassava" },
   { key: "size", label: "Approximate group size", placeholder: "About 30 growers" },
   { key: "contact", label: "How should we reply?", placeholder: "Email or phone number" },

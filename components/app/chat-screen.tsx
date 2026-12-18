@@ -1098,7 +1098,7 @@ export function ChatScreen({
                       {t("whatIsHappening", language)}
                     </h1>
                     <div className="mt-2 flex flex-wrap items-center justify-center gap-x-3 text-sm text-[#375445] sm:text-base dark:text-[#d4e9dc]">
-                      <p>{t(guest ? "guestTrial" : "describeSigns", language)}</p>
+                      <p>{t("describeSigns", language)}</p>
                       {guest && guestRetentionDays !== undefined && (
                         <Popover.Root>
                           <Popover.Trigger className="inline-flex min-h-9 items-center gap-1.5 text-sm font-medium text-primary underline underline-offset-4">
@@ -1130,10 +1130,10 @@ export function ChatScreen({
                 <header className="m-auto max-w-md px-4 py-5 text-center">
                   <PlantIllustration className="mx-auto mb-6 h-24 w-36" />
                   <h1 className="text-3xl font-semibold tracking-tight">
-                    {t(guest === "unavailable" ? "appName" : "guestGate", language)}
+                    {t(guest === "unavailable" ? "appName" : "guestInvitation", language)}
                   </h1>
                   <p className="mt-3 text-pretty text-muted-foreground">
-                    {t(guest === "unavailable" ? "guestUnavailable" : "guestUsed", language)}
+                    {t(guest === "unavailable" ? "guestUnavailable" : "heroSubtitle", language)}
                   </p>
                 </header>
               ) : (

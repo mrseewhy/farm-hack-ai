@@ -21,6 +21,7 @@ for (const width of [320, 1280]) {
       await nav.getByRole("link", { name: label, exact: true }).click();
       await expect(page).toHaveURL(path);
       await expect(page.locator("main h1")).toBeVisible();
+      await expect(page.locator("body")).not.toContainText(/IP address|Nigerian (farmers|growers|cooperatives)|farmers in Nigeria/i);
       if (path !== "/") {
         await expect(page.locator("main header h1")).toContainText(label);
         await expect(page.locator("main header p")).toBeVisible();
@@ -221,7 +222,7 @@ test("pilot details are only included in the partnership draft", async ({ page, 
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.goto("/contact?topic=pilot");
   await page.getByLabel("Organisation or group").fill("Test growers");
-  await page.getByLabel("Town and state").fill("Iseyin, Oyo");
+  await page.getByLabel("Region and country").fill("Ashanti, Ghana");
   await page.getByLabel("Your message").fill("We want to discuss a maize pilot.");
   const copy = page.getByRole("button", { name: "Copy draft" });
   await copy.click();
@@ -234,4 +235,24 @@ test("pilot details are only included in the partnership draft", async ({ page, 
   await copy.click();
   await expect(page.getByRole("status").filter({ hasText: "Copied." })).toBeVisible();
   expect(await page.evaluate(() => navigator.clipboard.readText())).not.toContain("Test growers");
+});
+
+test("home hero stays within 75–85vh and leaves room around each section", async ({ page }) => {
+  await page.goto("/");
+  await page.evaluate(() => document.fonts.ready);
+  const hero = page.locator('section[aria-labelledby="hero-title"]');
+  await expect(hero).not.toContainText(/guest|sign in/i);
+  for (const [width, height] of [[320, 520], [375, 667], [390, 844], [667, 375], [768, 1024], [1280, 720], [1440, 900], [1920, 1080]]) {
+    await page.setViewportSize({ width, height });
+    const ratio = await hero.evaluate(el => el.getBoundingClientRect().height / innerHeight);
+    expect(ratio, `${width}×${height}`).toBeGreaterThanOrEqual(0.75);
+    expect(ratio, `${width}×${height}`).toBeLessThanOrEqual(0.85);
+    const padding = await page.locator("main > section:not(:first-child)").evaluateAll(sections =>
+      sections.flatMap(el => {
+        const style = getComputedStyle(getComputedStyle(el).paddingTop !== "0px" ? el : el.firstElementChild!);
+        return [parseFloat(style.paddingTop), parseFloat(style.paddingBottom)];
+      })
+    );
+    expect(Math.min(...padding)).toBeGreaterThanOrEqual(width >= 1024 ? 128 : width >= 640 ? 96 : 80);
+  }
 });

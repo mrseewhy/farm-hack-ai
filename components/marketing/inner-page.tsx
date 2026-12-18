@@ -2,7 +2,8 @@ import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 
 export const frame = "mx-auto max-w-7xl px-5 sm:px-8";
-export const section = frame + " py-14 sm:py-18 lg:py-22";
+export const sectionSpacing = "py-20 sm:py-24 lg:py-32";
+export const section = `${frame} ${sectionSpacing}`;
 export const heading = "text-[clamp(2rem,3.7vw,3.25rem)] leading-[1.08] font-semibold tracking-[-0.045em] text-balance";
 export const subheading = "font-heading text-xl leading-tight font-semibold tracking-tight sm:text-2xl";
 export const body = "leading-relaxed text-pretty text-muted-foreground lg:text-lg";
@@ -17,7 +18,7 @@ export function NextStep({ title, text, href, label }: {
 }) {
   return (
     <section className="bg-[#103b29] text-white">
-      <div className={`${frame} flex flex-col items-start gap-6 py-12 sm:py-16 md:flex-row md:items-center md:justify-between md:gap-12`}>
+      <div className={`${section} flex flex-col items-start gap-6 md:flex-row md:items-center md:justify-between md:gap-12`}>
         <div className="max-w-2xl">
           <h2 className="text-3xl font-semibold tracking-tight text-balance sm:text-4xl">{title}</h2>
           <p className="mt-3 leading-relaxed text-pretty text-white/85 sm:text-lg">{text}</p>

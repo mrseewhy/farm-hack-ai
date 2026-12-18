@@ -1,3 +1,4 @@
+import { sectionSpacing } from "@/components/marketing/inner-page";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { PageHeader, Site } from "@/components/marketing/site";
@@ -20,11 +21,11 @@ const sections = [
   },
   {
     title: "Guest questions and accounts",
-    body: "You can ask one guest question per IP address. If you share a network, someone else may have used that question already. When you sign in or create an account from the guest chat in the same browser within 24 hours, we automatically save the conversation to your account and reopen it.",
+    body: "You can ask one question as a guest. People on a shared network may need to sign in first. When you sign in or create an account from the guest chat in the same browser within 24 hours, we automatically save the conversation to your account and reopen it.",
   },
   {
     title: "Your messages and photos",
-    body: "Keep photos focused on the crop. Leave out faces, identity documents and other people’s private information. We use your messages and photos to generate crop guidance. Our Privacy Policy explains how we store questions with IP addresses to enforce the guest limit, who processes your photos and how to manage your records.",
+    body: "Keep photos focused on the crop. Leave out faces, identity documents and other people’s private information. We use your messages and photos to generate crop guidance. Our Privacy Policy explains how we manage guest access, who processes your photos and how to manage your records.",
   },
   {
     title: "Contact and pilot enquiries",
@@ -44,9 +45,9 @@ export default function TermsPage() {
   return (
     <Site>
       <PageHeader title="Terms of Use" description={description} />
-      <article className="mx-auto max-w-4xl px-5 py-12 sm:px-8 sm:py-16">
+      <article className={`mx-auto max-w-4xl px-5 sm:px-8 ${sectionSpacing}`}>
         {sections.map(({ title, body }) => (
-          <section key={title} className="border-t py-7 first:border-0 first:pt-0">
+          <section key={title} className="border-t py-10 lg:py-12 first:border-0 first:pt-0">
             <h2 className="text-2xl font-semibold tracking-tight sm:text-3xl">{title}</h2>
             <p className="mt-3 leading-relaxed text-muted-foreground sm:text-lg">{body}</p>
           </section>

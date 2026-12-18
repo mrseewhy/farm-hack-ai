@@ -32,7 +32,7 @@ export function Partners() {
         <div>
           <p className="eyebrow mb-4">Seeking pilot partners</p>
           <h2 className={heading}>Help test a local <span className="text-primary">crop health clinic.</span></h2>
-          <p className={`${body} mt-5`}>We’re inviting Nigerian cooperatives, agro-dealers and agricultural professionals to plan a paid pilot for one crop in one area.</p>
+          <p className={`${body} mt-5`}>We’re inviting cooperatives, agro-dealers and agricultural professionals to plan a paid pilot for one crop in one area.</p>
           <p className={`${body} mt-4`}>Farmers would document a problem by phone. A local professional would review selected cases, decide when a field visit is needed and check back with growers. We’ll agree on staffing, costs and consent before anyone takes part.</p>
           <Link href="/contact?topic=pilot" className={`${action} mt-7`}>Discuss a pilot <ArrowRight aria-hidden className="size-5" /></Link>
         </div>

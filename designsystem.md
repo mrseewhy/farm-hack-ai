@@ -17,7 +17,9 @@ The mark forms an F from a curved stem and a separate leaf. A tapered cut throug
 
 ## Public pages and chat
 
-- Lead with the crop question and the guest allowance. Link to both the live web chat and clearly labelled examples. Keep the language switch and sample crop choices independent of real chat usage.
+- Lead with the crop question. Address growers across regions. Keep guest limits out of promotional copy and explain data handling in the privacy notice. Link to the live web chat and clearly labelled examples. Keep the language switch and sample crop choices independent of real chat usage.
+- The homepage hero should fill **75–85% of the viewport height**, targeting **80vh** excluding navigation. Check phones, tablets and desktops. Allow room for enlarged text.
+- Use the shared section spacing for public content. Allow 80px above and below each section on phones, 96px on tablets and 128px on large screens.
 - Use the warm field background on the homepage, interior headers, accounts and new chats. Pair the farmer photograph with the yellow leaf example. Use the maize field visit for partner outreach.
 - Reuse the small crop illustrations in sample questions and the crop picker. Keep the crop name visible alongside each illustration.
 - Show the uncertainty level at the start of each assessment, the reason in the answer and local escalation advice in a distinct section. Keep professional consultations and field follow-up framed as pilot proposals.

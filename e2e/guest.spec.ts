@@ -53,7 +53,7 @@ test("signup automatically reopens the same private guest question and photo", a
   const id = saved.rows[0].conversation_id;
   const other = await browser.newPage({ extraHTTPHeaders: { "x-forwarded-for": ip } });
   await other.goto("/chat");
-  await expect(other.getByText(/already been used/i)).toBeVisible();
+  await expect(other.getByRole("heading", { level: 1, name: /sign in or create an account/i })).toBeVisible();
   await expect(other.locator("textarea")).toHaveCount(0);
   expect(await other.content()).not.toContain(question);
   await other.goto(`/chat/${id}`);
@@ -111,7 +111,7 @@ test("two simultaneous guests on one IP can submit only one prompt", async ({ pa
   await expect.poll(async () => {
     const tabs = [page, second];
     const replies = await Promise.all(tabs.map(tab => tab.getByText(/suggested actions/i).count()));
-    const blocked = await Promise.all(tabs.map(tab => tab.getByText(/already been used/i).count()));
+    const blocked = await Promise.all(tabs.map(tab => tab.getByRole("heading", { level: 1, name: /sign in or create an account/i }).count()));
     return [replies[0] + replies[1], blocked[0] + blocked[1]];
   }).toEqual([1, 1]);
   await second.close();
@@ -138,7 +138,7 @@ test("a provider outage queues the guest prompt and keeps the next turn gated", 
     [ip]
   );
   await page.reload();
-  await expect(page.getByText(/already been used/i)).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: /sign in or create an account/i })).toBeVisible();
   expect(await page.content()).not.toContain("e2e-force-provider-failure");
 });
 

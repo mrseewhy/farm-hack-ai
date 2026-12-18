@@ -1,3 +1,4 @@
+import { section } from "./inner-page";
 import Link from "next/link";
 import { ArrowRight, Plus } from "lucide-react";
 
@@ -8,7 +9,7 @@ const firstQuestions = [
   },
   {
     title: "Do I need an account?",
-    answer: <>You can <Link href="/chat">ask one crop question</Link> without an account. The limit is one question per public IP address, so people on a shared network may share it. Sign in from the same chat within 24 hours to save it and ask follow-up questions.</>,
+    answer: <>You can <Link href="/chat">ask one crop question</Link> without an account. Sign in from the same chat within 24 hours to save it and ask follow-up questions.</>,
   },
   {
     title: "Can I ask a question without a photo?",
@@ -37,7 +38,7 @@ export function QuestionList({ questions }: { questions: { title: string; answer
 export function Questions() {
   return (
     <section id="common-questions" aria-labelledby="faq-title" className="bg-sidebar">
-      <div className="mx-auto grid max-w-7xl gap-7 px-5 py-14 sm:px-8 sm:py-20 lg:grid-cols-[2fr_3fr] lg:gap-16 lg:py-24">
+      <div className={`${section} grid gap-7 lg:grid-cols-[2fr_3fr] lg:gap-16`}>
         <div>
           <h2 id="faq-title" className="max-w-md text-[clamp(2rem,3.7vw,3.25rem)] leading-[1.08] font-semibold tracking-[-0.045em] text-balance">Frequently asked questions</h2>
           <Link href="/faqs" className="mt-4 inline-flex min-h-11 items-center gap-2 font-semibold text-primary underline-offset-4 hover:underline">

@@ -23,10 +23,10 @@ export function Footer({ role, compact = false }: { role?: string | null; compac
 
 function FooterLinks({ role }: { role?: string | null }) {
   return (
-    <div className="grid gap-8 py-10 text-sm leading-6 text-muted-foreground sm:grid-cols-2 sm:text-[0.9375rem] lg:grid-cols-[1.2fr_1.2fr_1fr] lg:py-14 [&_a:hover]:text-primary [&_h2]:mb-3 [&_h2]:text-lg [&_h2]:font-semibold [&_h2]:text-foreground [&_a]:flex [&_a]:min-h-11 [&_a]:items-center">
+    <div className="grid gap-8 py-16 text-sm leading-6 text-muted-foreground sm:grid-cols-2 sm:text-[0.9375rem] lg:grid-cols-[1.2fr_1.2fr_1fr] lg:py-24 [&_a:hover]:text-primary [&_h2]:mb-3 [&_h2]:text-lg [&_h2]:font-semibold [&_h2]:text-foreground [&_a]:flex [&_a]:min-h-11 [&_a]:items-center">
       <div className="sm:col-span-2 lg:col-span-1">
         <Brand href="/" />
-        <p className="mt-3 max-w-72">AI crop health guidance for Nigerian farmers in English, Yoruba, Hausa and Igbo.</p>
+        <p className="mt-3 max-w-72">Crop health guidance in English, Yoruba, Hausa and Igbo.</p>
       </div>
       <nav aria-label="Explore">
         <h2>Explore</h2>

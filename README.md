@@ -1,6 +1,6 @@
 # FarmHack AI
 
-FarmHack AI is a multilingual plant-guidance assistant for smallholder farmers in Nigeria. A farmer describes a problem with **any food or garden plant** — tomato, pepper, maize, cassava, yam, beans, plantain, fruit trees, and others — in English, Yoruba, Hausa, or Igbo, optionally attaches a leaf photo, and receives a short, icon-led, cautious preliminary assessment: what to try now, observed signs, possible causes, questions to check, when to seek local help, and an explicit uncertainty level.
+FarmHack AI is a multilingual plant-guidance assistant for farmers and growers. A farmer describes a problem with **any food or garden plant** — tomato, pepper, maize, cassava, yam, beans, plantain, fruit trees, and others — in English, Yoruba, Hausa, or Igbo, optionally attaches a leaf photo, and receives a short, icon-led, cautious preliminary assessment: what to try now, observed signs, possible causes, questions to check, when to seek local help, and an explicit uncertainty level.
 
 The project is deliberately framed as **preliminary AI guidance, not a confirmed diagnosis**. No agricultural expert or expert-labelled dataset was available, so the emphasis is on responsible AI engineering: structured outputs, multilanguage safety filtering, traceable public guidance, reproducible evaluation, and honest limitations.
 

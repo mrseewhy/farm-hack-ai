@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Eye, EyeOff, Sprout } from "lucide-react";
+import { Eye, EyeOff } from "lucide-react";
 import { CompactLayout } from "@/components/marketing/compact-layout";
 import { Farmland } from "@/components/marketing/farmland";
 import { Input } from "@/components/ui/input";
@@ -34,11 +34,8 @@ export function AccountPanel({ language, title, description, children }: {
 }) {
   return (
     <AccountLayout>
-      <div className="mx-auto grid w-full max-w-7xl flex-1 items-center gap-8 px-4 pt-6 pb-16 sm:px-8 sm:pb-24 lg:grid-cols-[1fr_29rem] lg:gap-14 lg:py-6 xl:gap-20 xl:pr-16">
+      <div className="mx-auto grid w-full max-w-7xl flex-1 items-center gap-8 px-4 pt-12 pb-24 sm:px-8 sm:pt-16 sm:pb-32 lg:grid-cols-[1fr_29rem] lg:gap-14 lg:py-16 xl:gap-20 xl:pr-16">
         <div className="hidden max-w-xl pb-[clamp(6rem,10vw,12rem)] lg:block">
-          <p className="eyebrow mb-5">
-            <Sprout className="size-5" aria-hidden /> {t("heroFooter", language)}
-          </p>
           <p className="text-[clamp(2.75rem,4.3vw,3.75rem)] leading-[1.05] font-semibold tracking-[-0.045em] text-balance text-[#103b29] [&:lang(en)]:font-heading dark:text-white">
             {t("heroTitle", language)}
           </p>

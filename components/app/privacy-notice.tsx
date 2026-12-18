@@ -1,5 +1,6 @@
 "use client";
 
+import { sectionSpacing } from "@/components/marketing/inner-page";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { PageHeader } from "@/components/marketing/page-header";
@@ -27,10 +28,10 @@ export function PrivacyNotice({
   return (
     <>
       <PageHeader title={t("privacy", language)} description={t("privacySummary", language)} />
-      <article className="mx-auto max-w-4xl px-5 py-12 sm:px-8 sm:py-16">
+      <article className={`mx-auto max-w-4xl px-5 sm:px-8 ${sectionSpacing}`}>
         <p className="mb-6 text-sm font-medium text-muted-foreground">v{CONSENT_POLICY_VERSION}</p>
         {sections.map(([title, text]) => (
-          <section key={title} className="border-t py-7">
+          <section key={title} className="border-t py-10 lg:py-12">
             <h2 className="text-2xl font-semibold tracking-tight sm:text-3xl">{t(title, language)}</h2>
             <p className="mt-3 leading-relaxed text-muted-foreground sm:text-lg">{text}</p>
           </section>

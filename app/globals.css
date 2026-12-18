@@ -144,6 +144,93 @@
   background-image: radial-gradient(ellipse at 13% 0%, var(--sunlight), transparent 75%);
 }
 
+/* Let enlarged text grow the hero without clipping either action. */
+.home-hero {
+  min-height: 80vh;
+  padding-block: min(7vh, 5rem);
+  grid-template-rows: auto 1fr;
+  align-content: center;
+  row-gap: min(4vh, 2.5rem);
+}
+
+.hero-photo {
+  align-self: stretch;
+  min-height: min(23vh, 10rem);
+  max-height: 26rem;
+}
+
+/* A landscape phone has room for two columns even at a narrow width. */
+@media (min-width: 48rem), (min-width: 34rem) and (orientation: landscape) {
+  .home-hero {
+    padding-block: min(10vh, 8rem);
+    grid-template-columns: 1.04fr 1fr;
+    grid-template-rows: auto;
+    column-gap: clamp(1rem, 3vw, 3rem);
+  }
+
+  .hero-photo {
+    align-self: center;
+    height: min(60vh, 53vw);
+    max-height: 38rem;
+  }
+
+  .home-hero h1 {
+    font-size: min(5.05vw, 9vh, 4.32rem);
+  }
+}
+
+@media (max-height: 45rem) {
+  .home-hero {
+    padding-block: 6vh;
+    row-gap: 1.25rem;
+  }
+
+  .hero-copy p,
+  .hero-copy p + div {
+    margin-top: 1.25rem;
+  }
+}
+
+@media (max-height: 45rem) and (width < 48rem), (max-height: 37rem) {
+  .hero-photo > a {
+    display: none;
+  }
+
+  .hero-image {
+    bottom: 0;
+  }
+}
+
+@media (max-height: 35rem) {
+  .home-hero {
+    padding-block: 4vh;
+  }
+
+  .hero-copy p {
+    font-size: 1rem;
+    line-height: 1.4;
+  }
+
+  .hero-copy p + div {
+    margin-top: 0.875rem;
+  }
+}
+
+@media (min-width: 34rem) and (width < 48rem) and (orientation: landscape) {
+  .home-hero {
+    grid-template-columns: 1.3fr 1fr;
+    padding-inline: 1.25rem;
+  }
+
+  .hero-copy a {
+    padding-inline: 0.5rem;
+  }
+
+  .hero-copy a + a {
+    padding-inline: 0;
+  }
+}
+
 .eyebrow {
   display: flex;
   align-items: center;

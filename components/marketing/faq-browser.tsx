@@ -4,6 +4,7 @@ import { useHydrated } from "@/lib/use-hydrated";
 import { Children, isValidElement, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { Search, X } from "lucide-react";
+import { section } from "./inner-page";
 import { firstQuestions, QuestionList } from "./questions";
 
 // Include link labels and inline text in search without indexing destination URLs.
@@ -73,8 +74,8 @@ export function FAQBrowser({ whatsappUrl, limit }: { whatsappUrl?: string; limit
       name: "Accounts and privacy",
       items: [
         {
-          title: "Why has my guest question already been used?",
-          answer: "The guest allowance is one question per public IP address. People using the same Wi-Fi or mobile network may share that address. Someone else on your network may have used the allowance, but the address alone cannot open their conversation.",
+          title: "Why am I being asked to sign in?",
+          answer: "You’ll need an account to ask a follow-up. If you share Wi-Fi or mobile data with other people, you may also be asked to sign in before your first question. Your conversations stay private.",
         },
         {
           title: "How do I save my guest chat?",
@@ -123,7 +124,7 @@ export function FAQBrowser({ whatsappUrl, limit }: { whatsappUrl?: string; limit
   const count = results.reduce((sum, group) => sum + group.items.length, 0);
 
   return (
-    <div className="mx-auto grid max-w-7xl items-start gap-9 px-5 py-12 sm:px-8 sm:py-16 lg:grid-cols-[21rem_1fr] lg:gap-16 xl:gap-24">
+    <div className={`${section} grid items-start gap-9 lg:grid-cols-[21rem_1fr] lg:gap-16 xl:gap-24`}>
       <div className="rounded-2xl border bg-sidebar p-4 sm:p-6 lg:sticky lg:top-28">
         <label htmlFor="search-help" className="font-heading text-xl font-semibold">Search the FAQs</label>
         <div className="relative mt-3">
@@ -144,7 +145,7 @@ export function FAQBrowser({ whatsappUrl, limit }: { whatsappUrl?: string; limit
       <div className="min-w-0">
         <p role="status" className={search || topic !== "All topics" ? "mb-4 text-sm text-muted-foreground" : "sr-only"}>{count} {count === 1 ? "question" : "questions"} found</p>
         {results.map(({ name, items }) => (
-          <section key={name} className="mb-12 last:mb-0">
+          <section key={name} className="py-8 first-of-type:pt-0 last:pb-0 lg:py-10">
             <h2 className="mb-5 text-3xl font-semibold tracking-tight sm:text-4xl">{name}</h2>
             <QuestionList questions={items} />
           </section>
