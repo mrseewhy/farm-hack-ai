@@ -15,7 +15,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
-import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
 import {
   Plus,
@@ -24,6 +24,8 @@ import {
   FileText,
   Loader2,
 } from "lucide-react";
+
+const editorStyle = "gap-2 overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-lg [&_button]:min-h-11 [&_input]:h-11 [&_select]:h-11 [&_textarea]:min-h-24 [&_label]:font-semibold";
 
 type Article = {
   id: number;
@@ -146,6 +148,7 @@ export default function GuidancePage() {
   }, []);
 
   const resetForm = () => {
+    setError("");
     setForm({ ...EMPTY_FORM });
     setPublishReviewer("");
     setPublishReviewedAt("");
@@ -155,11 +158,13 @@ export default function GuidancePage() {
   const openPublishFor = (article: Article) => {
     setPublishReviewer(article.reviewer ?? "");
     setPublishReviewedAt(toDateInput(article.reviewedAt));
+    setError("");
     setOpenPublish(article.id);
   };
 
   const handleCreate = async (event: React.FormEvent) => {
     event.preventDefault();
+    setError("");
     setSaving(true);
     try {
       await createKnowledgeArticle({
@@ -192,6 +197,7 @@ export default function GuidancePage() {
   const handleUpdate = async (event: React.FormEvent) => {
     event.preventDefault();
     if (openEdit === null) return;
+    setError("");
     setSaving(true);
     try {
       await updateKnowledgeArticle(openEdit, {
@@ -222,6 +228,7 @@ export default function GuidancePage() {
   };
 
   const handleReview = async (id: number) => {
+    setError("");
     setSaving(true);
     try {
       await setKnowledgeArticleInReview(id);
@@ -245,6 +252,7 @@ export default function GuidancePage() {
     // must not imply one, so no reviewer is collected for it.
     if (isExpert && !publishReviewer.trim()) return;
 
+    setError("");
     setSaving(true);
     try {
       await publishKnowledgeArticle(
@@ -284,6 +292,7 @@ export default function GuidancePage() {
       sourceAccessedAt: toDateInput(article.sourceAccessedAt) || undefined,
       sourceLicense: article.sourceLicense ?? undefined,
     });
+    setError("");
     setOpenEdit(article.id);
   };
 
@@ -297,16 +306,16 @@ export default function GuidancePage() {
   return (
     <AdminShell
       title="Crop guidance"
-      subtitle="Curate advice with clear provenance. Published source-backed guidance is never presented as expert-reviewed."
+      subtitle="Create and review crop advice. Keep source-backed articles separate from expert-reviewed guidance."
     >
-      {error && (
+      {error && !openCreate && openEdit === null && openPublish === null && (
         <div className="mb-4 rounded-lg bg-destructive/10 p-3 text-sm text-destructive">
           {error}
         </div>
       )}
 
-      <div className="flex items-center justify-between mb-6">
-        <Button
+      <div className="mb-4 flex items-center justify-between">
+        <Button className="h-11 rounded-[10px] px-4 font-semibold"
           onClick={() => {
             resetForm();
             setOpenCreate(true);
@@ -325,7 +334,7 @@ export default function GuidancePage() {
           </p>
         </div>
       ) : articles.length === 0 ? (
-        <Card className="border-dashed">
+        <Card className="rounded-3xl shadow-sm">
           <CardContent className="flex flex-col items-center justify-center py-12 text-center">
             <FileText className="mb-3 size-6 text-muted-foreground" />
             <h3 className="font-medium">No guidance articles yet</h3>
@@ -339,13 +348,13 @@ export default function GuidancePage() {
           {articles.map((article) => {
             const cfg = statusCfg[article.status];
             return (
-              <Card key={article.id} className="border-border/70 shadow-none">
+              <Card key={article.id} className="rounded-3xl shadow-sm sm:[--card-spacing:1.5rem]">
                 <CardHeader
-                  className="flex flex-row items-center justify-between space-y-0 pb-3"
+                  className="flex flex-col items-stretch gap-4 border-b lg:flex-row lg:items-center lg:justify-between"
                 >
-                  <div className="flex items-start gap-4 flex-1">
-                    <div className="flex-1">
-                      <CardTitle className="text-base">
+                  <div className="flex min-w-0 flex-1 flex-col gap-3 sm:flex-row sm:items-start">
+                    <div className="min-w-0 flex-1">
+                      <CardTitle className="text-xl font-semibold">
                         {article.problem}
                       </CardTitle>
                       <p className="text-xs text-muted-foreground mb-1">
@@ -355,7 +364,7 @@ export default function GuidancePage() {
                         {article.signs}
                       </p>
                     </div>
-                    <div className="flex flex-col items-end gap-1">
+                    <div className="flex flex-wrap gap-2 sm:flex-col sm:items-end">
                       <Badge
                         variant={cfg.variant as "default" | "outline"}
                         className="text-xs uppercase tracking-tight"
@@ -374,7 +383,7 @@ export default function GuidancePage() {
                       </Badge>
                     </div>
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2 lg:max-w-60 lg:justify-end">
                     {article.provenance === "expert_reviewed" &&
                       article.reviewer && (
                         <span className="text-xs text-muted-foreground">
@@ -384,7 +393,7 @@ export default function GuidancePage() {
                     {article.status !== "published" && (
                       <Button
                         variant="outline"
-                        size="sm"
+                        className="min-h-11 rounded-[10px] px-4"
                         onClick={() => handleEdit(article)}
                         disabled={saving}
                       >
@@ -394,7 +403,7 @@ export default function GuidancePage() {
                     {article.status === "draft" && (
                       <Button
                         variant="default"
-                        size="sm"
+                        className="min-h-11 rounded-[10px] px-4"
                         onClick={() => handleReview(article.id)}
                         disabled={saving}
                       >
@@ -404,7 +413,7 @@ export default function GuidancePage() {
                     {article.status === "in_review" && (
                       <Button
                         variant="default"
-                        size="sm"
+                        className="min-h-11 rounded-[10px] px-4"
                         onClick={() => openPublishFor(article)}
                         disabled={saving}
                       >
@@ -470,16 +479,15 @@ export default function GuidancePage() {
 
       {/* Create article sheet */}
       <Sheet open={openCreate} onOpenChange={setOpenCreate}>
-        <SheetTrigger render={<button className="hidden" aria-hidden="true" />}>
-        </SheetTrigger>
-        <SheetContent>
-          <SheetContentHeader>
-            <SheetContentTitle>Create guidance article</SheetContentTitle>
-          </SheetContentHeader>
+        <SheetContent className={editorStyle}>
+          <SheetHeader className="border-b bg-muted/50">
+            <SheetTitle className="pr-9 text-xl font-semibold tracking-tight">Create guidance article</SheetTitle>
+          </SheetHeader>
+          {error && <p role="alert" className="px-4 text-sm text-destructive">{error}</p>}
           <form onSubmit={handleCreate} className="space-y-4 p-4">
             <div className="space-y-2">
-              <Label>Crop</Label>
-              <Input
+              <Label htmlFor="guidance-crop">Crop</Label>
+              <Input id="guidance-crop"
                 value={form.crop}
                 onChange={(e) =>
                   setForm({ ...form, crop: e.target.value })
@@ -487,8 +495,8 @@ export default function GuidancePage() {
               />
             </div>
             <div className="space-y-2">
-              <Label>Problem</Label>
-              <Input
+              <Label htmlFor="guidance-problem">Problem</Label>
+              <Input id="guidance-problem"
                 value={form.problem}
                 onChange={(e) =>
                   setForm({ ...form, problem: e.target.value })
@@ -496,8 +504,8 @@ export default function GuidancePage() {
               />
             </div>
             <div className="space-y-2">
-              <Label>Signs</Label>
-              <Textarea
+              <Label htmlFor="guidance-signs">Signs</Label>
+              <Textarea id="guidance-signs"
                 value={form.signs}
                 onChange={(e) =>
                   setForm({ ...form, signs: e.target.value })
@@ -506,8 +514,8 @@ export default function GuidancePage() {
               />
             </div>
             <div className="space-y-2">
-              <Label>Distinguishing questions</Label>
-              <Textarea
+              <Label htmlFor="guidance-distinguishing-questions">Distinguishing questions</Label>
+              <Textarea id="guidance-distinguishing-questions"
                 value={form.distinguishingQuestions}
                 onChange={(e) =>
                   setForm({
@@ -519,8 +527,8 @@ export default function GuidancePage() {
               />
             </div>
             <div className="space-y-2">
-              <Label>Approved actions</Label>
-              <Textarea
+              <Label htmlFor="guidance-approved-actions">Approved actions</Label>
+              <Textarea id="guidance-approved-actions"
                 value={form.approvedActions}
                 onChange={(e) =>
                   setForm({ ...form, approvedActions: e.target.value })
@@ -529,8 +537,8 @@ export default function GuidancePage() {
               />
             </div>
             <div className="space-y-2">
-              <Label>Version</Label>
-              <Input
+              <Label htmlFor="guidance-version">Version</Label>
+              <Input id="guidance-version"
                 value={form.version}
                 onChange={(e) =>
                   setForm({ ...form, version: e.target.value })
@@ -560,16 +568,15 @@ export default function GuidancePage() {
       <Sheet open={openEdit !== null} onOpenChange={(open) => {
         if (!open) setOpenEdit(null);
       }}>
-        <SheetTrigger render={<button className="hidden" aria-hidden="true" />}>
-        </SheetTrigger>
-        <SheetContent>
-          <SheetContentHeader>
-            <SheetContentTitle>Edit guidance article</SheetContentTitle>
-          </SheetContentHeader>
+        <SheetContent className={editorStyle}>
+          <SheetHeader className="border-b bg-muted/50">
+            <SheetTitle className="pr-9 text-xl font-semibold tracking-tight">Edit guidance article</SheetTitle>
+          </SheetHeader>
+          {error && <p role="alert" className="px-4 text-sm text-destructive">{error}</p>}
           <form onSubmit={handleUpdate} className="space-y-4 p-4">
             <div className="space-y-2">
-              <Label>Status</Label>
-              <select
+              <Label htmlFor="guidance-status">Status</Label>
+              <select id="guidance-status"
                 value={form.status}
                 onChange={(e) =>
                   setForm({
@@ -584,8 +591,8 @@ export default function GuidancePage() {
               </select>
             </div>
             <div className="space-y-2">
-              <Label>Crop</Label>
-              <Input
+              <Label htmlFor="guidance-crop">Crop</Label>
+              <Input id="guidance-crop"
                 value={form.crop}
                 onChange={(e) =>
                   setForm({ ...form, crop: e.target.value })
@@ -593,8 +600,8 @@ export default function GuidancePage() {
               />
             </div>
             <div className="space-y-2">
-              <Label>Problem</Label>
-              <Input
+              <Label htmlFor="guidance-problem">Problem</Label>
+              <Input id="guidance-problem"
                 value={form.problem}
                 onChange={(e) =>
                   setForm({ ...form, problem: e.target.value })
@@ -602,8 +609,8 @@ export default function GuidancePage() {
               />
             </div>
             <div className="space-y-2">
-              <Label>Signs</Label>
-              <Textarea
+              <Label htmlFor="guidance-signs">Signs</Label>
+              <Textarea id="guidance-signs"
                 value={form.signs}
                 onChange={(e) =>
                   setForm({ ...form, signs: e.target.value })
@@ -612,8 +619,8 @@ export default function GuidancePage() {
               />
             </div>
             <div className="space-y-2">
-              <Label>Distinguishing questions</Label>
-              <Textarea
+              <Label htmlFor="guidance-distinguishing-questions">Distinguishing questions</Label>
+              <Textarea id="guidance-distinguishing-questions"
                 value={form.distinguishingQuestions}
                 onChange={(e) =>
                   setForm({
@@ -625,8 +632,8 @@ export default function GuidancePage() {
               />
             </div>
             <div className="space-y-2">
-              <Label>Approved actions</Label>
-              <Textarea
+              <Label htmlFor="guidance-approved-actions">Approved actions</Label>
+              <Textarea id="guidance-approved-actions"
                 value={form.approvedActions}
                 onChange={(e) =>
                   setForm({ ...form, approvedActions: e.target.value })
@@ -635,8 +642,8 @@ export default function GuidancePage() {
               />
             </div>
             <div className="space-y-2">
-              <Label>Version</Label>
-              <Input
+              <Label htmlFor="guidance-version">Version</Label>
+              <Input id="guidance-version"
                 value={form.version}
                 onChange={(e) =>
                   setForm({ ...form, version: e.target.value })
@@ -666,12 +673,11 @@ export default function GuidancePage() {
       <Sheet open={openPublish !== null} onOpenChange={(open) => {
         if (!open) setOpenPublish(null);
       }}>
-        <SheetTrigger render={<button className="hidden" aria-hidden="true" />}>
-        </SheetTrigger>
-        <SheetContent>
-          <SheetContentHeader>
-            <SheetContentTitle>Publish guidance article</SheetContentTitle>
-          </SheetContentHeader>
+        <SheetContent className={editorStyle}>
+          <SheetHeader className="border-b bg-muted/50">
+            <SheetTitle className="pr-9 text-xl font-semibold tracking-tight">Publish guidance article</SheetTitle>
+          </SheetHeader>
+          {error && <p role="alert" className="px-4 text-sm text-destructive">{error}</p>}
           <CardContent className="p-4 space-y-4">
             {publishTarget?.provenance === "expert_reviewed" ? (
               <>
@@ -682,15 +688,15 @@ export default function GuidancePage() {
                   expert who reviewed it.
                 </p>
                 <div className="space-y-2">
-                  <Label>Reviewer name</Label>
-                  <Input
+                  <Label htmlFor="guidance-reviewer-name">Reviewer name</Label>
+                  <Input id="guidance-reviewer-name"
                     value={publishReviewer}
                     onChange={(e) => setPublishReviewer(e.target.value)}
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label>Review date</Label>
-                  <Input
+                  <Label htmlFor="guidance-review-date">Review date</Label>
+                  <Input id="guidance-review-date"
                     type="date"
                     value={publishReviewedAt}
                     onChange={(e) => setPublishReviewedAt(e.target.value)}
@@ -760,22 +766,6 @@ export default function GuidancePage() {
   );
 }
 
-// Small helper components so SheetContent has a consistent header without
-// importing shadcn SheetHeader (which isn't exported from this project's sheet).
-function SheetContentHeader({ children }: { children: React.ReactNode }) {
-  return (
-    <div className="flex items-center justify-between pb-2">
-      {children}
-    </div>
-  );
-}
-
-function SheetContentTitle({ children }: { children: React.ReactNode }) {
-  return (
-    <h2 className="text-lg font-semibold">{children}</h2>
-  );
-}
-
 /**
  * Provenance + source fields, shared by the create and edit forms.
  * The fields shown depend on the chosen provenance so an admin filling in a
@@ -795,8 +785,8 @@ function ProvenanceFields({
   return (
     <div className="space-y-3 rounded-lg border border-border/70 p-3">
       <div className="space-y-2">
-        <Label>Provenance</Label>
-        <select
+        <Label htmlFor="guidance-provenance">Provenance</Label>
+        <select id="guidance-provenance"
           value={provenance}
           onChange={(e) =>
             setForm({
@@ -821,8 +811,8 @@ function ProvenanceFields({
       {isSource ? (
         <>
           <div className="space-y-2">
-            <Label>Source publisher</Label>
-            <Input
+            <Label htmlFor="guidance-source-publisher">Source publisher</Label>
+            <Input id="guidance-source-publisher"
               value={form.sourcePublisher ?? ""}
               onChange={(e) =>
                 setForm({ ...form, sourcePublisher: e.target.value })
@@ -831,8 +821,8 @@ function ProvenanceFields({
             />
           </div>
           <div className="space-y-2">
-            <Label>Source title</Label>
-            <Input
+            <Label htmlFor="guidance-source-title">Source title</Label>
+            <Input id="guidance-source-title"
               value={form.sourceTitle ?? ""}
               onChange={(e) =>
                 setForm({ ...form, sourceTitle: e.target.value })
@@ -840,16 +830,16 @@ function ProvenanceFields({
             />
           </div>
           <div className="space-y-2">
-            <Label>Source URL</Label>
-            <Input
+            <Label htmlFor="guidance-source-url">Source URL</Label>
+            <Input id="guidance-source-url"
               value={form.sourceUrl ?? ""}
               onChange={(e) => setForm({ ...form, sourceUrl: e.target.value })}
               placeholder="https://"
             />
           </div>
           <div className="space-y-2">
-            <Label>Source access date</Label>
-            <Input
+            <Label htmlFor="guidance-source-access-date">Source access date</Label>
+            <Input id="guidance-source-access-date"
               type="date"
               value={form.sourceAccessedAt ?? ""}
               onChange={(e) =>
@@ -858,8 +848,8 @@ function ProvenanceFields({
             />
           </div>
           <div className="space-y-2">
-            <Label>Source terms / licence</Label>
-            <Input
+            <Label htmlFor="guidance-source-terms-licence">Source terms / licence</Label>
+            <Input id="guidance-source-terms-licence"
               value={form.sourceLicense ?? ""}
               onChange={(e) =>
                 setForm({ ...form, sourceLicense: e.target.value })
@@ -871,15 +861,15 @@ function ProvenanceFields({
       ) : (
         <>
           <div className="space-y-2">
-            <Label>Reviewer name</Label>
-            <Input
+            <Label htmlFor="guidance-reviewer-name">Reviewer name</Label>
+            <Input id="guidance-reviewer-name"
               value={form.reviewer ?? ""}
               onChange={(e) => setForm({ ...form, reviewer: e.target.value })}
             />
           </div>
           <div className="space-y-2">
-            <Label>Review date</Label>
-            <Input
+            <Label htmlFor="guidance-review-date">Review date</Label>
+            <Input id="guidance-review-date"
               type="date"
               value={form.reviewedAt ?? ""}
               onChange={(e) => setForm({ ...form, reviewedAt: e.target.value })}

@@ -1,3 +1,4 @@
+import { reviewDecisionLabel } from "@/lib/review-policy";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import Image from "next/image";
@@ -12,7 +13,7 @@ import { AdminShell } from "@/components/app/admin-shell";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { MessageSquare, RotateCw } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 
 type Image = {
   id: number;
@@ -100,23 +101,23 @@ export default async function AdminReviewPage({
   return (
     <AdminShell
       title={`Conversation #${conversation.id}`}
-      subtitle="Admin review of a farmer crop conversation."
+      subtitle="Check the assessment against the farmer’s messages and record your decision."
     >
-      <div className="mb-6 flex items-center gap-2">
+      <div className="mb-4 flex items-center gap-2">
         <Link
           href="/admin/dashboard"
           className={cn(
             buttonVariants({ variant: "outline", size: "sm" }),
-            "inline-flex items-center gap-2"
+            "inline-flex min-h-11 items-center gap-2"
           )}
         >
-          <RotateCw className="size-4" /> Back to dashboard
+          <ArrowLeft className="size-4" /> Back to dashboard
         </Link>
       </div>
 
-      <Card className="border-border/70 shadow-none mb-6">
+      <Card className="mb-4 rounded-3xl shadow-sm sm:[--card-spacing:1.5rem]">
         <CardHeader>
-          <CardTitle className="text-lg">
+          <CardTitle className="text-xl font-semibold tracking-tight">
             {conversation.title || "Untitled conversation"}
           </CardTitle>
           <p className="text-sm text-muted-foreground">
@@ -124,19 +125,19 @@ export default async function AdminReviewPage({
             {new Date(conversation.updatedAt).toLocaleString()}
           </p>
         </CardHeader>
-        <CardContent className="p-4">
+        <CardContent>
           <p className="text-sm text-muted-foreground">
-            {messages.length} message(s) in this conversation.
+            {messages.length} {messages.length === 1 ? "message" : "messages"} in this conversation.
           </p>
         </CardContent>
       </Card>
 
       {parsedAssessment && (
-        <Card className="border-border/70 shadow-none mb-6">
+        <Card className="mb-4 rounded-3xl shadow-sm sm:[--card-spacing:1.5rem]">
           <CardHeader>
-            <CardTitle className="text-lg">Crop assessment</CardTitle>
+            <CardTitle className="text-xl font-semibold tracking-tight">Crop assessment</CardTitle>
           </CardHeader>
-          <CardContent className="p-4 space-y-3">
+          <CardContent className="space-y-3">
             {parsedAssessment.observedSigns.length > 0 && (
               <div>
                 <p className="text-xs font-semibold text-primary mb-1">
@@ -191,15 +192,15 @@ export default async function AdminReviewPage({
       )}
 
       {assessmentRecord && (
-        <Card className="border-border/70 shadow-none mb-6">
+        <Card className="mb-4 rounded-3xl shadow-sm sm:[--card-spacing:1.5rem]">
           <CardHeader>
-            <CardTitle className="text-lg">Human safety review</CardTitle>
+            <CardTitle className="text-xl font-semibold tracking-tight">Human safety review</CardTitle>
             <p className="text-sm text-muted-foreground">
               Record whether this assessment was acceptable, needs follow-up, or
               is unsafe. Every review is audited.
             </p>
           </CardHeader>
-          <CardContent className="p-4 space-y-4">
+          <CardContent className="space-y-4">
             {safetyReviews.length > 0 && (
               <ul className="space-y-2">
                 {safetyReviews.map((review) => (
@@ -207,9 +208,9 @@ export default async function AdminReviewPage({
                     key={review.id}
                     className="rounded-lg border border-border/70 p-3 text-sm"
                   >
-                    <p className="font-semibold">{review.decision}</p>
+                    <p className="font-semibold">{reviewDecisionLabel(review.decision)}</p>
                     <p className="text-muted-foreground">{review.notes}</p>
-                    <p className="mt-1 text-[11px] text-muted-foreground">
+                    <p className="mt-1 text-xs text-muted-foreground">
                       {new Date(review.createdAt).toLocaleString()}
                     </p>
                   </li>
@@ -221,15 +222,15 @@ export default async function AdminReviewPage({
         </Card>
       )}
 
-      <Card className="border-border/70 shadow-none">
+      <Card className="rounded-3xl shadow-sm sm:[--card-spacing:1.5rem]">
         <CardHeader>
-          <CardTitle className="text-lg">Messages</CardTitle>
+          <CardTitle className="text-xl font-semibold tracking-tight">Messages</CardTitle>
           <p className="text-sm text-muted-foreground">
             Conversation history (read-only)
           </p>
         </CardHeader>
         <CardContent className="p-0">
-          <div className="space-y-4 p-4">
+          <div className="space-y-4 px-4 sm:px-6">
             {messages.length === 0 ? (
               <p className="text-sm text-muted-foreground text-center py-8">
                 No messages yet.
@@ -252,7 +253,7 @@ export default async function AdminReviewPage({
                     )}
                   >
                     {message.images.length > 0 && (
-                      <div className="mb-3 flex gap-2">
+                      <div className="mb-3 flex flex-wrap gap-2">
                         {message.images.map((img) => (
                           <Image
                             key={img.id}
@@ -266,8 +267,8 @@ export default async function AdminReviewPage({
                       </div>
                     )}
                     <p className="whitespace-pre-wrap">{message.content}</p>
-                    <p className="mt-1 text-[10px] text-muted-foreground">
-                      {message.role} &nbsp;·&nbsp;{" "}
+                    <p className="mt-1 text-xs opacity-90">
+                      {message.role === "user" ? "Farmer" : "FarmHack AI"} &nbsp;·&nbsp;{" "}
                       {new Date(message.createdAt).toLocaleString()} &nbsp;·&nbsp;
                       {message.language}
                     </p>
@@ -282,9 +283,9 @@ export default async function AdminReviewPage({
       <div className="mt-6 flex justify-end">
         <Link
           href="/admin/dashboard"
-          className={cn(buttonVariants({ variant: "outline" }), "inline-flex items-center gap-2")}
+          className={cn(buttonVariants({ variant: "outline" }), "inline-flex min-h-11 items-center gap-2")}
         >
-          <MessageSquare className="size-4" /> Back to dashboard
+          <ArrowLeft className="size-4" /> Back to dashboard
         </Link>
       </div>
     </AdminShell>

@@ -77,9 +77,10 @@ Meet WCAG AA contrast for actual text sizes; adjust token values if testing find
 
 ### Admin dashboard
 
-- Desktop: a 240–260px admin sidebar with `Dashboard` and `Guidance` navigation, a top header with page title, theme toggle, and account menu. Main content uses a responsive grid of summary cards above a review queue.
-- Mobile: admin navigation moves to a `Sheet`; cards stack into one column, and review rows remain readable without horizontal scrolling.
-- Initial dashboard empty state explains that metrics and review items appear after farmers submit reports. If mock data is used in the UI phase, label it `Sample data`.
+- Use the site navigation, green illustrated page header and compact footer across the dashboard, crop guidance and conversation review. Keep the navigation and content in the same 80rem frame as chat.
+- At desktop sizes, use a 256px sidebar with dashboard, review queue, crop guidance and AI health links. Keep the signed-in profile and sign-out action together. Below 1024px, move these controls into the Admin drawer.
+- Show activity totals first. The photo report total counts conversations with farmer photos. Separate pending and follow-up reports from completed decisions, five reports per page. Link each row to the exact assessment.
+- Show failed data requests separately from empty states. Place the last 24 hours of AI health below the queue, with costs, latency and issue details available on demand.
 - Use a restrained warning colour for flagged assessments; show status text alongside colour. Do not use charts without enough data to justify them.
 - Guidance management follows a clear `Draft → In review → Published` status flow, with reviewer and last-updated information visible.
 

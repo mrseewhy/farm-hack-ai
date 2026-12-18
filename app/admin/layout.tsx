@@ -1,3 +1,4 @@
+import { AdminWorkspace } from "@/components/app/admin-shell";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
@@ -23,5 +24,5 @@ export default async function AdminLayout({
     redirect("/login");
   }
 
-  return <>{children}</>;
+  return <AdminWorkspace name={session.user.name}>{children}</AdminWorkspace>;
 }

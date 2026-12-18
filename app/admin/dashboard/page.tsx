@@ -1,412 +1,215 @@
+import { reviewDecisionLabel } from "@/lib/review-policy";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { auth } from "@/lib/auth";
 import Link from "next/link";
 import {
-  ArrowRight,
-  BookOpen,
-  CircleHelp,
-  MessageSquare,
-  Sprout,
-  Users,
-  AlertTriangle,
-  Activity,
+  ArrowRight, ChevronDown, ClipboardCheck, Inbox, MessageSquare, Sprout, Users,
 } from "lucide-react";
 import { AdminShell } from "@/components/app/admin-shell";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { buttonVariants } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
+import { auth } from "@/lib/auth";
 import { formatMicroUsd } from "@/lib/cost";
 import {
-  getAdminOverview,
-  getReviewQueue,
-  getAiTelemetrySummary,
-  type AiTelemetrySummary,
+  getAdminOverview, getReviewQueue, getAiTelemetrySummary, type AiTelemetrySummary,
 } from "@/lib/data/actions";
 
-const metrics = [
-  { label: "Farmers", icon: Users },
-  { label: "Conversations", icon: MessageSquare },
-  { label: "Crop reports", icon: Sprout },
-  { label: "Needs review", icon: CircleHelp },
-];
+export const metadata = { title: "Admin dashboard | FarmHack AI" };
 
-export default async function AdminDashboard() {
-  const session = await auth.api.getSession({
-    headers: await headers(),
-  });
+const metrics = [
+  { key: "farmers", label: "Farmers", icon: Users },
+  { key: "conversations", label: "Conversations", icon: MessageSquare },
+  { key: "cropReports", label: "Photo reports", icon: Sprout },
+  { key: "needsReview", label: "Needs review", icon: ClipboardCheck },
+] as const;
+
+const panel = "min-w-0 scroll-mt-24 rounded-3xl border bg-card shadow-sm";
+const heading = "text-2xl font-semibold tracking-tight text-[#103b29] dark:text-white";
+const date = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeZone: "Africa/Lagos" });
+const pageSize = 5;
+type Reports = Awaited<ReturnType<typeof getReviewQueue>>;
+
+function Unavailable({ section }: { section: string }) {
+  return <p role="alert" className="p-5 text-sm text-destructive">Couldn’t load {section}. Refresh the page to try again.</p>;
+}
+
+function ReviewQueue({ reports, history, page }: { reports: Reports; history: boolean; page: number }) {
+  const pending = (report: Reports[number]) =>
+    !report.latestReview || report.latestReview.decision === "needs_follow_up";
+  const items = reports.filter(report => history ? !pending(report) : pending(report));
+  const pages = Math.ceil(items.length / pageSize);
+  const current = Math.min(pages || 1, Math.max(1, Number.isSafeInteger(page) ? page : 1));
+  const start = (current - 1) * pageSize;
+  const linkTo = (number: number) =>
+    `/admin/dashboard?queue=${history ? "history" : "pending"}&page=${number}#review-queue`;
+  const filterStyle = "inline-flex min-h-11 items-center justify-center rounded-[10px] px-4 text-sm font-semibold text-muted-foreground hover:text-primary aria-[current]:bg-primary aria-[current]:text-primary-foreground";
+
+  return (
+    <>
+      <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 sm:px-6">
+        <h2 className={heading}>Review queue</h2>
+        <nav aria-label="Review status" className="flex rounded-xl bg-muted p-1">
+          <Link href="/admin/dashboard#review-queue" className={filterStyle} aria-current={!history ? "page" : undefined}>Pending</Link>
+          <Link href="/admin/dashboard?queue=history#review-queue" className={filterStyle} aria-current={history ? "page" : undefined}>History</Link>
+        </nav>
+      </div>
+      {items.length === 0 ? (
+        <div className="flex flex-col items-center border-t px-5 py-9 text-center">
+          <Inbox className="mb-3 size-7 text-primary" aria-hidden />
+          <h3 className="font-semibold">{history ? "No completed reviews yet" : "No reports waiting for review"}</h3>
+          <p className="mt-1 max-w-sm text-sm leading-6 text-muted-foreground">
+            {history ? "Reports marked approved or unsafe will appear here." : "Reports with medium or high uncertainty appear here when they need a decision or follow-up."}
+          </p>
+        </div>
+      ) : (
+        <ul>
+          {items.slice(start, start + pageSize).map(item => {
+            const decision = item.latestReview?.decision;
+            const status = decision ? reviewDecisionLabel(decision) : "Awaiting review";
+            const high = item.uncertainty.level === "high";
+            return (
+              <li key={item.id} className="border-t">
+                <Link href={`/admin/review/${item.conversationId}?assessmentId=${item.id}`}
+                  className="group grid gap-3 px-5 py-4 hover:bg-muted/50 focus-visible:outline-2 focus-visible:-outline-offset-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:px-6">
+                  <div>
+                    <p className="text-sm text-muted-foreground">Conversation #{item.conversationId} · {date.format(item.createdAt)}</p>
+                    <h3 className="mt-1 font-semibold">{item.observedSigns[0] || `Crop report #${item.id}`}</h3>
+                    {item.possibleCauses.length > 0 && <p className="mt-1 line-clamp-2 text-sm leading-5 text-muted-foreground">{item.possibleCauses.slice(0, 3).join(" · ")}</p>}
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-3 sm:gap-6">
+                    <div className="flex flex-col items-start gap-1 sm:items-end">
+                      <span className={`rounded-lg px-2.5 py-1 text-xs font-semibold ${high
+                        ? "bg-orange-100 text-orange-900 dark:bg-orange-950 dark:text-orange-200"
+                        : "bg-amber-50 text-amber-900 dark:bg-amber-950 dark:text-amber-200"}`}>
+                        {high ? "High" : "Medium"} uncertainty
+                      </span>
+                      <span className="text-sm text-muted-foreground">{status}</span>
+                    </div>
+                    <span className="inline-flex items-center gap-2 text-sm font-semibold text-primary group-hover:underline">
+                      View report <ArrowRight className="size-4" aria-hidden />
+                    </span>
+                  </div>
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {pages > 1 && (
+        <nav aria-label="Review pages" className="flex flex-wrap items-center justify-between gap-2 border-t px-5 py-2 text-sm font-semibold text-primary">
+          {current > 1 && <Link className="py-3 hover:underline" href={linkTo(current - 1)}>Previous</Link>}
+          <span className="text-muted-foreground">Page {current} of {pages}</span>
+          {current < pages && <Link className="py-3 hover:underline" href={linkTo(current + 1)}>Next</Link>}
+        </nav>
+      )}
+    </>
+  );
+}
+
+function Health({ data }: { data: AiTelemetrySummary }) {
+  const { queue } = data;
+  const stats = [
+    ["Assessments", data.total], ["Errors", data.error],
+    ["Degraded", `${Math.round(data.degradedRate * 100)}%`], ["Retry queue", queue.queued + queue.running],
+    ["Median latency", `${data.p50LatencyMs} ms`], ["95th percentile", `${data.p95LatencyMs} ms`],
+    ["Quota failures", data.quotaFailures], ["Safety flags", data.safetyFlagTotal],
+    ["Failed photos", data.imageFailureTotal], ["Est. cost", data.estimatedCostMicroUsd ? formatMicroUsd(data.estimatedCostMicroUsd) : "—"],
+    ["Cost per assessment", data.estimatedCostMicroUsd ? formatMicroUsd(data.costPerAssessmentMicroUsd) : "—"],
+    ["Tokens in / out", `${data.inputTokens.toLocaleString()} / ${data.outputTokens.toLocaleString()}`],
+  ] as const;
+  return (
+    <div className="px-5 py-4 sm:px-6">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className={heading}>AI pipeline health</h2>
+        <span className="text-sm text-muted-foreground">Last {data.windowHours} hours</span>
+      </div>
+      {queue.dead > 0 && <p className="mt-3 text-sm font-semibold text-destructive">Failed retries needing attention · {queue.dead}</p>}
+      {data.total === 0 && <p className="mt-3 text-sm text-muted-foreground">No AI assessments recorded in this period.</p>}
+      {(data.total > 0 || queue.queued + queue.running > 0 || data.recentIssues.length > 0) && (
+        <>
+          <dl className="mt-3 grid grid-cols-2 gap-4 sm:grid-cols-4">
+            {stats.slice(0, 4).map(([label, value]) => (
+              <div key={label}>
+                <dt className="text-sm text-muted-foreground">{label}</dt>
+                <dd className="mt-1 text-xl font-semibold tabular-nums">{value}</dd>
+              </div>
+            ))}
+          </dl>
+          <details className="group mt-4 border-t">
+            <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 pt-2 text-sm font-semibold text-primary">
+              Performance, costs and recent issues <ChevronDown aria-hidden className="size-4 shrink-0 group-open:rotate-180" />
+            </summary>
+            <dl className="mt-3 grid grid-cols-2 gap-4 text-sm sm:grid-cols-4">
+              {stats.slice(4).map(([label, value]) => (
+                <div key={label}><dt className="text-muted-foreground">{label}</dt><dd className="mt-1 font-semibold">{value}</dd></div>
+              ))}
+            </dl>
+            {data.imageBytesOriginal > 0 && (
+              <p className="mt-4 text-sm text-muted-foreground">
+                Photos downscaled · {data.imageOptimized}. Sent {Math.round(data.imageBytesSent / 1024).toLocaleString()} KB of {Math.round(data.imageBytesOriginal / 1024).toLocaleString()} KB.
+              </p>
+            )}
+            {data.recentIssues.length > 0 && (
+              <>
+                <h3 className="mt-5 mb-2 font-semibold">Latest issues (all time)</h3>
+                <ul className="divide-y text-sm">
+                  {data.recentIssues.map(issue => (
+                    <li key={issue.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-3 text-muted-foreground">
+                      <strong className="text-foreground capitalize">{issue.outcome}</strong>
+                      <span>{issue.modelUsed ?? issue.modelRequested}</span>
+                      <span>{issue.latencyMs} ms</span>
+                      {issue.safetyFlagCount > 0 && <span>Safety flags · {issue.safetyFlagCount}</span>}
+                      {issue.imageFailed > 0 && <span>Failed photos · {issue.imageFailed}</span>}
+                      <time className="sm:ml-auto" dateTime={issue.createdAt.toISOString()}>{issue.createdAt.toLocaleString("en-GB", { timeZone: "Africa/Lagos" })} WAT</time>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+          </details>
+        </>
+      )}
+    </div>
+  );
+}
+
+export default async function AdminDashboard({ searchParams }: PageProps<"/admin/dashboard">) {
+  const session = await auth.api.getSession({ headers: await headers() });
   if (!session) redirect("/login");
   if (session.user.role !== "admin") redirect("/chat");
 
-  type ReviewQueueItem = {
-    id: number;
-    conversationId: number;
-    messageId: number;
-    uncertainty: { level: string; reason: string };
-    observedSigns: string[];
-    possibleCauses: string[];
-    createdAt: Date;
-    model: string;
-    latestReview: {
-      decision: string;
-      notes: string;
-      createdAt: Date;
-    } | null;
-  };
-
-  // Use Promise.allSettled so a database outage does not silently render as
-  // false zeros (which would look like an unused app). Errors are surfaced
-  // instead of being swallowed into empty data.
-  const [overviewResult, reviewQueueResult, aiTelemetryResult] =
-    await Promise.allSettled([
-      getAdminOverview(),
-      getReviewQueue(),
-      getAiTelemetrySummary(),
-    ]);
-
-  let overview = { farmers: 0, conversations: 0, cropReports: 0, needsReview: 0 };
-  let overviewError: string | null = null;
-  if (overviewResult.status === "fulfilled") {
-    overview = overviewResult.value;
-  } else {
-    overviewError =
-      overviewResult.reason instanceof Error
-        ? overviewResult.reason.message
-        : "Failed to load overview metrics.";
-    console.error("Admin overview failed:", overviewResult.reason);
-  }
-
-  let reviewQueue: ReviewQueueItem[] = [];
-  let reviewQueueError: string | null = null;
-  if (reviewQueueResult.status === "fulfilled") {
-    reviewQueue = reviewQueueResult.value;
-  } else {
-    reviewQueueError =
-      reviewQueueResult.reason instanceof Error
-        ? reviewQueueResult.reason.message
-        : "Failed to load review queue.";
-    console.error("Review queue failed:", reviewQueueResult.reason);
-  }
-
-  const pending = (item: ReviewQueueItem) =>
-    !item.latestReview || item.latestReview.decision === "needs_follow_up";
-  reviewQueue.sort((a, b) => Number(pending(b)) - Number(pending(a)));
-  const dashboardError = overviewError ?? reviewQueueError;
-
-  let aiTelemetry: AiTelemetrySummary = {
-    windowHours: 24,
-    total: 0,
-    ok: 0,
-    filtered: 0,
-    fallback: 0,
-    error: 0,
-    degradedRate: 0,
-    avgLatencyMs: 0,
-    p50LatencyMs: 0,
-    p95LatencyMs: 0,
-    safetyFlagTotal: 0,
-    imageFailureTotal: 0,
-    inputTokens: 0,
-    outputTokens: 0,
-    estimatedCostMicroUsd: 0,
-    costPerAssessmentMicroUsd: 0,
-    quotaFailures: 0,
-    imageBytesOriginal: 0,
-    imageBytesSent: 0,
-    imageOptimized: 0,
-    queue: { queued: 0, running: 0, dead: 0 },
-    dailyTrend: [],
-    recentIssues: [],
-  };
-  let aiTelemetryError: string | null = null;
-  if (aiTelemetryResult.status === "fulfilled") {
-    aiTelemetry = aiTelemetryResult.value;
-  } else {
-    aiTelemetryError =
-      aiTelemetryResult.reason instanceof Error
-        ? aiTelemetryResult.reason.message
-        : "Failed to load AI pipeline health.";
-    console.error("AI telemetry failed:", aiTelemetryResult.reason);
+  const { queue, page } = await searchParams;
+  const [overview, reviews, health] = await Promise.allSettled([
+    getAdminOverview(), getReviewQueue(), getAiTelemetrySummary(),
+  ]);
+  // A failed query should never look like an empty queue or zero activity.
+  for (const result of [overview, reviews, health]) {
+    if (result.status === "rejected") console.error("Dashboard data unavailable", result.reason);
   }
 
   return (
-    <AdminShell
-      title="Dashboard"
-      subtitle="A clear view of crop conversations and guidance quality."
-    >
-      {dashboardError && (
-        <div className="mb-6 rounded-lg bg-destructive/10 border border-destructive/20 p-4 text-sm text-destructive">
-          <p className="font-semibold">Data unavailable</p>
-          <p className="mt-1">
-            {dashboardError}. The metrics below may show stale or zero values
-            because of a database error; this does not necessarily mean the app
-            is unused.
-          </p>
-        </div>
-      )}
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {metrics.map(({ label, icon: Icon }) => {
-          const valueMap: Record<string, number> = {
-            Farmers: overview.farmers,
-            Conversations: overview.conversations,
-            "Crop reports": overview.cropReports,
-            "Needs review": overview.needsReview,
-          };
-          const value = valueMap[label] ?? 0;
-          const isEmpty = value === 0;
-          return (
-            <Card
-              key={label}
-              className="border-border/70 shadow-none"
-            >
-              <CardContent className="flex items-start justify-between p-5">
-                <div>
-                  <p className="text-sm text-muted-foreground">{label}</p>
-                  <p className="mt-4 text-3xl font-semibold">{value}</p>
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    {isEmpty ? "No data yet" : "Last updated just now"}
-                  </p>
+    <AdminShell title="Dashboard" subtitle="Review flagged crop reports and track how FarmHack AI is performing.">
+      <div className="space-y-4">
+        <section aria-label="FarmHack activity" className={panel}>
+          {overview.status === "rejected" ? <Unavailable section="activity totals" /> : (
+            <dl className="grid grid-cols-2 gap-y-4 py-4 md:grid-cols-4 md:divide-x">
+              {metrics.map(({ key, label, icon: Icon }) => (
+                <div key={key} className="px-3 sm:px-4 xl:px-6">
+                  <dt className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
+                    <Icon aria-hidden className="hidden size-[1.125rem] shrink-0 text-primary min-[370px]:block" /> {label}
+                  </dt>
+                  <dd className="mt-2 text-3xl leading-none font-semibold tracking-tight tabular-nums">{overview.value[key].toLocaleString()}</dd>
                 </div>
-                <span
-                  className={cn(
-                    "rounded-xl p-2.5",
-                    value > 0
-                      ? "bg-primary/10 text-primary"
-                      : "bg-muted/50 text-muted-foreground"
-                  )}
-                >
-                  <Icon className="size-5" />
-                </span>
-              </CardContent>
-            </Card>
-          );
-        })}
-      </div>
-
-      {/* AI pipeline health. Reads metadata-only telemetry: no farmer text or
-          model output is stored or shown here. */}
-      <div className="mt-7">
-        <Card className="border-border/70 shadow-none">
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-3">
-            <div className="flex items-center gap-2">
-              <Activity className="size-5 text-primary" aria-hidden="true" />
-              <CardTitle className="text-lg">AI pipeline health</CardTitle>
-            </div>
-            <p className="text-sm text-muted-foreground">
-              Last {aiTelemetry.windowHours}h
-            </p>
-          </CardHeader>
-          <CardContent className="p-4">
-            {aiTelemetryError ? (
-              <p className="text-sm text-destructive">{aiTelemetryError}</p>
-            ) : aiTelemetry.total === 0 ? (
-              <p className="text-sm text-muted-foreground">
-                No AI assessments recorded in this window yet.
-              </p>
-            ) : (
-              <>
-                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-8">
-                  {[
-                    { label: "Assessments", value: aiTelemetry.total },
-                    { label: "Errors", value: aiTelemetry.error },
-                    {
-                      label: "Degraded",
-                      value: `${Math.round(aiTelemetry.degradedRate * 100)}%`,
-                    },
-                    {
-                      label: "p50 latency",
-                      value: `${aiTelemetry.p50LatencyMs} ms`,
-                    },
-                    {
-                      label: "p95 latency",
-                      value: `${aiTelemetry.p95LatencyMs} ms`,
-                    },
-                    {
-                      label: "Cost / assessment",
-                      value: formatMicroUsd(
-                        aiTelemetry.costPerAssessmentMicroUsd
-                      ),
-                    },
-                    {
-                      label: "Quota failures",
-                      value: aiTelemetry.quotaFailures,
-                    },
-                    {
-                      label: "Retry queue",
-                      value:
-                        aiTelemetry.queue.queued + aiTelemetry.queue.running,
-                    },
-                  ].map((stat) => (
-                    <div
-                      key={stat.label}
-                      className="rounded-lg border border-border/50 bg-muted/40 p-3"
-                    >
-                      <p className="text-xs text-muted-foreground">
-                        {stat.label}
-                      </p>
-                      <p className="mt-1 text-xl font-semibold">{stat.value}</p>
-                    </div>
-                  ))}
-                </div>
-                <p className="mt-3 text-xs text-muted-foreground">
-                  {aiTelemetry.safetyFlagTotal} safety flag(s),{" "}
-                  {aiTelemetry.imageFailureTotal} failed photo(s), and{" "}
-                  {aiTelemetry.estimatedCostMicroUsd > 0
-                    ? `${formatMicroUsd(aiTelemetry.estimatedCostMicroUsd)} estimated provider cost`
-                    : "no cost data yet"}{" "}
-                  in this window. Token usage:{" "}
-                  {aiTelemetry.inputTokens.toLocaleString()} input /{" "}
-                  {aiTelemetry.outputTokens.toLocaleString()} output.
-                  {aiTelemetry.queue.dead > 0 &&
-                    ` ${aiTelemetry.queue.dead} retry job(s) are dead and need attention.`}
-                </p>
-                {aiTelemetry.imageBytesOriginal > 0 && (
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    Image optimisation sent{" "}
-                    {Math.round(aiTelemetry.imageBytesSent / 1024).toLocaleString()}{" "}
-                    KB of{" "}
-                    {Math.round(
-                      aiTelemetry.imageBytesOriginal / 1024
-                    ).toLocaleString()}{" "}
-                    KB fetched ({aiTelemetry.imageOptimized} image(s) downscaled).
-                  </p>
-                )}
-                {aiTelemetry.recentIssues.length > 0 && (
-                  <div className="mt-4 space-y-2">
-                    <p className="text-sm font-medium">Recent non-clean runs</p>
-                    {aiTelemetry.recentIssues.map((issue) => (
-                      <div
-                        key={issue.id}
-                        className="flex flex-wrap items-center gap-2 rounded-lg border border-border/50 p-2 text-xs"
-                      >
-                        <span
-                          className={cn(
-                            "rounded px-1.5 py-0.5 font-semibold",
-                            issue.outcome === "error"
-                              ? "bg-destructive/10 text-destructive"
-                              : "bg-muted text-muted-foreground"
-                          )}
-                        >
-                          {issue.outcome}
-                        </span>
-                        <span className="text-muted-foreground">
-                          {issue.modelUsed ?? issue.modelRequested}
-                        </span>
-                        <span className="text-muted-foreground">
-                          {issue.latencyMs} ms
-                        </span>
-                        {issue.safetyFlagCount > 0 && (
-                          <span className="text-muted-foreground">
-                            {issue.safetyFlagCount} flag(s)
-                          </span>
-                        )}
-                        {issue.imageFailed > 0 && (
-                          <span className="text-muted-foreground">
-                            {issue.imageFailed} photo(s) failed
-                          </span>
-                        )}
-                        <span className="ml-auto text-muted-foreground">
-                          {new Date(issue.createdAt).toLocaleString()}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </>
-            )}
-          </CardContent>
-        </Card>
-      </div>
-
-      <div className="mt-7 grid gap-5 lg:grid-cols-[1.5fr_1fr]">
-        <Card className="border-border/70 shadow-none">
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-3">
-            <CardTitle className="text-lg">Review queue</CardTitle>
-            <p className="text-sm text-muted-foreground">
-              Pending first, followed by review history
-            </p>
-          </CardHeader>
-          <CardContent className="p-4">
-            {reviewQueue.length === 0 ? (
-              <div className="flex min-h-56 flex-col items-center justify-center text-center">
-                <CircleHelp className="mb-3 size-7 text-muted-foreground/60" />
-                <p className="font-medium">No reports to review yet</p>
-                <p className="mt-1 max-w-xs text-sm text-muted-foreground">
-                  Once farmers start using the crop checker, flagged assessments will be listed here.
-                </p>
-              </div>
-            ) : (
-              <div className="space-y-3">
-                {reviewQueue.map((item) => (
-                  <div
-                    key={item.id}
-                    className="flex items-start gap-3 p-3 rounded-lg border border-border/50 bg-muted/50"
-                  >
-                    <div className="flex items-center gap-2">
-                      <AlertTriangle
-                        className="size-4 text-destructive"
-                        aria-hidden="true"
-                      />
-                      <span className="text-xs font-semibold text-destructive">
-                        {item.uncertainty.level === "high"
-                          ? "High uncertainty"
-                          : "Medium uncertainty"}
-                      </span>
-                    </div>
-                    <div className="flex-1">
-                      <p className="text-sm text-muted-foreground truncate">
-                        Conversation {item.conversationId} · {item.latestReview?.decision.replaceAll("_", " ") ?? "Awaiting review"}
-                      </p>
-                      <p className="mt-1 text-xs text-muted-foreground">
-                        {item.possibleCauses.slice(0, 3).join(", ")}
-                        {item.possibleCauses.length > 3 && "…"}
-                      </p>
-                      <div className="mt-2 flex items-center gap-2">
-                        <span className="text-xs text-muted-foreground">
-                          {new Date(item.createdAt).toLocaleDateString()}
-                        </span>
-                        <Link
-                          href={`/admin/review/${item.conversationId}?assessmentId=${item.id}`}
-                          className={cn(
-                            buttonVariants({ variant: "outline", size: "sm" }),
-                            "text-xs"
-                          )}
-                        >
-                          View report
-                        </Link>
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </CardContent>
-        </Card>
-
-        <Card className="border-border/70 shadow-none">
-          <CardHeader>
-            <CardTitle className="text-lg">Crop guidance</CardTitle>
-            <p className="text-sm text-muted-foreground">
-              Keep farmer-facing advice accurate and reviewed.
-            </p>
-          </CardHeader>
-          <CardContent>
-            <div className="rounded-xl bg-primary/5 p-5">
-              <BookOpen className="mb-4 size-6 text-primary" />
-              <p className="font-medium">Add plant guidance</p>
-              <p className="mt-1 text-sm leading-6 text-muted-foreground">
-                Document signs, follow-up questions, safe actions, and reviewer notes.
-              </p>
-              <Link
-                href="/admin/guidance"
-                className={cn(buttonVariants({ variant: "outline" }), "mt-5")}
-              >
-                View guidance
-                <ArrowRight className="size-4" />
-              </Link>
-            </div>
-          </CardContent>
-        </Card>
+              ))}
+            </dl>
+          )}
+        </section>
+        <section id="review-queue" aria-label="Review queue" className={panel}>
+          {reviews.status === "fulfilled" ?
+            <ReviewQueue reports={reviews.value} history={queue === "history"} page={Number(page)} /> :
+            <Unavailable section="the review queue" />}
+        </section>
+        <section id="ai-health" aria-label="AI health" className={panel}>
+          {health.status === "fulfilled" ? <Health data={health.value} /> : <Unavailable section="AI health" />}
+        </section>
       </div>
     </AdminShell>
   );

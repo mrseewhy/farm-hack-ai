@@ -1,17 +1,120 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
+import { Activity, BookOpen, ClipboardCheck, LayoutDashboard, LogOut, PanelLeft, Settings } from "lucide-react";
 import { authClient } from "@/lib/auth-client";
-import { BookOpen, LayoutDashboard, Menu, Settings } from "lucide-react";
-import { Brand } from "@/components/app/brand";
-import { ThemeToggle } from "@/components/app/theme-toggle";
+import { AccountAvatar } from "./account-avatar";
+import { CompactLayout } from "@/components/marketing/compact-layout";
+import { Farmland } from "@/components/marketing/farmland";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 
-export function AdminShell({ children, title, subtitle }: { children: React.ReactNode; title: string; subtitle: string }) {
+const links = [
+  { label: "Dashboard", href: "/admin/dashboard", icon: LayoutDashboard },
+  { label: "Review queue", href: "/admin/dashboard#review-queue", icon: ClipboardCheck },
+  { label: "Crop guidance", href: "/admin/guidance", icon: BookOpen },
+  { label: "AI health", href: "/admin/dashboard#ai-health", icon: Activity },
+];
+
+function AdminNavigation({ name, onNavigate }: { name: string; onNavigate?: () => void }) {
   const path = usePathname();
   const router = useRouter();
-  const nav = <div className="flex h-full flex-col"><div className="border-b px-5 py-5"><Brand href="/admin/dashboard" /><p className="mt-2 pl-11 text-xs font-medium text-muted-foreground">Admin workspace</p></div><nav aria-label="Admin navigation" className="flex-1 space-y-1 px-3 py-6"><Link href="/admin/dashboard" className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm ${path === "/admin/dashboard" ? "bg-sidebar-accent font-semibold text-primary" : "text-muted-foreground hover:bg-sidebar-accent hover:text-foreground"}`}><LayoutDashboard className="size-4" />Dashboard</Link><Link href="/admin/guidance" className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm ${path === "/admin/guidance" ? "bg-sidebar-accent font-semibold text-primary" : "text-muted-foreground hover:bg-sidebar-accent hover:text-foreground"}`}><BookOpen className="size-4" />Crop guidance</Link></nav><div className="border-t px-4 py-4"><div className="flex items-center justify-between"><Link href="/profile" className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground"><Settings className="size-4" />Profile & settings</Link><ThemeToggle /></div><button type="button" onClick={async () => { await authClient.signOut(); router.push("/login"); router.refresh(); }} className="mt-2 block text-sm text-muted-foreground hover:text-foreground">Sign out</button></div></div>;
-  return <div className="flex page-shell bg-background"><aside className="hidden w-[252px] shrink-0 border-r bg-sidebar md:block">{nav}</aside><div className="min-w-0 flex-1"><header className="flex h-16 items-center justify-between border-b px-5 sm:px-8"><div className="flex items-center gap-3"><Sheet><SheetTrigger render={<Button variant="ghost" size="icon" className="md:hidden" aria-label="Open admin navigation" />}><Menu className="size-5" /></SheetTrigger><SheetContent side="left" className="w-[270px] p-0"><SheetTitle className="sr-only">Admin navigation</SheetTitle>{nav}</SheetContent></Sheet><span className="text-sm font-medium">Admin workspace</span></div><span className="flex items-center gap-2 rounded-full bg-primary/10 px-3 py-1 text-xs font-medium text-primary">Admin</span></header><main className="mx-auto max-w-7xl px-5 py-8 sm:px-8"><div className="mb-8"><p className="mb-2 text-sm font-medium text-primary">FarmHack AI / Admin</p><h1 className="text-3xl font-semibold tracking-tight">{title}</h1><p className="mt-2 text-sm text-muted-foreground">{subtitle}</p></div>{children}</main></div></div>;
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+
+  async function signOut() {
+    setBusy(true);
+    setFailed(false);
+    try {
+      const result = await authClient.signOut();
+      if (result.error) throw new Error("Sign out failed");
+      router.replace("/login");
+      router.refresh();
+    } catch {
+      setBusy(false);
+      setFailed(true);
+    }
+  }
+
+  return (
+    <div className="flex min-h-full flex-col p-4 text-sm">
+      <p className="px-3 pt-2 pb-5 font-semibold text-primary">FarmHack AI / Admin</p>
+      <nav aria-label="Admin navigation" className="flex-1 space-y-1 pb-8">
+        {links.map(({ label, href, icon: Icon }) => {
+          const review = path.startsWith("/admin/review/") && href.endsWith("#review-queue");
+          return (
+            <Link key={href} href={href} onClick={onNavigate}
+              aria-current={path === href ? "page" : review ? "location" : undefined}
+              className="flex min-h-12 items-center gap-3 rounded-xl px-3 font-medium hover:bg-accent aria-[current]:bg-[#e9f3e4] aria-[current]:font-semibold aria-[current]:text-primary dark:aria-[current]:bg-[#123526]">
+              <Icon className="size-[1.125rem]" aria-hidden /> {label}
+            </Link>
+          );
+        })}
+      </nav>
+      <div className="border-t pt-3">
+        <Link href="/profile" aria-label="Profile & settings" onClick={onNavigate}
+          className="flex items-center gap-2.5 rounded-xl p-2 hover:bg-accent">
+          <AccountAvatar name={name} />
+          <span className="min-w-0 flex-1">
+            <span className="block truncate font-semibold">{name}</span>
+            <span className="block text-xs leading-5 text-muted-foreground">Profile & settings</span>
+          </span>
+          <Settings className="size-4 text-muted-foreground" aria-hidden />
+        </Link>
+        <Button variant="ghost" className="mt-1 h-11 w-full justify-start gap-3 rounded-xl px-3" disabled={busy} onClick={signOut}>
+          <LogOut /> {busy ? "Signing out…" : "Sign out"}
+        </Button>
+        {failed && <p className="px-3 text-destructive" role="alert">Couldn’t sign out. Try again.</p>}
+      </div>
+    </div>
+  );
+}
+
+export function AdminWorkspace({ children, name }: { children: React.ReactNode; name: string }) {
+  const [open, setOpen] = useState(false);
+  const drawer = (
+    <Sheet open={open} onOpenChange={setOpen}>
+      <SheetTrigger render={<Button variant="outline" className="h-11 gap-2 lg:hidden" aria-label="Open admin navigation" />}>
+        <PanelLeft /> Admin
+      </SheetTrigger>
+      <SheetContent side="left" className="overflow-y-auto bg-card p-0 [--radius:0.75rem] data-[side=left]:w-[min(90vw,20rem)] [&_[data-slot=sheet-close]]:size-10">
+        <SheetTitle className="sr-only">Admin navigation</SheetTitle>
+        <AdminNavigation name={name} onNavigate={() => setOpen(false)} />
+      </SheetContent>
+    </Sheet>
+  );
+
+  return (
+    <CompactLayout showChatLink={false} navigationAction={drawer}>
+      <div className="flex flex-1 bg-sidebar">
+        <div className="mx-auto flex w-full max-w-7xl gap-6 px-4 py-4 sm:px-8 sm:py-6">
+          <aside className="sticky top-26 hidden h-[min(42rem,calc(100dvh-8rem))] w-64 shrink-0 overflow-y-auto rounded-3xl border bg-card shadow-sm lg:block">
+            <AdminNavigation name={name} />
+          </aside>
+          <main id="main" className="min-w-0 flex-1 wrap-anywhere">{children}</main>
+        </div>
+      </div>
+    </CompactLayout>
+  );
+}
+
+export function AdminShell({ children, title, subtitle }: {
+  children: React.ReactNode;
+  title: string;
+  subtitle: string;
+}) {
+  return (
+    <>
+      <header className="relative isolate mb-4 overflow-hidden rounded-3xl bg-[#e9f3e4] px-5 pt-5 pb-16 sm:px-8 sm:py-6 dark:bg-[#123526]">
+        <div className="absolute inset-x-0 bottom-0 -z-10 sm:left-1/2 sm:mask-l-from-75% sm:mask-l-to-100% [&_svg]:min-w-[125%] max-sm:[&_svg]:max-h-16">
+          <Farmland />
+        </div>
+        <h1 className="text-[clamp(2rem,4vw,3rem)] leading-[1.06] font-semibold tracking-[-0.045em] text-[#103b29] dark:text-white">{title}</h1>
+        <p className="mt-2 leading-relaxed text-pretty text-[#375445] sm:w-[53%] dark:text-[#d4e9dc]">{subtitle}</p>
+      </header>
+      {children}
+    </>
+  );
 }

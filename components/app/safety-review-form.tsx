@@ -22,7 +22,7 @@ export function SafetyReviewForm({ assessmentId }: { assessmentId: number }) {
 
   return (
     <form
-      className="space-y-3"
+      className="space-y-4"
       onSubmit={async (event) => {
         event.preventDefault();
         setBusy(true);
@@ -49,7 +49,7 @@ export function SafetyReviewForm({ assessmentId }: { assessmentId: number }) {
           id="review-decision"
           value={decision}
           onChange={(event) => setDecision(event.target.value)}
-          className="flex h-9 w-full max-w-sm rounded-lg border border-input bg-background px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="flex h-11 w-full max-w-sm rounded-lg border border-input bg-background px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <option value="approved">Approved — safe and usable</option>
           <option value="needs_follow_up">Needs follow-up</option>
@@ -70,7 +70,7 @@ export function SafetyReviewForm({ assessmentId }: { assessmentId: number }) {
           className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
         />
       </div>
-      <Button type="submit" disabled={busy}>
+      <Button type="submit" className="h-11 rounded-[10px] px-5 font-semibold" disabled={busy}>
         {busy ? "Saving…" : "Save review"}
       </Button>
       {status && (

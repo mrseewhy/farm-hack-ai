@@ -1,6 +1,15 @@
 import { sql } from "drizzle-orm";
 import { safetyText } from "@/lib/safety";
 
+export function reviewDecisionLabel(decision: string) {
+  switch (decision) {
+    case "needs_follow_up": return "Needs follow-up";
+    case "approved": return "Approved";
+    case "unsafe": return "Unsafe";
+    default: return decision;
+  }
+}
+
 // A follow-up note cannot release an unsafe answer. Only a later approval can.
 export const withdrawn = sql<boolean>`coalesce((
   select r.decision = 'unsafe' from safety_reviews r
