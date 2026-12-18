@@ -91,9 +91,14 @@ also passed. Hosted CI and live provider delivery were outside this run.
   dependencies and fails at moderate severity or above. The migration gate regenerates
   Drizzle migrations and fails if `drizzle/` changes, so code and the deployed
   schema cannot drift.
-- **Drizzle tooling.** The `@esbuild-kit/core-utils` override uses the patched
-  esbuild 0.25 line already used by Drizzle Kit. Remove it when Drizzle Kit
-  drops the legacy loader or the loader itself accepts a patched version.
+- **Drizzle tooling.** Drizzle Kit 0.31.11 uses `tsx` to load TypeScript but
+  still declares the retired `@esbuild-kit/esm-loader`. The scoped npm
+  override maps that dependency to `tsx`. Remove it when Drizzle Kit drops
+  the legacy dependency.
+- **Lint tooling.** Next.js 16.4.5 supports ESLint 10. The import, JSX
+  accessibility and React plugins still declare peer ranges through ESLint 9.
+  Their npm overrides use the project's ESLint version. Remove each override
+  when the corresponding plugin declares ESLint 10 support.
 - **End-to-end tests.** [`playwright.config.ts`](./playwright.config.ts) and
   [`e2e/`](./e2e) cover signup, consent rejection, chat, text and photo
   assessments, reload persistence, farmer admin-route denial, data export, the

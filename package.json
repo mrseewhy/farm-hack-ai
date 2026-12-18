@@ -56,8 +56,17 @@
     "zod": "^4.6.7"
   },
   "overrides": {
-    "@esbuild-kit/core-utils": {
-      "esbuild": "^0.25.12"
+    "drizzle-kit": {
+      "@esbuild-kit/esm-loader": "npm:tsx@^4.23.16"
+    },
+    "eslint-plugin-import": {
+      "eslint": "$eslint"
+    },
+    "eslint-plugin-jsx-a11y": {
+      "eslint": "$eslint"
+    },
+    "eslint-plugin-react": {
+      "eslint": "$eslint"
     }
   },
   "devDependencies": {
@@ -69,8 +78,8 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "babel-plugin-react-compiler": "^1.0.0",
-    "drizzle-kit": "^0.31.9",
-    "eslint": "^9",
+    "drizzle-kit": "^0.31.11",
+    "eslint": "^10.17.0",
     "eslint-config-next": "16.4.5",
     "tailwindcss": "^4",
     "typescript": "^5"
