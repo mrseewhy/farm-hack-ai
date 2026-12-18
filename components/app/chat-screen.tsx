@@ -879,7 +879,7 @@ export function ChatScreen({
                                   {message.assessment.immediateActions.map(
                                     (action, index) => (
                                       <li key={action} className="flex gap-2">
-                                        <span className="font-semibold text-primary">
+                                        <span className="shrink-0 whitespace-nowrap font-semibold text-primary">
                                           {index + 1}.
                                         </span>
                                         <span>{action}</span>

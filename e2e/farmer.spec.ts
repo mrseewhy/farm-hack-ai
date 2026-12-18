@@ -103,6 +103,16 @@ test("empty chat fits the screen, scrolls to the notice and supports a photo-onl
   await expect(page.getByText(/test crop photo was attached/i)).toBeVisible();
   await page.reload();
   await expect(page.locator("header")).toContainText("Crop photo");
+  const number = page.locator("main ol li").first().locator("span").first();
+  await expect(number).toHaveText("1.");
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    expect(await number.evaluate((el) => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      return new Set(Array.from(range.getClientRects(), (rect) => rect.top)).size;
+    })).toBe(1);
+  }
 });
 
 test("language choice survives reload and updates the document and profile controls", async ({
