@@ -1,142 +1,111 @@
 "use client";
 
+import { useState, type FormEvent } from "react";
+import Link from "next/link";
+import { ArrowRight, CircleCheck, Send } from "lucide-react";
 import { useHydrated } from "@/lib/use-hydrated";
-import { useState } from "react";
-import { ArrowUpRight, Copy, Mail, MessageCircle } from "lucide-react";
+import { sendEnquiry } from "@/lib/data/actions/contact";
+import { topics, pilotFields, type Topic } from "@/lib/enquiries";
 import { action, textLink } from "./inner-page";
 
-const topics = [
-  {
-    id: "general", label: "General enquiry", title: "Message the team",
-    hint: "Tell us what you’d like to know about FarmHack AI and how we can help.",
-    example: "I’d like to get in touch about…",
-  },
-  {
-    id: "support", label: "Technical support", title: "Get help with the service",
-    hint: "Include your device, browser, what you tried and any error you saw. Leave out passwords and verification codes.",
-    example: "I’m using Chrome on Android. When I try to add a photo…",
-  },
-  {
-    id: "pilot", label: "Partnerships", title: "Discuss a pilot",
-    hint: "What problem do growers bring to you most often? Include the languages they prefer.",
-    example: "Our cooperative grows maize and cassava. We’d like to discuss…",
-  },
-  {
-    id: "expertise", label: "Expert review", title: "Offer your expertise",
-    hint: "Tell us about your experience, the regions, crops or languages you work with and the kind of review you can offer.",
-    example: "I work with growers in…",
-  },
-  {
-    id: "feedback", label: "Feedback on the service", title: "Share your feedback",
-    hint: "Tell us what helped or what felt unclear. For concerns about a reply, include the crop, language and the wording you want us to review.",
-    example: "I asked about my crop in Yoruba and noticed…",
-  },
-  {
-    id: "privacy", label: "Privacy and data", title: "Ask about your data",
-    hint: "Describe your question about access, storage or deletion. There’s no need to send account documents, photos or a copy of your chat.",
-    example: "I have a question about my saved conversations…",
-  },
-];
+const prompts: Record<Topic, [string, string]> = {
+  general: ["Message the team", "What would you like to know about FarmHack AI?"],
+  support: ["Get help with the service", "What happened? Include your device and browser if you can."],
+  pilot: ["Discuss a pilot", "Which crop problems would you like to address with your group?"],
+  expertise: ["Offer your expertise", "Tell us about the crops, regions or languages you work with."],
+  feedback: ["Share your feedback", "What worked well, and what could we improve?"],
+  privacy: ["Ask about your data", "Tell us what you’d like to know about your records."],
+};
 
-const pilotFields = [
-  { key: "organisation", label: "Organisation or group", placeholder: "Cooperative name" },
-  { key: "area", label: "Region and country", placeholder: "Oyo, Nigeria" },
-  { key: "crops", label: "Crops grown", placeholder: "Maize and cassava" },
-  { key: "size", label: "Approximate group size", placeholder: "About 30 growers" },
-  { key: "contact", label: "How should we reply?", placeholder: "Email or phone number" },
-];
+const input = "mt-2 block min-h-12 w-full min-w-0 rounded-xl border border-input bg-background px-4 py-3 text-base font-normal text-foreground focus-visible:outline-2 focus-visible:outline-primary";
+const errors = {
+  invalid: "Check your name, email address and message, then try again.",
+  limited: "You’ve sent several messages recently. Please try again in an hour.",
+  unavailable: "We couldn’t confirm delivery. Please check your connection and try again.",
+};
 
-export function Enquiry({ initialTopic, email, whatsappUrl }: {
-  initialTopic?: string;
-  email?: string;
-  whatsappUrl?: string;
-}) {
+export function Enquiry({ initialTopic }: { initialTopic?: string }) {
   const hydrated = useHydrated();
-  const [selected, setSelected] = useState(initialTopic);
-  const topic = topics.find(item => item.id === selected) ?? topics[0];
-  const [messages, setMessages] = useState<Record<string, string>>({});
-  const message = messages[topic.id] ?? "";
-  const [status, setStatus] = useState("");
+  const [topic, setTopic] = useState<Topic>(initialTopic && Object.hasOwn(topics, initialTopic) ? initialTopic as Topic : "general");
+  const [messages, setMessages] = useState<Partial<Record<Topic, string>>>({});
   const [pilot, setPilot] = useState<Record<string, string>>({});
-  const details = topic.id === "pilot" ? pilotFields.flatMap(({ key, label }) => {
-    const value = pilot[key]?.trim();
-    return value ? [`${label} — ${value}`] : [];
-  }) : [];
-  const draft = ["Hello FarmHack AI,", topic.label, details.join("\n"), message.trim()].filter(Boolean).join("\n\n");
-  const input = "mt-2 w-full min-w-0 rounded-xl border bg-background px-4 py-3 text-base focus-visible:outline-2 focus-visible:outline-primary";
+  const [status, setStatus] = useState("");
+  const [title, hint] = prompts[topic];
+  const busy = status === "sending";
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy) return;
+    const form = new FormData(event.currentTarget);
+    setStatus("sending");
+    try {
+      const outcome = await sendEnquiry(form);
+      if (outcome === "sent") {
+        setMessages({});
+        setPilot({});
+        setStatus("sent");
+      } else {
+        setStatus(errors[outcome]);
+      }
+    } catch {
+      setStatus(errors.unavailable);
+    }
+  }
 
   return (
-    <section aria-labelledby="enquiry-title" className="min-w-0 rounded-3xl border bg-sidebar p-5 shadow-[0_12px_36px_-18px_#133d3026] sm:p-8 lg:p-10">
-      <h2 id="enquiry-title" className="text-3xl font-semibold tracking-tight sm:text-4xl">{topic.title}</h2>
-      <form method="post" className="mt-6 space-y-5" onSubmit={async event => {
-        event.preventDefault();
-        if (!message.trim()) {
-          setStatus("Please write a message before continuing.");
-          return;
-        }
-        const submitter = (event.nativeEvent as SubmitEvent).submitter;
-        const via = submitter?.getAttribute("value");
-        if (via === "copy") {
-          try {
-            await navigator.clipboard.writeText(draft);
-            setStatus("Copied. Paste your message into your preferred app.");
-          } catch {
-            setStatus("Select your message above and copy it manually.");
-          }
-        } else if (via === "email" && email) {
-          window.location.href = `mailto:${email}?subject=${encodeURIComponent("FarmHack AI — " + topic.label)}&body=${encodeURIComponent(draft)}`;
-        } else if (via === "whatsapp" && whatsappUrl) {
-          window.open(`${whatsappUrl}?text=${encodeURIComponent(draft)}`, "_blank", "noopener,noreferrer");
-        }
-      }}>
-        <div>
-          <label htmlFor="enquiry-topic" className="font-semibold">What can we help with?</label>
-          <select disabled={!hydrated} id="enquiry-topic" className={input} value={topic.id} onChange={event => {
-            setSelected(event.target.value);
-            setStatus("");
-          }}>
-            {topics.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
-          </select>
+    <section aria-labelledby="enquiry-title" className="min-w-0 rounded-3xl border bg-card p-5 shadow-[0_12px_36px_-18px_#133d3026] sm:p-8 lg:p-10">
+      {status === "sent" ? (
+        <div className="py-6 text-center" role="status">
+          <CircleCheck aria-hidden className="mx-auto mb-5 size-12 text-primary" />
+          <h2 id="enquiry-title" className="text-3xl font-semibold tracking-tight">Message received</h2>
+          <p className="mx-auto mt-3 max-w-sm leading-relaxed text-muted-foreground">Thank you for contacting FarmHack AI. Our team can reply to the email address you provided.</p>
+          <button onClick={() => setStatus("")} className={`${textLink} mt-5`}>Send another message <ArrowRight className="size-4" aria-hidden /></button>
         </div>
-        {topic.id === "pilot" && (
-          <fieldset className="grid min-w-0 gap-4 border-y py-5 sm:grid-cols-2">
-            <legend className="sr-only">Pilot details</legend>
-            <p className="text-sm text-muted-foreground sm:col-span-2">Tell us about your group. Fill in what you know.</p>
-            {pilotFields.map(({ key, label, placeholder }) => (
-              <label key={key} className="text-sm font-semibold last:sm:col-span-2">
-                {label}
-                <input disabled={!hydrated} className={`${input} font-normal`} placeholder={placeholder} maxLength={90}
-                  value={pilot[key] ?? ""} onChange={event => {
-                    setPilot({ ...pilot, [key]: event.target.value });
-                    setStatus("");
-                  }} />
+      ) : (
+        <>
+          <h2 id="enquiry-title" className="text-3xl font-semibold tracking-tight sm:text-4xl">{title}</h2>
+          <form method="post" className="mt-6" onSubmit={submit} aria-busy={busy}>
+            <fieldset disabled={!hydrated || busy} className="min-w-0 space-y-5 text-sm font-semibold">
+              <label className="block">What can we help with?
+                <select name="topic" className={input} value={topic} onChange={event => {
+                  setTopic(event.target.value as Topic);
+                  setStatus("");
+                }}>
+                  {Object.entries(topics).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+                </select>
               </label>
-            ))}
-          </fieldset>
-        )}
-        <div>
-          <label htmlFor="enquiry-message" className="font-semibold">Your message</label>
-          <p id="message-hint" className="mt-1 text-sm leading-relaxed text-muted-foreground">{topic.hint}</p>
-          <textarea disabled={!hydrated} id="enquiry-message" className={`${input} min-h-36 resize-y`} required maxLength={800}
-            aria-describedby="message-hint" value={message} placeholder={topic.example} onChange={event => {
-              setMessages({ ...messages, [topic.id]: event.target.value });
-              setStatus("");
-            }} />
-        </div>
-        <p className="text-sm leading-relaxed text-muted-foreground">{email || whatsappUrl
-          ? "Opening a draft shares its contents with your chosen app. Review the message there before sending it to our team."
-          : "Direct enquiries are currently unavailable. Copy your draft to keep it for later."}</p>
-        <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
-          {whatsappUrl && <button disabled={!hydrated} type="submit" value="whatsapp" className={`${action} max-sm:w-full max-sm:px-2`}>
-            <MessageCircle aria-hidden className="size-5 shrink-0" />Open WhatsApp <ArrowUpRight aria-hidden className="size-4 shrink-0" />
-          </button>}
-          {email && <button disabled={!hydrated} type="submit" value="email" className={whatsappUrl ? textLink : action}>
-            <Mail aria-hidden className="size-5" />Open email
-          </button>}
-          <button disabled={!hydrated} type="submit" value="copy" className={email || whatsappUrl ? textLink : action}><Copy aria-hidden className="size-4" />Copy draft</button>
-        </div>
-        <p role="status" className="text-sm font-medium text-primary empty:hidden">{status}</p>
-      </form>
+              <div className="grid min-w-0 gap-4 sm:grid-cols-2">
+                <label>Your name<input name="name" autoComplete="name" className={input} required maxLength={100} /></label>
+                <label>Email address<input name="email" autoComplete="email" type="email" className={input} required maxLength={254} /></label>
+                <input name="website" hidden tabIndex={-1} autoComplete="off" aria-hidden />
+              </div>
+              {topic === "pilot" && (
+                <fieldset className="grid min-w-0 gap-4 border-t pt-4 sm:grid-cols-2">
+                  <legend className="pr-3 text-muted-foreground">Group details (optional)</legend>
+                  {pilotFields.map(({ key, label, placeholder }) => (
+                    <label key={key}>{label}
+                      <input name={key} className={input} placeholder={placeholder} maxLength={90} value={pilot[key] ?? ""}
+                        onChange={event => setPilot({ ...pilot, [key]: event.target.value })} />
+                    </label>
+                  ))}
+                </fieldset>
+              )}
+              <div>
+                <label htmlFor="enquiry-message">Your message</label>
+                <p id="message-hint" className="mt-1 font-normal leading-relaxed text-muted-foreground">{hint}</p>
+                <textarea id="enquiry-message" name="message" className={`${input} min-h-32 resize-y`} required maxLength={2000}
+                  aria-describedby="message-hint" value={messages[topic] ?? ""}
+                  onChange={event => setMessages({ ...messages, [topic]: event.target.value })} />
+              </div>
+              <p className="font-normal leading-relaxed text-muted-foreground">We use these details to respond to your enquiry. <Link href="/privacy#enquiries" target="_blank" rel="noreferrer" className="font-semibold text-primary underline underline-offset-4">Privacy Policy</Link></p>
+              {status && !busy && <p role="alert" className="text-destructive">{status}</p>}
+              <button type="submit" className={`${action} w-full text-base disabled:opacity-60 sm:w-auto`}>
+                <Send aria-hidden className="size-4" />{busy ? "Sending…" : "Send message"}
+              </button>
+            </fieldset>
+          </form>
+        </>
+      )}
     </section>
   );
 }

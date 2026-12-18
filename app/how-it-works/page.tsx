@@ -1,10 +1,10 @@
 import { Site, PageHeader, contactDetails } from "@/components/marketing/site";
 import { HowItWorks } from "@/components/marketing/how-it-works";
 
-const title = "How it Works";
-const description = "Follow a tomato grower’s question from the first yellow leaf to a photo, an assessment and a follow-up in the field.";
+const title = "How it works";
+const description = "See how a tomato grower can use a photo and a few observations to decide what to check in the field.";
 
-export const metadata = { title: "How it Works | FarmHack AI", description };
+export const metadata = { title: "How it works | FarmHack AI", description };
 
 export default function HowItWorksPage() {
   return (

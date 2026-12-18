@@ -8,11 +8,11 @@ The project is deliberately framed as **preliminary AI guidance, not a confirmed
 
 FarmHack AI is moving from a working prototype to an independent Nigerian startup. The web app supports multi-crop questions, photos, saved conversations and feedback. Curated guidance currently covers tomatoes. The next step is to recruit partners for a paid pilot of professional case review and field follow-up. The admin safety queue is an internal tool. It does not provide consultations to growers.
 
-The public sample replies are written examples and do not use a guest question. The Contact page builds a draft locally. Pilot details are included only in partnership messages. Email and WhatsApp actions appear when configured and open an external app. The website does not store enquiry drafts or send them automatically.
+The public sample replies are written examples and do not use a guest question. The Contact form saves enquiries directly to the admin inbox at `/admin/enquiries` (migration 0011). Only partnership messages include group information. Admins can filter messages, update their status and open a reply in their email app. No automatic email is sent. The daily retention job removes enquiries older than 365 days and clears temporary rate keys after the one-hour limit window. Optional WhatsApp and email links remain separate.
 
 ## What is here
 
-- **Public site** — Home (`/`), About (`/about`), Partners (`/partners`), How it Works (`/how-it-works`), FAQs (`/faqs`) and Contact (`/contact`). The chat buttons open `/chat`. The first guest answer stays in `/chat` with sign-in and registration links below it. Sending a follow-up opens `/login?from=chat`. The tab keeps the text as an unsent draft until the matching conversation is added to the account.
+- **Public site** — Home (`/`), About (`/about`), Partners (`/partners`), How it works (`/how-it-works`), FAQs (`/faqs`) and Contact (`/contact`). The chat buttons open `/chat`. The first guest answer stays in `/chat` with sign-in and registration links below it. Sending a follow-up opens `/login?from=chat`. The tab keeps the text as an unsent draft until the matching conversation is added to the account.
 - **Farmer app** (`/chat`, `/chat/[id]`, `/profile`) — a mobile-friendly chat for any plant, with an icon-led plant picker, photo upload, a short structured assessment card, language switch, and outcome feedback.
 - **Admin workspace** (`/admin/dashboard`, `/admin/guidance`, `/admin/review/[conversationId]`) — usage metrics, AI telemetry, a review queue for uncertain assessments, and a guidance library with explicit provenance.
 - **AI pipeline** — Gemini multimodal call → Zod validation with one repair attempt → multilingual safety audit → no-evidence policy → persisted assessment.
@@ -233,7 +233,7 @@ Never commit `.env`. Required unless noted.
 | `BETTER_AUTH_URL` | App origin (e.g. `http://localhost:3000`) | Yes |
 | `BETTER_AUTH_SECRET` | Secret for session signing | Yes |
 | `FARMHACK_WHATSAPP_NUMBER` | Public team contact number with country code. Opens WhatsApp for enquiries. AI answers and history are available in the web chat only. | No |
-| `FARMHACK_CONTACT_EMAIL` | Public contact email. Contact opens a draft in the visitor’s email app or WhatsApp. Set a real address or WhatsApp number before launch. Without either, production still offers chat and FAQs. | No |
+| `FARMHACK_CONTACT_EMAIL` | Optional public email link. The website contact form works independently. | No |
 | `CLOUDINARY_CLOUD_NAME` | Cloudinary cloud name for photo uploads | Yes (for photos) |
 | `CLOUDINARY_API_KEY` | Cloudinary API key | Yes (for photos) |
 | `CLOUDINARY_API_SECRET` | Cloudinary API secret | Yes (for photos) |
@@ -302,7 +302,7 @@ Retrieval is plant-scoped: an assessment receives only guidance matching the sel
 - **Enforcement.** The daily retention worker deletes conversations past their configured retention window (media first, then rows) plus expired telemetry, alerts, and error records, in bounded batches, and writes an audit row per run.
 - **Consent.** Signup requires the current consent policy version, and an insert trigger records the new user ID and policy version atomically. The export includes the actual records. Missing consent history stays unknown. The published notice at `/privacy` uses the same enforced retention values.
 - **Export.** Profile & settings downloads the farmer's own conversations, messages, images, assessments, and feedback as JSON.
-- The app does not request device location. A pilot enquiry may include a town and state supplied by the sender. Review deletion procedures and the privacy policy before a field pilot.
+- The app does not request device location. A pilot enquiry may include a region and country supplied by the sender. Review deletion procedures and the privacy policy before a field pilot.
 
 ## Account email and upgrade notes
 

@@ -25,7 +25,7 @@ export function FAQBrowser({ whatsappUrl, limit }: { whatsappUrl?: string; limit
         ...firstQuestions,
         {
           title: "What does it cost to ask a question?",
-          answer: <>The web chat doesn’t ask for payment. Your usual data charges apply. We discuss costs for a <Link href="/partners">group pilot</Link> separately with the organisation sponsoring it.</>,
+          answer: <>You can use the chat for free. Your usual data charges apply. We agree on costs for a <Link href="/partners">group pilot</Link> separately with the organisation sponsoring it.</>,
         },
         {
           title: "Can I use my own language?",
@@ -66,7 +66,7 @@ export function FAQBrowser({ whatsappUrl, limit }: { whatsappUrl?: string; limit
         },
         {
           title: "How do I report an answer that concerns me?",
-          answer: <>Use the feedback option below an assessment in a saved chat. For a concern that needs attention, <Link href="/contact?topic=feedback">contact the team</Link> with the crop, language and wording that worried you. Leave out names and precise farm locations.</>,
+          answer: <>Use the feedback option below the reply in a saved chat. Describe what concerned you and what you saw on the plant. Check with a local agricultural adviser before acting on advice you’re unsure about.</>,
         },
       ],
     },
@@ -83,7 +83,7 @@ export function FAQBrowser({ whatsappUrl, limit }: { whatsappUrl?: string; limit
         },
         {
           title: "How many questions can I ask with an account?",
-          answer: <>Your account can submit up to {limit} new {limit === 1 ? "question" : "questions"} in a rolling 24-hour period. Each slot becomes available again 24 hours after use. Deleting a conversation does not reset the limit.</>,
+          answer: <>You can ask up to {limit} {limit === 1 ? "question" : "questions"} in any 24 hours. Each question counts for 24 hours from the time you ask it, even if you delete the chat.</>,
         },
         {
           title: "Can I download or delete my conversations?",
@@ -129,7 +129,7 @@ export function FAQBrowser({ whatsappUrl, limit }: { whatsappUrl?: string; limit
         <label htmlFor="search-help" className="font-heading text-xl font-semibold">Search the FAQs</label>
         <div className="relative mt-3">
           <Search aria-hidden className="absolute top-4 left-4 size-5 text-muted-foreground" />
-          <input disabled={!hydrated} id="search-help" value={search} onChange={event => setSearch(event.target.value)}
+          <input disabled={!hydrated} id="search-help" type="search" value={search} onChange={event => setSearch(event.target.value)}
             placeholder="Try “photo” or “guest”" className="h-13 w-full rounded-xl border bg-background px-12 focus-visible:outline-2 focus-visible:outline-primary" />
           {search && <button type="button" aria-label="Clear search" className="absolute top-1 right-1 grid size-11 place-items-center" onClick={() => setSearch("")}><X className="size-5" /></button>}
         </div>

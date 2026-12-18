@@ -9,6 +9,7 @@ import {
   updateKnowledgeArticle,
   type KnowledgeArticleInput,
 } from "@/lib/data/actions/admin";
+import { safeErrorMessage } from "@/lib/errors";
 import { AdminShell } from "@/components/app/admin-shell";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -20,12 +21,12 @@ import { Textarea } from "@/components/ui/textarea";
 import {
   Plus,
   Edit2,
-  Globe,
+  ChevronDown,
   FileText,
   Loader2,
 } from "lucide-react";
 
-const editorStyle = "gap-2 overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-lg [&_button]:min-h-11 [&_input]:h-11 [&_select]:h-11 [&_textarea]:min-h-24 [&_label]:font-semibold";
+const editorStyle = "gap-2 overflow-y-auto [--radius:0.75rem] [&_input]:rounded-xl [&_textarea]:rounded-xl [&_input]:text-base [&_textarea]:text-base [&_select]:text-base data-[side=right]:w-full data-[side=right]:sm:max-w-lg [&_button]:min-h-11 [&_input]:h-11 [&_select]:h-11 [&_textarea]:min-h-24 [&_label]:font-semibold";
 
 type Article = {
   id: number;
@@ -119,7 +120,7 @@ export default function GuidancePage() {
       const data = (await getKnowledgeArticles()) as unknown as Article[];
       setArticles(data);
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Failed to load guidance articles.");
+      setError(safeErrorMessage(err, "Failed to load guidance articles."));
     }
   }
 
@@ -136,7 +137,7 @@ export default function GuidancePage() {
         }
       } catch (err: unknown) {
         if (mounted) {
-          setError(err instanceof Error ? err.message : "Failed to load guidance articles.");
+          setError(safeErrorMessage(err, "Failed to load guidance articles."));
           setLoading(false);
         }
       }
@@ -188,7 +189,7 @@ export default function GuidancePage() {
       setOpenCreate(false);
       await reloadArticles();
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Failed to create article.");
+      setError(safeErrorMessage(err, "Failed to create article."));
     } finally {
       setSaving(false);
     }
@@ -221,7 +222,7 @@ export default function GuidancePage() {
       setOpenEdit(null);
       await reloadArticles();
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Failed to update article.");
+      setError(safeErrorMessage(err, "Failed to update article."));
     } finally {
       setSaving(false);
     }
@@ -235,7 +236,7 @@ export default function GuidancePage() {
       await reloadArticles();
     } catch (err: unknown) {
       setError(
-        err instanceof Error ? err.message : "Failed to send article to review."
+        safeErrorMessage(err, "Failed to send article to review.")
       );
     } finally {
       setSaving(false);
@@ -268,7 +269,7 @@ export default function GuidancePage() {
       setOpenPublish(null);
       await reloadArticles();
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Failed to publish article.");
+      setError(safeErrorMessage(err, "Failed to publish article."));
     } finally {
       setSaving(false);
     }
@@ -306,16 +307,17 @@ export default function GuidancePage() {
   return (
     <AdminShell
       title="Crop guidance"
-      subtitle="Create and review crop advice. Keep source-backed articles separate from expert-reviewed guidance."
+      subtitle="Manage the references used in crop assessments and track their review status."
     >
       {error && !openCreate && openEdit === null && openPublish === null && (
-        <div className="mb-4 rounded-lg bg-destructive/10 p-3 text-sm text-destructive">
+        <div role="alert" className="mb-4 rounded-lg bg-destructive/10 p-3 text-sm text-destructive">
           {error}
         </div>
       )}
 
-      <div className="mb-4 flex items-center justify-between">
-        <Button className="h-11 rounded-[10px] px-4 font-semibold"
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-2xl font-semibold tracking-tight">Reference library</h2>
+        <Button className="h-11 rounded-xl px-4 font-semibold"
           onClick={() => {
             resetForm();
             setOpenCreate(true);
@@ -330,7 +332,7 @@ export default function GuidancePage() {
         <div className="flex flex-col items-center justify-center py-12">
           <Loader2 className="mb-2 size-6 animate-spin" />
           <p className="text-sm text-muted-foreground">
-            Loading guidance articles...
+            Loading guidance articles…
           </p>
         </div>
       ) : articles.length === 0 ? (
@@ -350,24 +352,24 @@ export default function GuidancePage() {
             return (
               <Card key={article.id} className="rounded-3xl shadow-sm sm:[--card-spacing:1.5rem]">
                 <CardHeader
-                  className="flex flex-col items-stretch gap-4 border-b lg:flex-row lg:items-center lg:justify-between"
+                  className="flex flex-col items-stretch gap-4 border-b xl:flex-row xl:items-center xl:justify-between"
                 >
                   <div className="flex min-w-0 flex-1 flex-col gap-3 sm:flex-row sm:items-start">
                     <div className="min-w-0 flex-1">
-                      <CardTitle className="text-xl font-semibold">
+                      <CardTitle className="text-xl font-semibold tracking-tight">
                         {article.problem}
                       </CardTitle>
-                      <p className="text-xs text-muted-foreground mb-1">
+                      <p className="mt-1 text-sm text-muted-foreground first-letter:uppercase">
                         {article.crop} · v{article.version}
                       </p>
-                      <p className="text-xs text-muted-foreground line-clamp-2">
+                      <p className="mt-2 text-sm leading-6 text-muted-foreground line-clamp-2">
                         {article.signs}
                       </p>
                     </div>
                     <div className="flex flex-wrap gap-2 sm:flex-col sm:items-end">
                       <Badge
                         variant={cfg.variant as "default" | "outline"}
-                        className="text-xs uppercase tracking-tight"
+                        className="text-xs font-semibold"
                       >
                         {cfg.label}
                       </Badge>
@@ -377,7 +379,7 @@ export default function GuidancePage() {
                             | "outline"
                             | "secondary"
                         }
-                        className="text-[10px]"
+                        className="text-xs"
                       >
                         {provenanceCfg[article.provenance].label}
                       </Badge>
@@ -423,53 +425,52 @@ export default function GuidancePage() {
                   </div>
                 </CardHeader>
                 <CardContent>
-                  <div className="grid gap-4 sm:grid-cols-2 text-xs">
-                    <div>
-                      <p className="text-muted-foreground text-[10px] uppercase mb-1">
-                        Signs
-                      </p>
-                      <p className="text-sm">{article.signs}</p>
-                    </div>
-                    <div>
-                      <p className="text-muted-foreground text-[10px] uppercase mb-1">
-                        Distinguishing questions
-                      </p>
-                      <p className="text-sm">{article.distinguishingQuestions}</p>
-                    </div>
-                    <div className="sm:col-span-2">
-                      <p className="text-muted-foreground text-[10px] uppercase mb-1">
-                        Safe actions
-                      </p>
-                      <p className="text-sm">{article.approvedActions}</p>
-                    </div>
-                    {article.provenance === "source_backed" && (
-                      <div className="sm:col-span-2 rounded-md bg-muted/50 p-2">
-                        <p className="text-muted-foreground text-[10px] uppercase mb-1">
-                          Source (not expert-reviewed)
+                  <details className="group">
+                    <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between font-semibold text-primary">
+                      Guidance and sources <ChevronDown className="size-4 group-open:rotate-180" aria-hidden />
+                    </summary>
+                    <div className="mt-4 grid gap-5 text-sm leading-relaxed sm:grid-cols-2">
+                      <div>
+                        <p className="mb-1 text-sm font-semibold text-primary">
+                          Signs
                         </p>
-                        <p className="text-sm">
-                          {article.sourcePublisher ?? "No publisher"}
-                          {article.sourceTitle ? ` — ${article.sourceTitle}` : ""}
-                        </p>
-                        {article.sourceUrl && (
-                          <p className="text-xs text-muted-foreground break-all">
-                            {article.sourceUrl}
-                          </p>
-                        )}
-                        {article.sourceLicense && (
-                          <p className="text-xs text-muted-foreground mt-1">
-                            Terms: {article.sourceLicense}
-                          </p>
-                        )}
+                        <p className="text-sm">{article.signs}</p>
                       </div>
-                    )}
-                  </div>
-                  <div className="mt-3 flex items-center gap-2 text-xs text-muted-foreground">
-                    <Globe className="size-3.5" />
-                    <span>
-                      Used in AI assessment context when published
-                    </span>
-                  </div>
+                      <div>
+                        <p className="mb-1 text-sm font-semibold text-primary">
+                          Distinguishing questions
+                        </p>
+                        <p className="text-sm">{article.distinguishingQuestions}</p>
+                      </div>
+                      <div className="sm:col-span-2">
+                        <p className="mb-1 text-sm font-semibold text-primary">
+                          Safe actions
+                        </p>
+                        <p className="text-sm">{article.approvedActions}</p>
+                      </div>
+                      {article.provenance === "source_backed" && (
+                        <div className="sm:col-span-2 rounded-xl bg-muted/60 p-4">
+                          <p className="mb-1 text-sm font-semibold text-primary">
+                            Reference source
+                          </p>
+                          <p className="text-sm">
+                            {article.sourcePublisher ?? "No publisher"}
+                            {article.sourceTitle ? ` — ${article.sourceTitle}` : ""}
+                          </p>
+                          {article.sourceUrl && (
+                            <p className="text-xs text-muted-foreground break-all">
+                              {article.sourceUrl}
+                            </p>
+                          )}
+                          {article.sourceLicense && (
+                            <p className="text-xs text-muted-foreground mt-1">
+                              Terms: {article.sourceLicense}
+                            </p>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  </details>
                 </CardContent>
               </Card>
             );
@@ -682,8 +683,7 @@ export default function GuidancePage() {
             {publishTarget?.provenance === "expert_reviewed" ? (
               <>
                 <p className="text-sm">
-                  Publishing makes this guidance available to the AI crop
-                  assessment pipeline. This article is marked{" "}
+                  Publishing makes this article available for crop assessments. It is marked{" "}
                   <strong>expert-reviewed</strong>, so record the qualified
                   expert who reviewed it.
                 </p>
@@ -706,11 +706,8 @@ export default function GuidancePage() {
             ) : (
               <>
                 <p className="text-sm">
-                  Publishing makes this guidance available to the AI crop
-                  assessment pipeline as{" "}
-                  <strong>source-backed reference material</strong>. It will be
-                  labelled source-backed and will NOT be presented as
-                  expert-reviewed.
+                  This article will be labelled <strong>source-backed</strong>.
+                  Check the citation and licence before publishing.
                 </p>
                 <div className="rounded-md bg-muted/50 p-3 text-sm">
                   <p className="font-medium">

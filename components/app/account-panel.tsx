@@ -11,7 +11,7 @@ import type { Language } from "@/lib/preferences";
 export const field = "h-11 w-full min-w-0 rounded-xl border border-input bg-background px-3 text-base outline-none focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/20 md:text-[0.9375rem] dark:bg-background";
 export const submitButton = "min-h-12 w-full gap-2 rounded-xl text-base font-semibold hover:bg-primary/90";
 
-export const accountCard = "rounded-3xl border bg-card p-5 shadow-[0_14px_46px_-16px_rgba(19,62,41,0.2)] sm:p-8 dark:border-white/10";
+export const accountCard = "rounded-3xl border bg-card px-5 py-7 shadow-[0_14px_46px_-16px_rgba(19,62,41,0.2)] sm:p-8 dark:border-white/10";
 
 export function AccountLayout({ children, wide = false }: { children: React.ReactNode; wide?: boolean }) {
   return (

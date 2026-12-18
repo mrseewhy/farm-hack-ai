@@ -7,12 +7,12 @@ import { NextStep, body, heading, section, subheading, textLink } from "./inner-
 const principles = [
   {
     icon: Languages,
-    title: "Start in familiar words",
+    title: "Use your own words",
     text: "“The leaves curl up by noon” is enough to start a conversation. Farmers can describe changes in English, Yoruba, Hausa or Igbo without having to name a disease.",
   },
   {
     icon: ScanSearch,
-    title: "Make uncertainty visible",
+    title: "Understand the limits",
     text: "We separate the signs a farmer reports from possible causes. When a photo leaves questions open, the reply should explain what to look for and when to call a local adviser.",
   },
   {
@@ -27,12 +27,12 @@ export function About() {
     <>
       <section className={`${section} grid items-center gap-8 md:grid-cols-2 lg:gap-16 xl:gap-24`}>
         <div>
-          <p className="eyebrow mb-4">Our starting point</p>
-          <h2 className={heading}>A first check <span className="text-primary">from the field.</span></h2>
+          <p className="eyebrow mb-4">Our story</p>
+          <h2 className={heading}>It started with <span className="text-primary">tomato growers</span></h2>
           <div className={`${body} mt-5 space-y-4`}>
-            <p>When a few plants in a row start to wilt, a farmer may have to wait for an extension officer to visit. What can they check in the meantime?</p>
-            <p>Olusegun Adeyemi, a software engineer in Lagos, started FarmHack AI as a prototype for tomato growers. Today, farmers can ask about maize, cassava, peppers, yam and other crops in four languages.</p>
-            <p>We’re now building FarmHack AI as an independent Nigerian startup. Our next step is to test a crop health clinic with farmer groups and qualified agricultural professionals.</p>
+            <p>When a row of tomatoes starts to wilt, what can a grower check while waiting for an extension officer to visit?</p>
+            <p>Olusegun Adeyemi, a software engineer in Lagos, built the first version of FarmHack AI for tomato growers. Growers can now ask about maize, cassava, peppers, yams, tomatoes and other crops in four languages.</p>
+            <p>Our next step is to test a local crop health clinic with farmer groups, agronomists and extension officers.</p>
           </div>
           <Link href="/how-it-works" className={`${textLink} mt-5`}>Follow a sample question <ArrowRight aria-hidden className="size-4" /></Link>
         </div>
@@ -46,7 +46,7 @@ export function About() {
       </section>
       <section className="bg-sidebar">
         <div className={section}>
-          <h2 className={`${heading} max-w-3xl`}>What matters in the field</h2>
+          <h2 className={`${heading} max-w-3xl`}>How we help growers</h2>
           <div className="mt-9 grid gap-8 md:grid-cols-3 lg:gap-14">
             {principles.map(({ icon: Icon, title, text }) => (
               <div key={title} className="border-t pt-6">
@@ -66,7 +66,7 @@ export function About() {
         <div className="space-y-8">
           <div>
             <h3 className={subheading}>What farmers can use today</h3>
-            <p className={`${body} mt-3`}>AI reads the description and any photo you share. It suggests possible causes and questions to check. A chat reply can be wrong and does not come with a diagnosis or a consultation with an agronomist.</p>
+            <p className={`${body} mt-3`}>FarmHack AI uses your description and photos to suggest possible causes and checks. For a diagnosis, ask a qualified professional to examine your plants.</p>
           </div>
           <div>
             <h3 className={subheading}>What we want to test in a pilot</h3>
@@ -74,7 +74,7 @@ export function About() {
           </div>
         </div>
       </section>
-      <NextStep title="What would make FarmHack AI more useful to you?" text="Tell us about a crop problem, a local term we missed or a question you wish the service had asked." href="/contact?topic=feedback" label="Give feedback" />
+      <NextStep title="What have you noticed in the field?" text="Start with the part of the plant that looks different. A photo can help, but a description is enough to begin." href="/chat" label="Ask FarmHack AI" />
     </>
   );
 }

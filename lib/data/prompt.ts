@@ -7,6 +7,14 @@ import type { CreateMessageInput } from "@/lib/data/validation/chat";
 
 type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
+function conversationTitle(content: string) {
+  const text = content.trim().replace(/\s+/g, " ");
+  const characters = Array.from(text);
+  if (characters.length <= 64) return text || "Crop photo";
+  const prefix = characters.slice(0, 63).join("");
+  return (prefix.replace(/\s+\S*$/, "") || prefix) + "…";
+}
+
 // Charge the distinct prompt before storing its text, in the same transaction.
 // reserveUsage uses the same lock and slot when analysis starts or retries.
 export async function savePrompt(tx: Transaction, userId: string, input: CreateMessageInput) {
@@ -23,7 +31,7 @@ export async function savePrompt(tx: Transaction, userId: string, input: CreateM
         .where(and(eq(conversations.id, conversationId), eq(conversations.userId, userId)))
         .returning()
     : await tx.insert(conversations).values({
-        userId, crop, language, title: content.trim().slice(0, 50) || "Crop photo",
+        userId, crop, language, title: conversationTitle(content),
       }).returning();
   if (!conversation) throw new Error("Conversation not found or access denied");
 

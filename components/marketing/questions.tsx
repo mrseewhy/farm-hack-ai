@@ -5,7 +5,7 @@ import { ArrowRight, Plus } from "lucide-react";
 const firstQuestions = [
   {
     title: "Which crops can I ask about?",
-    answer: "You can ask about maize, cassava, pepper, yam, tomatoes and other crops. If your crop isn’t listed in the chat, choose “Other / not sure” and type its name. Our reference library currently covers tomatoes. For other crops, AI relies on your description, any photo you send and its general knowledge.",
+    answer: "Ask about any crop. Choose tomato, pepper, maize, cassava or yam, or select “Other / not sure” and type the name. Our reference library currently covers tomatoes. For other crops, the AI draws on its general knowledge and the details you share.",
   },
   {
     title: "Do I need an account?",

@@ -1,10 +1,11 @@
+import { signUp, signUpAdmin, uniqueAdminEmail, uniqueEmail } from "./helpers";
 import { test, expect } from "@playwright/test";
 
 const pages = [
   ["/", "Home"],
   ["/about", "About"],
   ["/partners", "Partners"],
-  ["/how-it-works", "How it Works"],
+  ["/how-it-works", "How it works"],
   ["/faqs", "FAQs"],
   ["/contact", "Contact"],
 ];
@@ -218,23 +219,71 @@ test("a sample leads to the worked example without sending a guest question", as
   await expect(page.locator("textarea")).toBeEnabled();
 });
 
-test("pilot details are only included in the partnership draft", async ({ page, context }) => {
-  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+test("enquiries reach admins once, keep topic details separate and stay private", async ({ page, browser }) => {
+  const email = uniqueEmail("contact");
+  const name = "Amina " + Date.now();
+  const message = "We want to discuss a maize pilot.";
+  await page.setExtraHTTPHeaders({ "x-forwarded-for": "2001:db8:7::" + Date.now().toString(16).slice(-4) });
   await page.goto("/contact?topic=pilot");
-  await page.getByLabel("Organisation or group").fill("Test growers");
-  await page.getByLabel("Region and country").fill("Ashanti, Ghana");
-  await page.getByLabel("Your message").fill("We want to discuss a maize pilot.");
-  const copy = page.getByRole("button", { name: "Copy draft" });
-  await copy.click();
-  await expect(page.getByRole("status").filter({ hasText: "Copied." })).toBeVisible();
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toContain("Test growers");
-  await page.getByLabel("What can we help with?").selectOption("support");
-  await expect(page.getByLabel("Organisation or group")).toHaveCount(0);
-  await expect(page.getByLabel("Your message")).toHaveValue("");
-  await page.getByLabel("Your message").fill("Please help with my account.");
-  await copy.click();
-  await expect(page.getByRole("status").filter({ hasText: "Copied." })).toBeVisible();
-  expect(await page.evaluate(() => navigator.clipboard.readText())).not.toContain("Test growers");
+  const topic = page.getByLabel("What can we help with?");
+  const send = page.getByRole("button", { name: "Send message" });
+  const received = page.getByRole("heading", { name: "Message received" });
+  for (let i = 0; i < 2; i++) {
+    await page.getByLabel("Organisation or group").fill("Test growers");
+    await page.getByLabel("Region and country").fill("Ashanti, Ghana");
+    await page.getByLabel("Your name").fill(name);
+    await page.getByLabel("Email address").fill(email);
+    await page.getByLabel("Your message").fill("  ");
+    await send.click();
+    await expect(page.getByRole("alert").filter({ hasText: "Check your name" })).toBeVisible();
+    await page.getByLabel("Your message").fill(message);
+    if (!i) {
+      await topic.selectOption("support");
+      await expect(page.getByLabel("Organisation or group")).toHaveCount(0);
+      await expect(page.getByLabel("Your message")).toHaveValue("");
+      await topic.selectOption("pilot");
+      await expect(page.getByLabel("Your message")).toHaveValue(message);
+    }
+    await send.click();
+    await expect(received).toBeVisible();
+    await page.getByRole("button", { name: "Send another message" }).click();
+  }
+  await page.getByLabel("Organisation or group").fill("Private group details");
+  await topic.selectOption("support");
+  await page.getByLabel("Your name").fill(name);
+  await page.getByLabel("Email address").fill(email);
+  await page.getByLabel("Your message").fill("Help uploading a photo.");
+  await send.click();
+  await expect(received).toBeVisible();
+  await page.goto("/admin/enquiries");
+  await expect(page).toHaveURL("/login");
+  await signUp(page, { email: uniqueEmail("user") });
+  await page.goto("/admin/enquiries");
+  await expect(page).toHaveURL("/chat");
+  await expect(page.getByText(name)).toHaveCount(0);
+
+  const admin = await browser.newPage();
+  await signUpAdmin(admin, { email: uniqueAdminEmail() });
+  await admin.getByRole("link", { name: /Open inbox/ }).click();
+  const items = admin.locator("details").filter({ hasText: name });
+  await expect(items).toHaveCount(2);
+  const support = items.filter({ hasText: "Technical support" });
+  await expect(support).not.toContainText("Private group details");
+  const pilot = items.filter({ hasText: "Partnerships" });
+  await pilot.locator("summary").click();
+  await expect(pilot).toContainText("Ashanti, Ghana");
+  await expect(pilot.getByRole("link", { name: email })).toHaveAttribute("href", /^mailto:/);
+  await pilot.getByLabel("Status").selectOption("active");
+  await expect(pilot.getByLabel("Status")).toHaveValue("active");
+  await admin.reload();
+  await admin.getByRole("link", { name: /^In progress/ }).click();
+  await expect(items).toHaveCount(1);
+  await pilot.locator("summary").click();
+  await pilot.getByLabel("Status").selectOption("resolved");
+  await expect(items).toHaveCount(0);
+  await admin.getByRole("link", { name: /^Resolved/ }).click();
+  await expect(items).toHaveCount(1);
+  await admin.close();
 });
 
 test("home hero stays within 75–85vh and leaves room around each section", async ({ page }) => {

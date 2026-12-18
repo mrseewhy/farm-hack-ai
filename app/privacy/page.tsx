@@ -4,7 +4,7 @@ import { PrivacyNotice } from "@/components/app/privacy-notice";
 import { retentionDaysFromEnv } from "@/lib/retention";
 
 export const metadata: Metadata = {
-  title: "Privacy Policy — FarmHack AI",
+  title: "Privacy Policy | FarmHack AI",
 };
 
 export const dynamic = "force-dynamic";

@@ -418,10 +418,28 @@ export const followUpsRelations = relations(followUps, ({ one }) => ({
   }),
 }));
 
-/**
- * Table exports for queries
- */
+// Website enquiries are independent of crop conversations and AI processing.
+export const enquiries = pgTable("enquiries", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull(),
+  email: text("email").notNull(),
+  topic: text("topic").notNull(),
+  message: text("message").notNull(),
+  organisation: text("organisation"),
+  area: text("area"),
+  crops: text("crops"),
+  groupSize: text("group_size"),
+  status: text("status").notNull().default("new"),
+  rateKey: text("rate_key"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, table => [
+  index("enquiries_received_idx").on(table.createdAt),
+  index("enquiries_status_idx").on(table.status, table.createdAt),
+  index("enquiries_rate_idx").on(table.rateKey, table.createdAt),
+]);
+
 export const tables = {
+  enquiries,
   conversations,
   messages,
   messageImages,

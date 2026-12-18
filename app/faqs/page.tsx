@@ -4,7 +4,7 @@ import { NextStep } from "@/components/marketing/inner-page";
 import { dailyAssessmentLimit } from "@/lib/rate-limit";
 
 const title = "FAQs";
-const description = "Find help with crop questions, photo uploads, saved chats, privacy and working with FarmHack AI.";
+const description = "Find answers about crop questions, photos, your account and partnerships.";
 
 export const metadata = { title: "FAQs | FarmHack AI", description };
 
@@ -13,7 +13,7 @@ export default function QuestionsPage() {
     <Site>
       <PageHeader title={title} description={description} />
       <FAQBrowser whatsappUrl={contactDetails().whatsappUrl} limit={dailyAssessmentLimit()} />
-      <NextStep title="Still have a question?" text="Tell us what you were trying to do and where you got stuck. For questions about your plants, use the crop chat." href="/contact" label="Contact our team" />
+      <NextStep title="Have a question about your crop?" text="Describe what changed, when you noticed it and which plants are affected." href="/chat" label="Ask FarmHack AI" />
     </Site>
   );
 }

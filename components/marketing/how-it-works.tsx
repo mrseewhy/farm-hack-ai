@@ -11,10 +11,10 @@ const report = [
 ];
 
 const reply = [
-  ["Observed signs", "Check that the reply describes what you saw. For these tomatoes, the older leaves changed first and the new growth is still green."],
-  ["Possible causes", "These are explanations to investigate. A photo of a yellow leaf alone can’t establish why it changed."],
-  ["Things to check", "Take the questions back to the field. For example, are the yellow leaves all on plants in the same part of the row?"],
-  ["Suggested actions", "Start with observations you can make now. Keep a note of what you find so you can compare it with the next visit."],
+  ["Observed signs", "The lower leaves turned yellow first. New growth is still green. Check that the reply reflects both details."],
+  ["Possible causes", "The reply may suggest several explanations. A photo alone can’t establish why a leaf turned yellow."],
+  ["Things to check", "Are all four plants in the same part of the row? Do the neighbouring plants look different?"],
+  ["Suggested actions", "Note which plants are affected and photograph the same leaves on your next visit. Compare the two photos."],
   ["Uncertainty and local help", "High uncertainty means several explanations are still possible. Even a low uncertainty rating can be wrong. If plants are declining quickly or you’re considering a chemical treatment, ask an extension officer or agronomist to inspect the crop."],
 ];
 
@@ -28,7 +28,7 @@ export function HowItWorks({ whatsappUrl }: { whatsappUrl?: string }) {
           <p className={`${body} mt-5`}>You can ask a question without knowing the name of a pest or disease. A few details make it easier to narrow down what to check.</p>
           <figure className="mt-7 rounded-2xl border-l-4 border-[#d9a638] bg-sidebar p-6 sm:p-8">
             <figcaption className="text-sm font-semibold text-primary">Sample question from a tomato grower</figcaption>
-            <blockquote className="mt-3 font-heading text-xl leading-snug font-medium tracking-tight sm:text-2xl">“The lower leaves on four of my tomato plants started turning yellow three days ago. The new leaves are still green. It rained heavily last week. What should I check?”</blockquote>
+            <blockquote className="mt-3 font-heading text-xl leading-snug font-medium tracking-tight sm:text-2xl">“The lower leaves on four tomato plants started turning yellow three days ago. New growth is still green. It rained heavily last week. What should I check?”</blockquote>
           </figure>
         </div>
         <dl className="divide-y border-y">
@@ -70,7 +70,7 @@ export function HowItWorks({ whatsappUrl }: { whatsappUrl?: string }) {
         <div>
           <p className="eyebrow mb-4">03 &nbsp; / &nbsp; Read your reply</p>
           <h2 className={heading}>Take the answer back to the field</h2>
-          <p className={`${body} mt-5`}>AI generates the reply from your message and photo. It can’t confirm a diagnosis. Compare its suggestions with what you see in the field.</p>
+          <p className={`${body} mt-5`}>Look for the details the AI picked up, the possibilities it suggests and the checks you can make. A reply cannot confirm a diagnosis.</p>
           <Link href="/chat" className={`${action} mt-6`}>Ask FarmHack AI <ArrowUpRight aria-hidden className="size-5" /></Link>
         </div>
         <dl className="space-y-6 border-l border-border pl-6 sm:pl-9">

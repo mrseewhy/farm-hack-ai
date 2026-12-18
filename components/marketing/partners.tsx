@@ -20,8 +20,8 @@ const roles = [
 ];
 
 const stages = [
-  ["Agree on a local need", "Identify the problems farmers bring to you most often. Agree on crops, languages, professional oversight, costs and how participants can opt in or withdraw."],
-  ["Support the first reports", "Once the guidance and language have been reviewed, help participating farmers record what changed. We’ll work with your coordinator on intake and the route to a local adviser."],
+  ["Choose a crop and region", "Agree on the problem to investigate, the languages to use, who will review cases and what the pilot will cost. Explain how growers can join or leave."],
+  ["Review crop questions", "Help growers describe the signs they see. Work with a local adviser to review the replies and identify crops that need a field visit."],
   ["Follow up in the field", "Ask growers what they checked and what happened next. Together, review which replies helped, where a professional stepped in and what needs to change before expanding."],
 ];
 
@@ -31,7 +31,7 @@ export function Partners() {
       <section className={`${section} grid items-center gap-8 md:grid-cols-2 lg:gap-16 xl:gap-24`}>
         <div>
           <p className="eyebrow mb-4">Seeking pilot partners</p>
-          <h2 className={heading}>Help test a local <span className="text-primary">crop health clinic.</span></h2>
+          <h2 className={heading}>Pilot a local <span className="text-primary">crop health clinic</span></h2>
           <p className={`${body} mt-5`}>We’re inviting cooperatives, agro-dealers and agricultural professionals to plan a paid pilot for one crop in one area.</p>
           <p className={`${body} mt-4`}>Farmers would document a problem by phone. A local professional would review selected cases, decide when a field visit is needed and check back with growers. We’ll agree on staffing, costs and consent before anyone takes part.</p>
           <Link href="/contact?topic=pilot" className={`${action} mt-7`}>Discuss a pilot <ArrowRight aria-hidden className="size-5" /></Link>
@@ -48,7 +48,7 @@ export function Partners() {
         <div className={`${section} grid gap-9 lg:grid-cols-[0.72fr_1.28fr] lg:gap-20`}>
           <div>
             <h2 className={heading}>Where you can contribute</h2>
-            <p className={`${body} mt-5`}>FarmHack AI already offers AI replies, optional photos and saved chats. We need partners to test professional review and field follow-up in local growing conditions.</p>
+            <p className={`${body} mt-5`}>Growers can already share photos and save AI replies. Partners would help decide which questions need a local expert and how to follow up.</p>
             <Link href="/contact?topic=expertise" className={`${textLink} mt-4`}>Offer your expertise <ArrowRight aria-hidden className="size-4" /></Link>
           </div>
           <div className="divide-y border-y">

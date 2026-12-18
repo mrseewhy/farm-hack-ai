@@ -1,5 +1,7 @@
 "use server";
 
+import { enquiries } from "@/lib/data/dal/schema";
+import { statuses } from "@/lib/enquiries";
 import { headers } from "next/headers";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/data/dal";
@@ -753,7 +755,10 @@ export async function getFollowUps(conversationId: number) {
  * message. Returns null when nothing is due.
  */
 export async function getFollowUpReminders() {
-  const user = await getCurrentUser();
+  // A background request can arrive just after the farmer signs out.
+  const session = await auth.api.getSession({ headers: await headers() });
+  if (!session?.user) return null;
+  const user = session.user;
   const cutoff = reminderCutoff(new Date(), followUpReminderHours());
 
   const rows = await db
@@ -814,7 +819,10 @@ export async function getAdminOverview() {
   `);
   const needsReview = Number(reviewResult.rows[0]?.count ?? 0);
 
+  const [inbox] = await db.select({ count: sql<number>`count(*)::int` })
+    .from(enquiries).where(eq(enquiries.status, "new"));
   return {
+    newEnquiries: inbox.count,
     farmers,
     conversations: conversationsCount,
     cropReports,
@@ -1030,4 +1038,43 @@ export async function getAiTelemetrySummary(
     dailyTrend,
     recentIssues,
   };
+}
+
+export async function getEnquiries(filter: string, page: number) {
+  await getCurrentAdmin();
+  const pageSize = 12;
+  const totals = await db.select({ status: enquiries.status, count: sql<number>`count(*)::int` })
+    .from(enquiries).groupBy(enquiries.status);
+  const counts: Record<string, number> = { all: 0, new: 0, active: 0, resolved: 0 };
+  for (const row of totals) {
+    counts[row.status] = row.count;
+    counts.all += row.count;
+  }
+  const status = Object.hasOwn(statuses, filter) ? filter : "all";
+  const pages = Math.max(1, Math.ceil(counts[status] / pageSize));
+  const current = Number.isSafeInteger(page) ? Math.min(Math.max(page, 1), pages) : 1;
+  const rows = await db.select({
+    id: enquiries.id, createdAt: enquiries.createdAt, status: enquiries.status,
+    topic: enquiries.topic, name: enquiries.name, email: enquiries.email,
+    message: enquiries.message, organisation: enquiries.organisation,
+    area: enquiries.area, crops: enquiries.crops, groupSize: enquiries.groupSize,
+  }).from(enquiries).where(status === "all" ? undefined : eq(enquiries.status, status))
+    .orderBy(desc(enquiries.createdAt), desc(enquiries.id))
+    .limit(pageSize).offset((current - 1) * pageSize);
+  return { rows, counts, pages, current, status };
+}
+
+export async function updateEnquiry(id: number, from: string, to: string) {
+  const admin = await getCurrentAdmin();
+  if (!Number.isSafeInteger(id) || !Object.hasOwn(statuses, from) || !Object.hasOwn(statuses, to)) return false;
+  return db.transaction(async tx => {
+    const [updated] = await tx.update(enquiries).set({ status: to })
+      .where(and(eq(enquiries.id, id), eq(enquiries.status, from))).returning({ id: enquiries.id });
+    if (!updated) return false;
+    await tx.insert(adminAuditEvents).values({
+      adminId: admin.id, action: "enquiry_status", targetType: "enquiry",
+      targetId: String(id), metadata: JSON.stringify({ from, to }),
+    });
+    return true;
+  });
 }

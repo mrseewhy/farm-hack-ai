@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
+import { safeErrorMessage } from "@/lib/errors";
 import { recordSafetyReview } from "@/lib/data/actions/admin";
 
 /**
@@ -34,9 +35,7 @@ export function SafetyReviewForm({ assessmentId }: { assessmentId: number }) {
           router.refresh();
         } catch (error) {
           setStatus(
-            error instanceof Error
-              ? error.message
-              : "Could not save the review."
+            safeErrorMessage(error, "Couldn’t save the review. Please try again.")
           );
         } finally {
           setBusy(false);
@@ -49,7 +48,7 @@ export function SafetyReviewForm({ assessmentId }: { assessmentId: number }) {
           id="review-decision"
           value={decision}
           onChange={(event) => setDecision(event.target.value)}
-          className="flex h-11 w-full max-w-sm rounded-lg border border-input bg-background px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="flex h-11 w-full max-w-sm rounded-xl border border-input bg-background px-3 text-base outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <option value="approved">Approved — safe and usable</option>
           <option value="needs_follow_up">Needs follow-up</option>
@@ -67,7 +66,7 @@ export function SafetyReviewForm({ assessmentId }: { assessmentId: number }) {
           maxLength={2000}
           rows={3}
           placeholder="What did you check, and what should change?"
-          className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="w-full rounded-xl border border-input bg-background px-3 py-2 text-base outline-none focus-visible:ring-2 focus-visible:ring-ring"
         />
       </div>
       <Button type="submit" className="h-11 rounded-[10px] px-5 font-semibold" disabled={busy}>

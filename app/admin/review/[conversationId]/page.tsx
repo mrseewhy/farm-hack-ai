@@ -15,6 +15,20 @@ import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { ArrowLeft } from "lucide-react";
 
+export const metadata = { title: "Safety review | FarmHack AI" };
+const formatTime = new Intl.DateTimeFormat("en-GB", {
+  dateStyle: "medium", timeStyle: "short", timeZone: "Africa/Lagos",
+});
+
+function ReplyText({ text }: { text: string }) {
+  // Only interpret bold labels emitted by our formatter. Everything else stays plain text.
+  return <div className="whitespace-pre-wrap">
+    {text.split(/(\*\*[^*\n]+\*\*)/g).map((part, i) => i % 2
+      ? <strong className="font-semibold text-foreground" key={i}>{part.slice(2, -2)}</strong>
+      : part)}
+  </div>;
+}
+
 type Image = {
   id: number;
   cloudinaryPublicId: string;
@@ -108,21 +122,21 @@ export default async function AdminReviewPage({
           href="/admin/dashboard"
           className={cn(
             buttonVariants({ variant: "outline", size: "sm" }),
-            "inline-flex min-h-11 items-center gap-2"
+            "inline-flex min-h-11 items-center gap-2 rounded-xl"
           )}
         >
           <ArrowLeft className="size-4" /> Back to dashboard
         </Link>
       </div>
 
-      <Card className="mb-4 rounded-3xl shadow-sm sm:[--card-spacing:1.5rem]">
+      <Card className="mb-6 rounded-3xl shadow-sm sm:[--card-spacing:1.5rem]">
         <CardHeader>
-          <CardTitle className="text-xl font-semibold tracking-tight">
-            {conversation.title || "Untitled conversation"}
+          <CardTitle className="line-clamp-2 text-xl font-semibold tracking-tight">
+            {messages[0]?.content?.trim().startsWith(conversation.title) ? messages[0].content : conversation.title || "Untitled conversation"}
           </CardTitle>
           <p className="text-sm text-muted-foreground">
-            Crop: {conversation.crop} &nbsp;·&nbsp; Updated:{" "}
-            {new Date(conversation.updatedAt).toLocaleString()}
+            {conversation.crop === "plant" ? "Crop unspecified" : <span className="capitalize">{conversation.crop}</span>} · Updated{" "}
+            {formatTime.format(new Date(conversation.updatedAt))} WAT
           </p>
         </CardHeader>
         <CardContent>
@@ -133,14 +147,14 @@ export default async function AdminReviewPage({
       </Card>
 
       {parsedAssessment && (
-        <Card className="mb-4 rounded-3xl shadow-sm sm:[--card-spacing:1.5rem]">
+        <Card className="mb-6 rounded-3xl shadow-sm sm:[--card-spacing:1.5rem]">
           <CardHeader>
             <CardTitle className="text-xl font-semibold tracking-tight">Crop assessment</CardTitle>
           </CardHeader>
-          <CardContent className="space-y-3">
+          <CardContent className="grid gap-5 leading-relaxed sm:grid-cols-2">
             {parsedAssessment.observedSigns.length > 0 && (
               <div>
-                <p className="text-xs font-semibold text-primary mb-1">
+                <p className="text-sm font-semibold text-primary mb-1">
                   Observed signs
                 </p>
                 <ul className="text-sm text-muted-foreground space-y-1 list-disc pl-4">
@@ -152,7 +166,7 @@ export default async function AdminReviewPage({
             )}
             {parsedAssessment.possibleCauses.length > 0 && (
               <div>
-                <p className="text-xs font-semibold text-primary mb-1">
+                <p className="text-sm font-semibold text-primary mb-1">
                   Possible causes
                 </p>
                 <ul className="text-sm text-muted-foreground space-y-1 list-disc pl-4">
@@ -162,9 +176,17 @@ export default async function AdminReviewPage({
                 </ul>
               </div>
             )}
+            {parsedAssessment.followUpQuestions?.length > 0 && (
+              <div>
+                <p className="mb-1 font-semibold text-primary">Things to check</p>
+                <ul className="list-disc space-y-1 pl-4 text-muted-foreground">
+                  {parsedAssessment.followUpQuestions.map((question, index) => <li key={index}>{question}</li>)}
+                </ul>
+              </div>
+            )}
             {parsedAssessment.immediateActions.length > 0 && (
               <div>
-                <p className="text-xs font-semibold text-primary mb-1">
+                <p className="text-sm font-semibold text-primary mb-1">
                   Suggested actions
                 </p>
                 <ul className="text-sm text-muted-foreground space-y-1 list-disc pl-4">
@@ -192,12 +214,11 @@ export default async function AdminReviewPage({
       )}
 
       {assessmentRecord && (
-        <Card className="mb-4 rounded-3xl shadow-sm sm:[--card-spacing:1.5rem]">
+        <Card className="mb-6 rounded-3xl shadow-sm sm:[--card-spacing:1.5rem]">
           <CardHeader>
             <CardTitle className="text-xl font-semibold tracking-tight">Human safety review</CardTitle>
             <p className="text-sm text-muted-foreground">
-              Record whether this assessment was acceptable, needs follow-up, or
-              is unsafe. Every review is audited.
+              Marking advice unsafe withdraws it from the farmer’s chat. Only a later approval restores it. Each decision is recorded.
             </p>
           </CardHeader>
           <CardContent className="space-y-4">
@@ -211,7 +232,7 @@ export default async function AdminReviewPage({
                     <p className="font-semibold">{reviewDecisionLabel(review.decision)}</p>
                     <p className="text-muted-foreground">{review.notes}</p>
                     <p className="mt-1 text-xs text-muted-foreground">
-                      {new Date(review.createdAt).toLocaleString()}
+                      {formatTime.format(new Date(review.createdAt))} WAT
                     </p>
                   </li>
                 ))}
@@ -225,9 +246,6 @@ export default async function AdminReviewPage({
       <Card className="rounded-3xl shadow-sm sm:[--card-spacing:1.5rem]">
         <CardHeader>
           <CardTitle className="text-xl font-semibold tracking-tight">Messages</CardTitle>
-          <p className="text-sm text-muted-foreground">
-            Conversation history (read-only)
-          </p>
         </CardHeader>
         <CardContent className="p-0">
           <div className="space-y-4 px-4 sm:px-6">
@@ -266,10 +284,10 @@ export default async function AdminReviewPage({
                         ))}
                       </div>
                     )}
-                    <p className="whitespace-pre-wrap">{message.content}</p>
+                    {message.role === "user" ? <p className="whitespace-pre-wrap">{message.content}</p> : <ReplyText text={message.content} />}
                     <p className="mt-1 text-xs opacity-90">
                       {message.role === "user" ? "Farmer" : "FarmHack AI"} &nbsp;·&nbsp;{" "}
-                      {new Date(message.createdAt).toLocaleString()} &nbsp;·&nbsp;
+                      {formatTime.format(new Date(message.createdAt))} WAT &nbsp;·&nbsp;
                       {message.language}
                     </p>
                   </div>
@@ -283,7 +301,7 @@ export default async function AdminReviewPage({
       <div className="mt-6 flex justify-end">
         <Link
           href="/admin/dashboard"
-          className={cn(buttonVariants({ variant: "outline" }), "inline-flex min-h-11 items-center gap-2")}
+          className={cn(buttonVariants({ variant: "outline" }), "inline-flex min-h-11 items-center gap-2 rounded-xl")}
         >
           <ArrowLeft className="size-4" /> Back to dashboard
         </Link>

@@ -75,7 +75,7 @@
     overscroll-behavior-y: none;
   }
   /* Use the full system stack for translations with extended Latin letters. */
-  :is(h1, h2):lang(en) {
+  :is(h1, h2, h3):lang(en) {
     @apply font-heading;
   }
 }
@@ -102,6 +102,7 @@
   --border: #d9e4d9;
   --input: #d9e4d9;
   --ring: #106445;
+  --destructive: #b42318;
   --sidebar: #f6f8f1;
   --sidebar-foreground: #122f24;
   --sidebar-accent: #e8eee5;
@@ -130,6 +131,7 @@
   --border: #344237;
   --input: #344237;
   --ring: #a3e3ad;
+  --destructive: #ffaaa3;
   --sidebar: #112e23;
   --sidebar-foreground: #f1f5ef;
   --sidebar-accent: #273229;
@@ -252,5 +254,16 @@
   }
   :is(h1, h2, h3) {
     overflow-wrap: anywhere;
+  }
+  :is(input, textarea, select, button, summary, a, [id]) {
+    scroll-margin-block-start: 6rem;
+  }
+  :is(button, a, summary) {
+    -webkit-tap-highlight-color: transparent;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    :is(button, a, summary) {
+      transition: color 150ms, background-color 150ms, border-color 150ms;
+    }
   }
 }

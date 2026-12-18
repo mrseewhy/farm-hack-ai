@@ -66,7 +66,11 @@ export function ResetPassword({ enabled, token, invalid = false, fromChat = fals
       title={t(title, language)}
       description={complete ? undefined : t(hint, language)}
     >
-      {complete ? (
+      {!enabled ? (
+        <Link className={`${submitButton} mt-6 flex items-center justify-center rounded-xl bg-primary text-primary-foreground`} href="/contact?topic=support">
+          {t("contactSupport", language)} <ArrowRight aria-hidden className="size-4" />
+        </Link>
+      ) : complete ? (
         <div className="mt-5 flex items-start gap-3 rounded-xl bg-muted p-4 text-sm leading-6" role="status">
           {notice === "resetSent"
             ? <MailCheck className="size-6 shrink-0 text-primary" />

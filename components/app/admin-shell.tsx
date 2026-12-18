@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Activity, BookOpen, ClipboardCheck, LayoutDashboard, LogOut, PanelLeft, Settings } from "lucide-react";
+import { Activity, BookOpen, ClipboardCheck, LayoutDashboard, Mail, LogOut, PanelLeft, Settings } from "lucide-react";
 import { authClient } from "@/lib/auth-client";
 import { AccountAvatar } from "./account-avatar";
 import { CompactLayout } from "@/components/marketing/compact-layout";
@@ -13,6 +13,7 @@ import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/s
 
 const links = [
   { label: "Dashboard", href: "/admin/dashboard", icon: LayoutDashboard },
+  { label: "Enquiries", href: "/admin/enquiries", icon: Mail },
   { label: "Review queue", href: "/admin/dashboard#review-queue", icon: ClipboardCheck },
   { label: "Crop guidance", href: "/admin/guidance", icon: BookOpen },
   { label: "AI health", href: "/admin/dashboard#ai-health", icon: Activity },
@@ -89,7 +90,7 @@ export function AdminWorkspace({ children, name }: { children: React.ReactNode; 
   return (
     <CompactLayout showChatLink={false} navigationAction={drawer}>
       <div className="flex flex-1 bg-sidebar">
-        <div className="mx-auto flex w-full max-w-7xl gap-6 px-4 py-4 sm:px-8 sm:py-6">
+        <div className="mx-auto flex w-full max-w-7xl gap-6 px-4 py-7 sm:px-8 sm:py-10">
           <aside className="sticky top-26 hidden h-[min(42rem,calc(100dvh-8rem))] w-64 shrink-0 overflow-y-auto rounded-3xl border bg-card shadow-sm lg:block">
             <AdminNavigation name={name} />
           </aside>
@@ -107,7 +108,7 @@ export function AdminShell({ children, title, subtitle }: {
 }) {
   return (
     <>
-      <header className="relative isolate mb-4 overflow-hidden rounded-3xl field-sky px-5 pt-5 pb-16 sm:px-8 sm:py-6">
+      <header className="relative isolate mb-6 overflow-hidden rounded-3xl field-sky px-5 pt-7 pb-20 sm:px-8 sm:py-9">
         <div className="absolute inset-x-0 bottom-0 -z-10 sm:left-1/2 sm:mask-l-from-75% sm:mask-l-to-100% [&_svg]:min-w-[125%] max-sm:[&_svg]:max-h-16">
           <Farmland />
         </div>

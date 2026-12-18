@@ -891,9 +891,9 @@ export function ChatScreen({
   const starting = !gated && !messages.length;
   const activeChat = !guest && !starting;
   const title = activeConversation?.title;
-  // Generated titles stop after 50 characters. Use the original question
+  // Generated titles may be shortened. Use the original question
   // when available so the heading can truncate naturally at the screen edge.
-  const heading = title && messages[0]?.content.startsWith(title)
+  const heading = title && messages[0]?.content.startsWith(title.replace(/…$/, ""))
     ? messages[0].content : title || t("conversationTitle", language);
   const followUp = guest === "answered";
   const composer = (
@@ -1034,7 +1034,7 @@ export function ChatScreen({
             {activeChat && (
               <div className="mx-auto flex min-h-14 w-full max-w-3xl shrink-0 items-center gap-3 border-b px-4 sm:min-h-18 sm:px-6">
                 <Sprout aria-hidden className="size-5 shrink-0 text-primary" />
-                <h1 className="min-w-0 flex-1 truncate text-lg font-semibold tracking-tight sm:text-xl" title={heading}>
+                <h1 className="min-w-0 flex-1 line-clamp-2 py-1 text-base leading-tight font-semibold tracking-tight wrap-anywhere sm:text-xl [@media(max-height:575px)]:line-clamp-1" title={heading}>
                   {heading}
                 </h1>
                 <Button onClick={newChat} disabled={sending} size="icon" variant="outline"

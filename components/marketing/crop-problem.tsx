@@ -6,8 +6,8 @@ import { heading, section } from "./inner-page";
 
 const steps = [
   { icon: Camera, title: "Describe what changed", text: "Tell us which leaves turned yellow first and when it started. A clear photo helps, but you can also use words alone." },
-  { icon: ScanSearch, title: "Check the reply against your plants", text: "AI suggests possible causes. It can be wrong. If the damage spreads or you’re considering treatment, ask a local extension officer to inspect the crop." },
-  { icon: MessagesSquare, title: "Come back with an update", text: "Sign in from your guest chat in the same browser within 24 hours to save it. Then add a new photo or describe what happened next." },
+  { icon: ScanSearch, title: "Check the reply against your plants", text: "Compare the possible causes with what you see in the field. If the damage spreads or you’re considering treatment, ask a local extension officer to inspect the crop." },
+  { icon: MessagesSquare, title: "Track what changes", text: "Save the conversation to your account. When you visit the field again, add a new photo or describe what has changed." },
 ];
 
 export function CropProblem() {

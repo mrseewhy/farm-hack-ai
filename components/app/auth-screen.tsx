@@ -98,7 +98,7 @@ export function AuthScreen({ mode, fromChat }: { mode: "login" | "signup"; fromC
             if (result.error) {
               setBusy(false);
               setNotice(
-                result.error.message ?? t("errorAuthGeneric", language)
+                t(signup ? "errorAuthGeneric" : "loginError", language)
               );
               return;
             }
@@ -176,7 +176,7 @@ export function AuthScreen({ mode, fromChat }: { mode: "login" | "signup"; fromC
               name="consent"
               type="checkbox"
               required
-              className="mt-0.5 size-4 shrink-0 accent-primary"
+              className="mt-0.5 size-5 shrink-0 accent-primary"
             />
             <Label
               htmlFor="consent"
@@ -218,7 +218,7 @@ export function AuthScreen({ mode, fromChat }: { mode: "login" | "signup"; fromC
         </Link>
       </p>
       {fromChat && (
-        <Link href="/chat" className="mt-2 block text-center text-sm font-semibold text-primary underline-offset-4 hover:underline">
+        <Link href="/chat" className="mt-2 flex min-h-11 items-center justify-center text-center text-sm font-semibold text-primary underline-offset-4 hover:underline">
           {t("backToChat", language)}
         </Link>
       )}

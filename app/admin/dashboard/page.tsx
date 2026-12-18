@@ -44,7 +44,7 @@ function ReviewQueue({ reports, history, page }: { reports: Reports; history: bo
 
   return (
     <>
-      <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 sm:px-6">
+      <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-6 sm:px-6">
         <h2 className={heading}>Review queue</h2>
         <nav aria-label="Review status" className="flex rounded-xl bg-muted p-1">
           <Link href="/admin/dashboard#review-queue" className={filterStyle} aria-current={!history ? "page" : undefined}>Pending</Link>
@@ -116,9 +116,9 @@ function Health({ data }: { data: AiTelemetrySummary }) {
     ["Tokens in / out", `${data.inputTokens.toLocaleString()} / ${data.outputTokens.toLocaleString()}`],
   ] as const;
   return (
-    <div className="px-5 py-4 sm:px-6">
+    <div className="px-5 py-6 sm:px-6">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className={heading}>AI pipeline health</h2>
+        <h2 className={heading}>AI service health</h2>
         <span className="text-sm text-muted-foreground">Last {data.windowHours} hours</span>
       </div>
       {queue.dead > 0 && <p className="mt-3 text-sm font-semibold text-destructive">Failed retries needing attention · {queue.dead}</p>}
@@ -186,8 +186,8 @@ export default async function AdminDashboard({ searchParams }: PageProps<"/admin
   }
 
   return (
-    <AdminShell title="Dashboard" subtitle="Check flagged AI replies for safety and track service activity.">
-      <div className="space-y-4">
+    <AdminShell title="Dashboard" subtitle="Follow up on enquiries, review flagged replies and monitor service activity.">
+      <div className="space-y-6">
         <section aria-label="FarmHack activity" className={panel}>
           {overview.status === "rejected" ? <Unavailable section="activity totals" /> : (
             <dl className="grid grid-cols-2 gap-y-4 py-4 md:grid-cols-4 md:divide-x">
@@ -204,6 +204,12 @@ export default async function AdminDashboard({ searchParams }: PageProps<"/admin
             </dl>
           )}
         </section>
+        {overview.status === "fulfilled" && (
+          <Link href="/admin/enquiries" className={`${panel} flex min-h-16 items-center justify-between gap-3 px-5 py-4 font-semibold text-primary hover:bg-muted sm:px-6`}>
+            <span>{overview.value.newEnquiries} new {overview.value.newEnquiries === 1 ? "enquiry" : "enquiries"}</span>
+            <span className="inline-flex items-center gap-2 text-sm">Open inbox <ArrowRight aria-hidden className="size-4" /></span>
+          </Link>
+        )}
         <section id="review-queue" aria-label="Review queue" className={panel}>
           {reviews.status === "fulfilled" ?
             <ReviewQueue reports={reviews.value} history={queue === "history"} page={Number(page)} /> :

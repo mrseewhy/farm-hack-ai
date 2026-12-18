@@ -136,7 +136,7 @@ export function ProfileScreen({ initialLanguage, name, email, isAdmin, chatId }:
 
   return (
     <AccountLayout wide>
-      <div className="mx-auto grid w-full max-w-2xl flex-1 content-center items-center gap-6 px-4 pt-4 pb-20 sm:px-8 sm:pt-8 sm:pb-32 lg:max-w-7xl lg:grid-cols-[minmax(0,1fr)_minmax(0,1.32fr)] lg:gap-12 lg:py-4 xl:gap-16">
+      <div className="mx-auto grid w-full max-w-2xl flex-1 content-center items-center gap-6 px-4 pt-9 pb-28 sm:px-8 sm:pt-12 sm:pb-36 lg:max-w-7xl lg:grid-cols-[minmax(0,1fr)_minmax(0,1.32fr)] lg:gap-12 lg:py-16 xl:gap-16">
         <header className="min-w-0 lg:pb-[clamp(6rem,10vw,12rem)]">
           <Link href={returnTo} className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-primary underline-offset-4 hover:underline">
             <ArrowLeft className="size-4" />
@@ -158,7 +158,7 @@ export function ProfileScreen({ initialLanguage, name, email, isAdmin, chatId }:
         </header>
 
         <div className={`min-w-0 divide-y ${accountCard}`}>
-          <section className="pb-5 sm:pb-6">
+          <section className="pb-5 sm:pb-8">
             <div className="grid items-center gap-3 sm:grid-cols-[1fr_10rem] sm:gap-6">
               <div>
                 <SettingTitle icon={Languages} title={t("languageTitle", language)} />
@@ -179,7 +179,7 @@ export function ProfileScreen({ initialLanguage, name, email, isAdmin, chatId }:
             <Notice result={languageNotice} language={language} />
           </section>
 
-          <section className="py-5 sm:py-6">
+          <section className="py-6 sm:py-8">
             <SettingTitle icon={LockKeyhole} title={t("passwordSection", language)} />
             <p className={hint}>{t("passwordHint", language)}</p>
             <form method="post" className="mt-4 space-y-4" onSubmit={changePassword} onInput={() => setPasswordNotice(null)}>
@@ -204,7 +204,7 @@ export function ProfileScreen({ initialLanguage, name, email, isAdmin, chatId }:
             </form>
           </section>
 
-          <section className="pt-5 sm:pt-6">
+          <section className="pt-6 sm:pt-8">
             <SettingTitle icon={ShieldCheck} title={t("yourData", language)} />
             <p className={hint}>{t("dataInfo", language)}</p>
             <div className="mt-4 flex flex-wrap items-center justify-center gap-x-6 gap-y-1 sm:justify-start">

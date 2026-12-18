@@ -2,7 +2,7 @@ import { Site, PageHeader } from "@/components/marketing/site";
 import { About } from "@/components/marketing/about";
 
 const title = "About FarmHack AI";
-const description = "FarmHack AI helps farmers investigate crop problems in English, Yoruba, Hausa and Igbo.";
+const description = "We help growers recognise changes in their crops, explore possible causes and decide when to ask a local expert.";
 
 export const metadata = { title: "About FarmHack AI", description };
 
