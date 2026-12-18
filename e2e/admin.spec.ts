@@ -55,6 +55,9 @@ test("an admin can review a farmer's flagged assessment", async ({ browser }) =>
     await adminPage.getByLabel("Decision").selectOption(decision);
     await adminPage.getByLabel("Notes").fill("Check withdrawal status " + decision);
     await adminPage.getByRole("button", { name: /save review/i }).click();
+    // The draft in the textarea can match the note before the review is saved.
+    await expect(adminPage.getByLabel("Notes")).toHaveValue("");
+    await expect(adminPage.getByRole("status").filter({ hasText: "Review saved." })).toBeVisible();
     await expect(
       adminPage.getByText("Check withdrawal status " + decision)
     ).toBeVisible();

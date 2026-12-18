@@ -53,10 +53,16 @@ Meet WCAG AA contrast for actual text sizes; adjust token values if testing find
 - Signup includes a preferred language selector for English, Yoruba, Hausa, and Igbo.
 - Theme toggle appears in the top-right.
 
+### Profile and settings
+
+- Use the illustrated account layout with the site navigation and compact copyright footer. Place the page title, description and signed-in identity beside the settings panel on desktop and above it on mobile.
+- Group language, password and data export in one panel. Use the same password controls as sign-in and show feedback beside the relevant action.
+- Return to the active conversation when opened from a saved chat. Administrators return to the dashboard.
+
 ### Chat, desktop
 
 - Keep the site navigation and compact copyright footer. Inside the same 80rem frame, use a rounded 240–272px history panel for new chats, saved conversations, profile and sign-out. Keep the brand and theme control in the site navigation.
-- Account area includes a Profile & settings link above the sign-in/sign-out action. Profile has language and password sections.
+- Account area includes a Profile & settings link above the sign-in/sign-out action.
 - Main panel fills remaining width. The conversation content has a centred maximum width and ample side padding.
 - The signed-in welcome screen shares the green background and farmland illustration with the account pages. Centre the prompt and composer above the fields. Keep the artwork off the reading surface in saved conversations.
 - Keep the reply composer visible while messages scroll. Show the start of the latest answer so the first action is visible. Use the same full-width response cards for guest and signed-in guidance.

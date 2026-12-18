@@ -1,5 +1,5 @@
 /** The foreground meets the footer. Keep the artwork wide enough for the rows on small screens. */
-export function Farmland({ behindForm = false, behindChat = false }: { behindForm?: boolean; behindChat?: boolean }) {
+export function Farmland({ behindForm = false, behindChat = false }: { behindForm?: boolean | "wide"; behindChat?: boolean }) {
   return (
     <div aria-hidden className="mt-10 -mb-px flex justify-center overflow-hidden sm:mt-12">
       <svg
@@ -8,7 +8,7 @@ export function Farmland({ behindForm = false, behindChat = false }: { behindFor
         className={`block w-full min-w-[136%] shrink-0 sm:min-w-[820px] ${behindChat ? "max-h-[20dvh] [@media(max-height:670px)]:max-h-[10dvh]" : ""}`}
         fill="none"
       >
-        <g className={behindForm ? "lg:-translate-x-76" : undefined}>
+        <g className={behindForm === "wide" ? "lg:-translate-x-90" : behindForm ? "lg:-translate-x-76" : undefined}>
           <circle cx="963" cy="103" r="57" fill="#f2ce72" className="dark:opacity-80" />
           <g stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" className="text-primary">
             <path d="M816 57q9 -2 15 5q5 -9 15 -10M860 33q6 0 10 4q3 -6 10 -7M884 59q6 -1 11 4q4 -7 10 -7" />

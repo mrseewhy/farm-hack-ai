@@ -13,6 +13,7 @@ const translations: Record<Language, Record<string, string>> = {
     guestInvitation: "Sign in or create an account to keep chatting.",
     followUpPlaceholder: "Ask a follow-up question…",
     resumeChat: "We’ll save this chat to your account and take you back to your answer.",
+    backToDashboard: "Back to dashboard",
     backToChat: "Back to your chat",
     forgotHint: "Enter the email address you used to sign up. We’ll send you a link to reset your password.",
     resetHint: "Choose a new password with at least 8 characters.",
@@ -167,20 +168,20 @@ const translations: Record<Language, Record<string, string>> = {
 
     // Profile
     profileSettingsTitle: "Profile & settings",
-    manageHowYouUse: "Manage how you use FarmHack AI.",
+    manageHowYouUse: "Choose your chat language, change your password or download your data.",
     back: "Back",
     languageTitle: "Language",
-    languageChoice: "Choose the language you prefer for crop conversations.",
+    languageChoice: "Your choice is saved automatically for future chats.",
     languageSaved: "Language updated.",
     languageSaveError: "Could not save language.",
     savedToAccount: "Your choice is saved to your account and used by default in chat.",
     passwordSection: "Password",
-    passwordHint: "Use a strong password that you do not use elsewhere.",
+    passwordHint: "Changing your password signs you out on other devices.",
     changePasswordButton: "Update password",
     currentPassword: "Current password",
     newPasswordPlaceholder: "New password",
     passwordChanged: "Password updated.",
-    passwordChangeError: "Could not change password.",
+    passwordChangeError: "Couldn’t update your password. Check your current password and try again.",
 
     // Photo tips
     photoTips: "Photo tips",
@@ -223,6 +224,7 @@ const translations: Record<Language, Record<string, string>> = {
     guestInvitation: "Wọlé tàbí ṣẹ̀dá àkọọ́lẹ̀ láti bá ìjíròrò lọ.",
     followUpPlaceholder: "Béèrè ìbéèrè míì…",
     resumeChat: "A ó fi ìjíròrò yìí pamọ́ sínú àkọọ́lẹ̀ rẹ, a ó sì mú ọ padà sí èsì rẹ.",
+    backToDashboard: "Padà sí ojú ìṣàkóso",
     backToChat: "Padà sí ìjíròrò rẹ",
     forgotHint: "Tẹ àdírẹ́sì ímeèlì tí o fi forúkọ sílẹ̀. A ó fi ìjápọ̀ ránṣẹ́ sí ọ láti tún ọ̀rọ̀ aṣínà rẹ ṣe.",
     resetHint: "Yan ọ̀rọ̀ aṣínà tuntun tí ó ní ó kéré tán àmì mẹ́jọ.",
@@ -379,21 +381,21 @@ const translations: Record<Language, Record<string, string>> = {
 
     // Profile
     profileSettingsTitle: "Profáìlì àti ètò",
-    manageHowYouUse: "Ṣàkóso bí o ṣe ń lo FarmHack AI.",
+    manageHowYouUse: "Yan èdè ìjíròrò rẹ, yí ọ̀rọ̀ ìpamọ́ rẹ padà tàbí gba dátà rẹ sílẹ̀.",
     back: "Padà",
     languageTitle: "Èdè",
-    languageChoice: "Yan èdè tí o fẹ́ fún àwọn ìjíròrò ohun ọ̀gbà.",
+    languageChoice: "A ó fi èdè tí o yàn pamọ́ fún àwọn ìjíròrò tó ń bọ̀.",
     languageSaved: "A ti yí èdè padà.",
     languageSaveError: "A kò lè tọ́jú èdè.",
     savedToAccount:
       "Yíyàn rẹ ni a fi pamọ́ sínú àkọsílẹ̀ rẹ, a sì máa lò ó ní ìjíròrò.",
     passwordSection: "Ọ̀rọ̀ ìpamọ́",
-    passwordHint: "Lo ọ̀rọ̀ ìpamọ́ tí ó lágbára tí o kò lò níbòmíràn.",
+    passwordHint: "Tí o bá yí ọ̀rọ̀ ìpamọ́ rẹ padà, a ó mú ọ jáde lórí àwọn ẹ̀rọ mìíràn.",
     changePasswordButton: "Yí ọ̀rọ̀ ìpamọ́ padà",
     currentPassword: "Ọ̀rọ̀ ìpamọ́ tí ó wà báyìí",
     newPasswordPlaceholder: "Ọ̀rọ̀ ìpamọ́ tuntun",
     passwordChanged: "A ti yí ọ̀rọ̀ ìpamọ́ padà.",
-    passwordChangeError: "A kò lè yí ọ̀rọ̀ ìpamọ́ padà.",
+    passwordChangeError: "Ṣàyẹ̀wò ọ̀rọ̀ ìpamọ́ rẹ lọ́wọ́lọ́wọ́, kí o sì yan ọ̀rọ̀ ìpamọ́ tuntun mìíràn.",
 
     // Photo tips
     photoTips: "Àwọn ìmọ̀ràn fọ́tò",
@@ -436,6 +438,7 @@ const translations: Record<Language, Record<string, string>> = {
     guestInvitation: "Shiga ko ka ƙirƙiri asusu don ci gaba da tattaunawa.",
     followUpPlaceholder: "Yi wata tambaya…",
     resumeChat: "Za mu adana wannan hira a asusunka, mu kuma mayar da kai ga amsarka.",
+    backToDashboard: "Koma shafin gudanarwa",
     backToChat: "Koma tattaunawarka",
     forgotHint: "Shigar da imel ɗin da ka yi rajista da shi. Za mu aiko maka da hanyar sauya kalmar sirrinka.",
     resetHint: "Zaɓi sabuwar kalmar sirri mai aƙalla haruffa 8.",
@@ -590,22 +593,21 @@ const translations: Record<Language, Record<string, string>> = {
 
     // Profile
     profileSettingsTitle: "Bayanan martaba da saituna",
-    manageHowYouUse: "Sarrafa yadda kake amfani da FarmHack AI.",
+    manageHowYouUse: "Zaɓi harshen hira, canza kalmar sirri ko sauke bayananka.",
     back: "Koma",
     languageTitle: "Harshe",
-    languageChoice: "Zaɓi harshen da ka fi so don tattaunawar amfanin gona.",
+    languageChoice: "Za a adana zaɓinka kai tsaye don hirarraki na gaba.",
     languageSaved: "An sabunta harshe.",
     languageSaveError: "Ba a iya adana harshe ba.",
     savedToAccount:
       "Zaɓinka ana adana shi a asusunka kuma ana amfani da shi a tattaunawa.",
     passwordSection: "Kalmar sirri",
-    passwordHint:
-      "Yi amfani da kalmar sirri mai ƙarfi da ba ka amfani da ita wani wuri.",
+    passwordHint: "Idan ka canza kalmar sirri, za a fitar da kai daga sauran na’urori.",
     changePasswordButton: "Canza kalmar sirri",
     currentPassword: "Kalmar sirri ta yanzu",
     newPasswordPlaceholder: "Sabuwar kalmar sirri",
     passwordChanged: "An canza kalmar sirri.",
-    passwordChangeError: "Ba a iya canza kalmar sirri ba.",
+    passwordChangeError: "Duba kalmar sirrinka ta yanzu ka gwada wata sabuwa.",
 
     // Photo tips
     photoTips: "Shawarwarin hoto",
@@ -648,6 +650,7 @@ const translations: Record<Language, Record<string, string>> = {
     guestInvitation: "Banye ma ọ bụ mepee akaụntụ ka ị gaa n’ihu na mkparịta ụka.",
     followUpPlaceholder: "Jụọ ajụjụ ọzọ…",
     resumeChat: "Anyị ga-echekwa mkparịta ụka a n’akaụntụ gị ma weghachite gị n’azịza gị.",
+    backToDashboard: "Laghachi na peeji njikwa",
     backToChat: "Laghachi na mkparịta ụka gị",
     forgotHint: "Tinye adreesị ozi-e i ji debanye aha. Anyị ga-ezitere gị njikọ iji tọgharịa paswọọdụ gị.",
     resetHint: "Họrọ paswọọdụ ọhụrụ nwere opekata mpe mkpụrụedemede 8.",
@@ -802,21 +805,21 @@ const translations: Record<Language, Record<string, string>> = {
 
     // Profile
     profileSettingsTitle: "Profaịlụ na nhazi",
-    manageHowYouUse: "Jikwaa otú i si eji FarmHack AI.",
+    manageHowYouUse: "Họrọ asụsụ mkparịta ụka gị, gbanwee okwuntughe gị ma ọ bụ budata ozi gị.",
     back: "Laghachi",
     languageTitle: "Asụsụ",
-    languageChoice: "Họrọ asụsụ ị kacha achọ maka mkparịta ụka ihe ubi.",
+    languageChoice: "A ga-echekwa nhọrọ gị ozugbo maka mkparịta ụka ndị ọzọ.",
     languageSaved: "Emelitere asụsụ.",
     languageSaveError: "Enweghị ike ichekwa asụsụ.",
     savedToAccount:
       "A na-echekwa nhọrọ gị na akaụntụ gị ma jiri ya na mkparịta ụka.",
     passwordSection: "Okwuntughe",
-    passwordHint: "Jiri okwuntughe siri ike nke ị naghị eji ebe ọzọ.",
+    passwordHint: "Ịgbanwe okwuntughe gị ga-eme ka ị pụọ na ngwaọrụ ndị ọzọ.",
     changePasswordButton: "Gbanwee okwuntughe",
     currentPassword: "Okwuntughe ugbu a",
     newPasswordPlaceholder: "Okwuntughe ọhụrụ",
     passwordChanged: "Agbanweela okwuntughe.",
-    passwordChangeError: "Enweghị ike ịgbanwe okwuntughe.",
+    passwordChangeError: "Lelee okwuntughe gị ugbu a ma nwalee nke ọhụrụ ọzọ.",
 
     // Photo tips
     photoTips: "Ndụmọdụ foto",

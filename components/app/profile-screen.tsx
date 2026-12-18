@@ -1,244 +1,224 @@
 "use client";
 
-import { useHydrated } from "@/lib/use-hydrated";
-import { useState } from "react";
-import { useRouter } from "next/navigation";
-import { ArrowLeft, LockKeyhole, Languages, UserRound } from "lucide-react";
-import { Brand } from "@/components/app/brand";
-import { ThemeToggle } from "@/components/app/theme-toggle";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { useState, type FormEvent } from "react";
+import Link from "next/link";
 import {
-  languages,
-  useDocumentLanguage,
-  setPreferredLanguage,
-  type Language,
+  ArrowLeft, ArrowUpRight, CircleAlert, CircleCheck, Download,
+  Languages, LockKeyhole, ShieldCheck, type LucideIcon,
+} from "lucide-react";
+import { AccountAvatar } from "./account-avatar";
+import { AccountLayout, PasswordField, accountCard, field } from "./account-panel";
+import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
+import { useHydrated } from "@/lib/use-hydrated";
+import {
+  languages, useDocumentLanguage, setPreferredLanguage, type Language,
 } from "@/lib/preferences";
 import { authClient } from "@/lib/auth-client";
 import { exportMyData } from "@/lib/data/actions/export";
 import { t } from "@/lib/i18n";
 
-export function ProfileScreen({
-  initialLanguage,
-}: {
+type ProfileProps = {
   initialLanguage: Language | null | undefined;
-}) {
-  const router = useRouter();
-  const [language, setLanguage] = useState<Language>(
-    initialLanguage ?? "English"
+  name: string;
+  email: string;
+  isAdmin: boolean;
+  chatId: number | null;
+};
+
+type Result = { error: boolean; message: string };
+
+function Notice({ result, language }: { result: Result | null; language: Language }) {
+  if (!result) return null;
+  const Icon = result.error ? CircleAlert : CircleCheck;
+  return (
+    <p role={result.error ? "alert" : "status"}
+      className={`mt-3 flex items-start gap-2 text-sm ${result.error ? "text-destructive" : "text-primary"}`}>
+      <Icon aria-hidden className="mt-0.5 size-4 shrink-0" />
+      {t(result.message, language)}
+    </p>
   );
+}
+
+function SettingTitle({ icon: Icon, title }: { icon: LucideIcon; title: string }) {
+  return (
+    <h2 className="flex items-center gap-2.5 text-xl leading-tight font-semibold tracking-tight text-[#103b29] dark:text-white">
+      <Icon className="size-5 shrink-0 text-primary" aria-hidden />
+      {title}
+    </h2>
+  );
+}
+
+const settingButton = "h-auto min-h-11 w-full gap-2 rounded-[10px] px-5 py-2.5 font-semibold whitespace-normal sm:w-auto";
+const hint = "mt-2 text-sm leading-5 text-pretty text-muted-foreground";
+
+export function ProfileScreen({ initialLanguage, name, email, isAdmin, chatId }: ProfileProps) {
+  const [language, setLanguage] = useState<Language>(initialLanguage ?? "English");
   useDocumentLanguage(language);
   const hydrated = useHydrated();
-  const [languageNotice, setLanguageNotice] = useState("");
-  const [passwordNotice, setPasswordNotice] = useState("");
-  const [exportNotice, setExportNotice] = useState("");
+  const [languageNotice, setLanguageNotice] = useState<Result | null>(null);
+  const [passwordNotice, setPasswordNotice] = useState<Result | null>(null);
+  const [exportNotice, setExportNotice] = useState<Result | null>(null);
+  const [savingLanguage, setSavingLanguage] = useState(false);
+  const [changingPassword, setChangingPassword] = useState(false);
   const [exportBusy, setExportBusy] = useState(false);
+  const [passwordRevision, setPasswordRevision] = useState(0);
+  const returnTo = isAdmin ? "/admin/dashboard" : chatId ? `/chat/${chatId}` : "/chat";
+
+  async function changeLanguage(next: Language) {
+    setSavingLanguage(true);
+    setLanguageNotice(null);
+    try {
+      const result = await authClient.updateUser({ preferredLanguage: next });
+      if (result.error) {
+        setLanguageNotice({ error: true, message: "languageSaveError" });
+        return;
+      }
+      setLanguage(next);
+      setLanguageNotice({ error: false, message: "languageSaved" });
+      try {
+        setPreferredLanguage(next);
+      } catch {
+        // The account preference is saved even if this browser blocks local storage.
+      }
+    } catch {
+      setLanguageNotice({ error: true, message: "errorConnection" });
+    } finally {
+      setSavingLanguage(false);
+    }
+  }
+
+  async function changePassword(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (changingPassword) return;
+    const data = new FormData(event.currentTarget);
+    setChangingPassword(true);
+    setPasswordNotice(null);
+    try {
+      const result = await authClient.changePassword({
+        currentPassword: String(data.get("currentPassword")),
+        newPassword: String(data.get("newPassword")),
+        revokeOtherSessions: true,
+      });
+      if (result.error) {
+        setPasswordNotice({ error: true, message: "passwordChangeError" });
+        return;
+      }
+      // Reset both the password values and their visibility toggles.
+      setPasswordRevision(value => value + 1);
+      setPasswordNotice({ error: false, message: "passwordChanged" });
+    } catch {
+      setPasswordNotice({ error: true, message: "errorConnection" });
+    } finally {
+      setChangingPassword(false);
+    }
+  }
+
+  async function downloadData() {
+    setExportBusy(true);
+    setExportNotice(null);
+    try {
+      const data = await exportMyData();
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `farmhackai-export-${new Date().toISOString().slice(0, 10)}.json`;
+      link.click();
+      URL.revokeObjectURL(url);
+      setExportNotice({ error: false, message: "exported" });
+    } catch {
+      setExportNotice({ error: true, message: "exportError" });
+    } finally {
+      setExportBusy(false);
+    }
+  }
 
   return (
-    <div className="page-shell bg-background">
-      <header className="mx-auto flex max-w-5xl items-center justify-between px-5 py-5 sm:px-8">
-        <Brand />
-        <ThemeToggle />
-      </header>
-      <main className="mx-auto max-w-3xl px-5 pb-16 pt-7 sm:px-8">
-        <button
-          type="button"
-          onClick={() => router.back()}
-          className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground"
-        >
-          <ArrowLeft className="size-4" />
-          {t("back", language)}
-        </button>
-        <div className="mt-8 mb-8">
-          <span className="mb-4 inline-flex size-12 items-center justify-center rounded-xl bg-primary/10 text-primary">
-            <UserRound className="size-6" />
-          </span>
-          <h1 className="text-3xl font-semibold tracking-tight">
+    <AccountLayout wide>
+      <div className="mx-auto grid w-full max-w-2xl flex-1 content-center items-center gap-6 px-4 pt-4 pb-20 sm:px-8 sm:pt-8 sm:pb-32 lg:max-w-7xl lg:grid-cols-[minmax(0,1fr)_minmax(0,1.32fr)] lg:gap-12 lg:py-4 xl:gap-16">
+        <header className="min-w-0 lg:pb-[clamp(6rem,10vw,12rem)]">
+          <Link href={returnTo} className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-primary underline-offset-4 hover:underline">
+            <ArrowLeft className="size-4" />
+            {t(isAdmin ? "backToDashboard" : "backToChat", language)}
+          </Link>
+          <h1 className="mt-2 text-[clamp(2.15rem,4.2vw,3.75rem)] leading-[1.06] font-semibold tracking-[-0.045em] text-balance text-[#103b29] lg:mt-4 dark:text-white">
             {t("profileSettingsTitle", language)}
           </h1>
-          <p className="mt-2 text-sm text-muted-foreground">
+          <p className="mt-3 max-w-md leading-relaxed text-pretty text-[#375445] lg:text-lg dark:text-[#d4e9dc]">
             {t("manageHowYouUse", language)}
           </p>
-        </div>
-        <div className="space-y-5">
-          <Card>
-            <CardHeader>
-              <div className="flex items-center gap-2">
-                <Languages className="size-5 text-primary" />
-                <CardTitle className="text-lg">
-                  {t("languageTitle", language)}
-                </CardTitle>
+          <div className="mt-5 flex items-center gap-4 lg:mt-8">
+            <AccountAvatar name={name} large />
+            <div className="min-w-0 wrap-anywhere">
+              <p className="text-lg font-semibold tracking-tight">{name}</p>
+              <p className="text-sm text-[#375445] dark:text-[#d4e9dc]">{email}</p>
+            </div>
+          </div>
+        </header>
+
+        <div className={`min-w-0 divide-y ${accountCard}`}>
+          <section className="pb-5 sm:pb-6">
+            <div className="grid items-center gap-3 sm:grid-cols-[1fr_10rem] sm:gap-6">
+              <div>
+                <SettingTitle icon={Languages} title={t("languageTitle", language)} />
+                <p className={hint} id="language-help">{t("languageChoice", language)}</p>
               </div>
-              <p className="text-sm text-muted-foreground">
-                {t("languageChoice", language)}
-              </p>
-            </CardHeader>
-            <CardContent>
-              <Label htmlFor="preferred-language">
-                {t("preferredLanguage", language)}
-              </Label>
+              <Label className="sr-only" htmlFor="preferred-language">{t("preferredLanguage", language)}</Label>
               <select
                 id="preferred-language"
-                disabled={!hydrated}
+                aria-describedby="language-help"
+                disabled={!hydrated || savingLanguage}
                 value={language}
-                onChange={async (event) => {
-                  const next = event.target.value as Language;
-                  const result = await authClient.updateUser({
-                    preferredLanguage: next,
-                  });
-                  if (result.error) {
-                    setLanguageNotice(
-                      result.error.message ?? t("languageSaveError", language)
-                    );
-                  } else {
-                    setLanguage(next);
-                    // Keep the local preference used by the signup screen and
-                    // chat in sync with the account value.
-                    setPreferredLanguage(next);
-                    setLanguageNotice(t("languageSaved", next));
-                  }
-                }}
-                className="mt-2 flex h-10 w-full max-w-sm rounded-lg border border-input bg-background px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                onChange={(event) => changeLanguage(event.target.value as Language)}
+                className={field}
               >
-                {languages.map((name) => (
-                  <option key={name}>{name}</option>
-                ))}
+                {languages.map(option => <option key={option}>{option}</option>)}
               </select>
-              {languageNotice && (
-                <p role="status" className="mt-2 text-sm">
-                  {languageNotice}
-                </p>
-              )}
-              <p className="mt-2 text-xs text-muted-foreground">
-                {t("savedToAccount", language)}
-              </p>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardHeader>
-              <div className="flex items-center gap-2">
-                <LockKeyhole className="size-5 text-primary" />
-                <CardTitle className="text-lg">
-                  {t("passwordSection", language)}
-                </CardTitle>
-              </div>
-              <p className="text-sm text-muted-foreground">
-                {t("passwordHint", language)}
-              </p>
-            </CardHeader>
-            <CardContent>
-              <form method="post"
-                className="max-w-sm space-y-4"
-                onSubmit={async (event) => {
-                  event.preventDefault();
-                  const form = event.currentTarget;
-                  const data = new FormData(form);
-                  const result = await authClient.changePassword({
-                    currentPassword: String(data.get("currentPassword")),
-                    newPassword: String(data.get("newPassword")),
-                    revokeOtherSessions: true,
-                  });
-                  if (result.error) {
-                    setPasswordNotice(
-                      result.error.message ?? t("passwordChangeError", language)
-                    );
-                  } else {
-                    setPasswordNotice(t("passwordChanged", language));
-                    form.reset();
-                  }
-                }}
-              >
-                <div className="space-y-2">
-                  <Label htmlFor="current-password">
+            </div>
+            <Notice result={languageNotice} language={language} />
+          </section>
+
+          <section className="py-5 sm:py-6">
+            <SettingTitle icon={LockKeyhole} title={t("passwordSection", language)} />
+            <p className={hint}>{t("passwordHint", language)}</p>
+            <form method="post" className="mt-4 space-y-4" onSubmit={changePassword} onInput={() => setPasswordNotice(null)}>
+              <div key={passwordRevision} className="grid gap-4 sm:grid-cols-2 sm:items-end">
+                <div className="min-w-0 space-y-2">
+                  <Label className="font-semibold" htmlFor="current-password">
                     {t("currentPassword", language)}
                   </Label>
-                  <Input
-                    id="current-password"
-                    name="currentPassword"
-                    type="password"
-                    autoComplete="current-password"
-                    required
-                  />
+                  <PasswordField language={language} id="current-password" name="currentPassword" newPassword={false} disabled={changingPassword} />
                 </div>
-                <div className="space-y-2">
-                  <Label htmlFor="new-password">
+                <div className="min-w-0 space-y-2">
+                  <Label className="font-semibold" htmlFor="new-password">
                     {t("newPasswordPlaceholder", language)}
                   </Label>
-                  <Input
-                    id="new-password"
-                    name="newPassword"
-                    type="password"
-                    autoComplete="new-password"
-                    minLength={8}
-                    required
-                  />
+                  <PasswordField language={language} id="new-password" name="newPassword" newPassword disabled={changingPassword} />
                 </div>
-                {passwordNotice && (
-                  <p role="status" className="text-sm">
-                    {passwordNotice}
-                  </p>
-                )}
-                <Button type="submit" disabled={!hydrated}>{t("changePasswordButton", language)}</Button>
-              </form>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-lg">{t("yourData", language)}</CardTitle>
-              <p className="text-sm text-muted-foreground">
-                {t("dataInfo", language)}
-              </p>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              <div className="flex flex-wrap items-center gap-3">
-                <Button
-                  type="button"
-                  variant="outline"
-                  disabled={!hydrated || exportBusy}
-                  onClick={async () => {
-                    setExportBusy(true);
-                    setExportNotice("");
-                    try {
-                      const data = await exportMyData();
-                      const blob = new Blob([JSON.stringify(data, null, 2)], {
-                        type: "application/json",
-                      });
-                      const url = URL.createObjectURL(blob);
-                      const link = document.createElement("a");
-                      link.href = url;
-                      link.download = `farmhackai-export-${new Date()
-                        .toISOString()
-                        .slice(0, 10)}.json`;
-                      link.click();
-                      URL.revokeObjectURL(url);
-                      setExportNotice(t("exported", language));
-                    } catch {
-                      setExportNotice(t("exportError", language));
-                    } finally {
-                      setExportBusy(false);
-                    }
-                  }}
-                >
-                  {t(exportBusy ? "pleaseWait" : "downloadData", language)}
-                </Button>
-                <a
-                  href="/privacy"
-                  className="text-sm font-medium text-primary underline underline-offset-4"
-                >
-                  {t("privacy", language)}
-                </a>
               </div>
-              {exportNotice && (
-                <p role="status" className="text-sm text-muted-foreground">
-                  {exportNotice}
-                </p>
-              )}
-            </CardContent>
-          </Card>
+              <Button className={settingButton} type="submit" disabled={!hydrated || changingPassword}>
+                {t(changingPassword ? "pleaseWait" : "changePasswordButton", language)}
+              </Button>
+              <Notice result={passwordNotice} language={language} />
+            </form>
+          </section>
+
+          <section className="pt-5 sm:pt-6">
+            <SettingTitle icon={ShieldCheck} title={t("yourData", language)} />
+            <p className={hint}>{t("dataInfo", language)}</p>
+            <div className="mt-4 flex flex-wrap items-center justify-center gap-x-6 gap-y-1 sm:justify-start">
+              <Button type="button" className={settingButton} variant="outline" disabled={!hydrated || exportBusy} onClick={downloadData}>
+                <Download className="size-4" /> {t(exportBusy ? "pleaseWait" : "downloadData", language)}
+              </Button>
+              <Link href="/privacy" className="inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-primary underline-offset-4 hover:underline">
+                {t("privacy", language)} <ArrowUpRight className="size-4 shrink-0" />
+              </Link>
+            </div>
+            <Notice result={exportNotice} language={language} />
+          </section>
         </div>
-      </main>
-    </div>
+      </div>
+    </AccountLayout>
   );
 }

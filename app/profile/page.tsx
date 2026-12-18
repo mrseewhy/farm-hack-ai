@@ -3,8 +3,21 @@ import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { ProfileScreen } from "@/components/app/profile-screen";
 
-export default async function ProfilePage() {
+export const metadata = { title: "Profile & settings | FarmHack AI" };
+
+export default async function ProfilePage({ searchParams }: PageProps<"/profile">) {
   const session = await auth.api.getSession({ headers: await headers() });
   if (!session) redirect("/login");
-  return <ProfileScreen initialLanguage={session.user.preferredLanguage} />;
+  const { user } = session;
+  const { chat } = await searchParams;
+  const chatId = typeof chat === "string" && /^[1-9]\d*$/.test(chat) ? Number(chat) : null;
+  return (
+    <ProfileScreen
+      name={user.name}
+      email={user.email}
+      initialLanguage={user.preferredLanguage}
+      isAdmin={user.role === "admin"}
+      chatId={chatId && Number.isSafeInteger(chatId) ? chatId : null}
+    />
+  );
 }

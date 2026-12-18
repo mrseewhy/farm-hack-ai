@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { History, LogOut, MessageSquare, Plus, Settings, Trash2, UserRound } from "lucide-react";
+import { History, LogOut, MessageSquare, Plus, Settings, Trash2 } from "lucide-react";
+import { AccountAvatar } from "./account-avatar";
 import { Button } from "@/components/ui/button";
 import { t } from "@/lib/i18n";
 import type { Language } from "@/lib/preferences";
@@ -20,7 +21,6 @@ type HistoryProps = {
 export function ChatHistory({
   language, name, conversations, currentId, busy, onNew, onSelect, onDelete, onSignOut,
 }: HistoryProps) {
-  const initials = name.trim().split(/\s+/).slice(0, 2).map(part => Array.from(part)[0]).join("");
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pt-4 pb-3">
       <div className="max-md:pr-10">
@@ -69,13 +69,11 @@ export function ChatHistory({
       </nav>
       <div className="shrink-0 border-t pt-2">
         <Link
-          href="/profile"
+          href={currentId ? `/profile?chat=${currentId}` : "/profile"}
           aria-label={t("profileSettings", language)}
           className={cn("flex items-center gap-2.5 rounded-xl p-2 text-sm hover:bg-accent", busy && "pointer-events-none opacity-50")}
         >
-          <span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-full bg-[#e9f3e4] font-semibold text-primary dark:bg-[#123526]">
-            {initials ? initials.toUpperCase() : <UserRound className="size-4" />}
-          </span>
+          <AccountAvatar name={name} />
           <span className="min-w-0 flex-1">
             <span className="block truncate font-semibold">{name}</span>
             <span className="block text-xs leading-5 text-muted-foreground">{t("profileSettings", language)}</span>
