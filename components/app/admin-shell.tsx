@@ -47,7 +47,7 @@ function AdminNavigation({ name, onNavigate }: { name: string; onNavigate?: () =
           return (
             <Link key={href} href={href} onClick={onNavigate}
               aria-current={path === href ? "page" : review ? "location" : undefined}
-              className="flex min-h-12 items-center gap-3 rounded-xl px-3 font-medium hover:bg-accent aria-[current]:bg-[#e9f3e4] aria-[current]:font-semibold aria-[current]:text-primary dark:aria-[current]:bg-[#123526]">
+              className="flex min-h-12 items-center gap-3 rounded-xl px-3 font-medium hover:bg-accent aria-[current]:bg-muted aria-[current]:font-semibold aria-[current]:text-primary">
               <Icon className="size-[1.125rem]" aria-hidden /> {label}
             </Link>
           );
@@ -107,7 +107,7 @@ export function AdminShell({ children, title, subtitle }: {
 }) {
   return (
     <>
-      <header className="relative isolate mb-4 overflow-hidden rounded-3xl bg-[#e9f3e4] px-5 pt-5 pb-16 sm:px-8 sm:py-6 dark:bg-[#123526]">
+      <header className="relative isolate mb-4 overflow-hidden rounded-3xl field-sky px-5 pt-5 pb-16 sm:px-8 sm:py-6">
         <div className="absolute inset-x-0 bottom-0 -z-10 sm:left-1/2 sm:mask-l-from-75% sm:mask-l-to-100% [&_svg]:min-w-[125%] max-sm:[&_svg]:max-h-16">
           <Farmland />
         </div>

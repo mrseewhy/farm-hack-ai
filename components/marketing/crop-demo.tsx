@@ -1,8 +1,10 @@
 "use client";
 
+import { useHydrated } from "@/lib/use-hydrated";
 import { useState } from "react";
 import Image from "next/image";
 import { ChevronDown, Languages } from "lucide-react";
+import { CropIcon } from "@/components/app/crop-icon";
 import { languages, type Language } from "@/lib/preferences";
 
 // Static examples keep the public demo independent of the chat API and usage limits.
@@ -91,22 +93,23 @@ const examples: Record<Language, { lang: string; cases: Example[] }> = {
 };
 
 export function CropDemo() {
+  const hydrated = useHydrated();
   const [language, setLanguage] = useState<Language>("English");
   const [index, setIndex] = useState(0);
   const { cases, lang } = examples[language];
   const { question, answer } = cases[index];
 
   return (
-    <div id="examples" className="scroll-mt-28 overflow-hidden rounded-2xl border bg-card shadow-[0_16px_50px_-32px_rgba(19,62,41,0.35)]">
-      <div className="flex flex-wrap items-center justify-between gap-x-2 border-b px-4 py-3 sm:px-7">
+    <div id="examples" className="scroll-mt-28 overflow-hidden rounded-3xl border bg-card shadow-[0_10px_46px_-16px_rgba(19,62,41,0.20)]">
+      <div className="flex flex-wrap items-center justify-between gap-x-2 border-b bg-sidebar px-4 py-3 sm:px-7">
         <h3 className="font-heading text-lg font-semibold tracking-tight">Sample chat</h3>
         <label className="relative flex items-center text-sm font-medium text-primary">
           <Languages aria-hidden className="pointer-events-none absolute left-2 size-4" />
-          <select
+          <select disabled={!hydrated}
             aria-label="Sample language"
             value={language}
             onChange={(event) => setLanguage(event.target.value as Language)}
-            className="min-h-11 cursor-pointer appearance-none rounded-lg bg-transparent pr-7 pl-8 hover:bg-muted"
+            className="min-h-11 cursor-pointer appearance-none rounded-lg border bg-card pr-7 pl-8 hover:bg-muted"
           >
             {languages.map((name) => <option className="bg-background" key={name}>{name}</option>)}
           </select>
@@ -114,22 +117,23 @@ export function CropDemo() {
         </label>
       </div>
       <div className="p-4 sm:p-7">
-        <div role="group" aria-label="Choose a sample crop" className="grid grid-cols-3 gap-1 rounded-xl bg-muted p-1">
+        <div role="group" aria-label="Choose a sample crop" className="grid grid-cols-3 gap-2">
           {cases.map(({ crop }, i) => (
             <button
-              type="button"
+              type="button" disabled={!hydrated}
               key={i}
               lang={lang}
               aria-pressed={i === index}
               onClick={() => setIndex(i)}
-              className="min-h-11 rounded-lg text-sm font-semibold hover:text-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground"
+              className="flex min-h-14 flex-col items-center justify-center gap-1 rounded-xl border py-2 text-sm font-semibold hover:border-primary aria-pressed:border-primary aria-pressed:bg-muted aria-pressed:text-primary aria-pressed:ring-1 aria-pressed:ring-primary lg:flex-row lg:gap-2"
             >
+              <CropIcon crop={examples.English.cases[i].crop.toLowerCase()} className="size-8" />
               {crop}
             </button>
           ))}
         </div>
-        <div aria-live="polite" aria-atomic="true" className="mt-6 space-y-6 leading-relaxed">
-          <p lang={lang} className="ml-auto max-w-[90%] rounded-2xl rounded-br-sm bg-sidebar-accent px-4 py-3 sm:max-w-[83%]">{question}</p>
+        <div aria-live="polite" aria-atomic="true" className="mt-6 space-y-5 leading-relaxed">
+          <p lang={lang} className="ml-auto max-w-[90%] rounded-2xl rounded-br-sm bg-primary text-primary-foreground px-4 py-3 sm:max-w-[83%]">{question}</p>
           <div>
             <div className="mb-2 flex items-center gap-2 font-heading font-semibold">
               <Image src="/brand/icon-192.png" alt="" width={26} height={26} className="rounded-md" />

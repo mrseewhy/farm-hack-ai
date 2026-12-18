@@ -200,3 +200,38 @@ test("account forms stay usable when switching languages and pages", async ({ pa
   await expect(page).toHaveURL("/login");
   await expect(page.getByRole("link", { name: "Forgot password?" })).toHaveAttribute("href", "/forgot-password");
 });
+
+test("a sample leads to the worked example without sending a guest question", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("link", { name: "See a sample" }).click();
+  await expect(page.locator("#examples")).toBeInViewport();
+  await page.getByRole("button", { name: "Pepper" }).click();
+  await expect(page.getByText(/My pepper plants wilt/)).toBeVisible();
+  await page.getByRole("link", { name: /Sample question/ }).click();
+  await expect(page).toHaveURL("/how-it-works");
+  await expect(page.getByText(/Sample question from a tomato grower/)).toBeVisible();
+  await page.getByRole("banner").getByRole("link", { name: "Ask FarmHack AI" }).click();
+  await page.getByRole("button", { name: "Privacy Policy" }).click();
+  await expect(page.getByText(/We store the IP address with the question/)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.locator("textarea")).toBeEnabled();
+});
+
+test("pilot details are only included in the partnership draft", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.goto("/contact?topic=pilot");
+  await page.getByLabel("Organisation or group").fill("Test growers");
+  await page.getByLabel("Town and state").fill("Iseyin, Oyo");
+  await page.getByLabel("Your message").fill("We want to discuss a maize pilot.");
+  const copy = page.getByRole("button", { name: "Copy draft" });
+  await copy.click();
+  await expect(page.getByRole("status").filter({ hasText: "Copied." })).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toContain("Test growers");
+  await page.getByLabel("What can we help with?").selectOption("support");
+  await expect(page.getByLabel("Organisation or group")).toHaveCount(0);
+  await expect(page.getByLabel("Your message")).toHaveValue("");
+  await page.getByLabel("Your message").fill("Please help with my account.");
+  await copy.click();
+  await expect(page.getByRole("status").filter({ hasText: "Copied." })).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).not.toContain("Test growers");
+});

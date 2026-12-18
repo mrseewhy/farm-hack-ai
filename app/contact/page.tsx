@@ -17,12 +17,12 @@ export default async function ContactPage({ searchParams }: PageProps<"/contact"
       <PageHeader title="Contact" description={description} />
       <div className={`${section} grid items-start gap-10 lg:grid-cols-[0.82fr_1.18fr] lg:gap-16 xl:gap-24`}>
         <section className={initialTopic ? "max-lg:order-last" : undefined}>
-          <h2 className={heading}>Talk to <span className="text-primary">FarmHack AI</span></h2>
-          <p className={`${body} mt-5`}>For help using the website or to work with our team, choose the topic that fits your enquiry. Keep your password, verification codes and exact farm address private.</p>
+          <h2 className={heading}>How can <span className="text-primary">we help?</span></h2>
+          <p className={`${body} mt-5`}>Choose a topic to draft a message for the team. Leave out passwords, verification codes and precise farm locations.</p>
           {(whatsappUrl || email) && <div className="my-8 divide-y border-y">
             {whatsappUrl && (
               <a href={whatsappUrl} className="flex items-center gap-3 py-5 font-semibold text-primary underline-offset-4 hover:underline">
-                <MessageCircle className="size-6 shrink-0" aria-hidden />Chat on WhatsApp <ArrowUpRight className="ml-auto size-5" aria-hidden />
+                <MessageCircle className="size-6 shrink-0" aria-hidden />Message the team on WhatsApp <ArrowUpRight className="ml-auto size-5" aria-hidden />
               </a>
             )}
             {email && (

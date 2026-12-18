@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import Link from "next/link";
 import { ArrowUpRight, Menu, X } from "lucide-react";
 import { Brand } from "@/components/app/brand";
+import { useHydrated } from "@/lib/use-hydrated";
 import { ThemeToggle } from "@/components/app/theme-toggle";
 import { siteLinks } from "./links";
 
@@ -12,6 +13,7 @@ export function Navigation({ showChatLink = true, action }: {
   showChatLink?: boolean;
   action?: React.ReactNode;
 } = {}) {
+  const hydrated = useHydrated();
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -35,7 +37,7 @@ export function Navigation({ showChatLink = true, action }: {
         Skip to content
       </a>
       <div className="mx-auto flex h-17 max-w-7xl items-center justify-between gap-2 px-4 sm:px-8 lg:h-20">
-        <div className="flex w-36 min-w-0 sm:w-46">
+        <div className="flex w-32 min-w-0 min-[365px]:w-36 sm:w-46">
           <Brand href="/" />
         </div>
         <nav aria-label="Main" className="hidden items-center gap-4 text-[0.9375rem] font-medium lg:flex xl:gap-8">
@@ -54,7 +56,7 @@ export function Navigation({ showChatLink = true, action }: {
             <Link
               href="/chat"
               aria-label="Ask FarmHack AI"
-              className="inline-flex min-h-11 items-center justify-center gap-2 rounded-[10px] bg-primary px-3 font-semibold text-primary-foreground transition-colors hover:bg-primary/90 sm:px-5"
+              className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-primary px-3 font-semibold text-primary-foreground transition-colors hover:bg-primary/90 sm:px-5"
             >
               <span className="sm:hidden">Ask AI</span>
               <span className="hidden sm:inline">Ask FarmHack AI</span>
@@ -64,6 +66,7 @@ export function Navigation({ showChatLink = true, action }: {
           <button
             type="button"
             ref={trigger}
+            disabled={!hydrated}
             aria-label={open ? "Close menu" : "Open menu"}
             aria-expanded={open}
             aria-controls="mobile-navigation"

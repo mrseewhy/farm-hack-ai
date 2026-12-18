@@ -186,17 +186,19 @@ export default async function AdminDashboard({ searchParams }: PageProps<"/admin
   }
 
   return (
-    <AdminShell title="Dashboard" subtitle="Review flagged crop reports and track how FarmHack AI is performing.">
+    <AdminShell title="Dashboard" subtitle="Check flagged AI replies for safety and track service activity.">
       <div className="space-y-4">
         <section aria-label="FarmHack activity" className={panel}>
           {overview.status === "rejected" ? <Unavailable section="activity totals" /> : (
             <dl className="grid grid-cols-2 gap-y-4 py-4 md:grid-cols-4 md:divide-x">
               {metrics.map(({ key, label, icon: Icon }) => (
-                <div key={key} className="px-3 sm:px-4 xl:px-6">
+                <div key={key} className={key === "needsReview" && overview.value[key] > 0
+                  ? "border-l-4 border-amber-500 bg-amber-500/10 px-2 sm:px-3 xl:px-5"
+                  : "px-3 sm:px-4 xl:px-6"}>
                   <dt className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
                     <Icon aria-hidden className="hidden size-[1.125rem] shrink-0 text-primary min-[370px]:block" /> {label}
                   </dt>
-                  <dd className="mt-2 text-3xl leading-none font-semibold tracking-tight tabular-nums">{overview.value[key].toLocaleString()}</dd>
+                  <dd className="mt-2 font-heading text-3xl leading-none font-semibold tracking-tight tabular-nums">{overview.value[key].toLocaleString()}</dd>
                 </div>
               ))}
             </dl>

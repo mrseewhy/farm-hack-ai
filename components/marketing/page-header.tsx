@@ -2,7 +2,7 @@ import { Farmland } from "./farmland";
 
 export function PageHeader({ title, description }: { title: string; description: string }) {
   return (
-    <header className="relative isolate overflow-hidden bg-[#e9f3e4] dark:bg-[#123526]">
+    <header className="relative isolate overflow-hidden field-sky">
       <div className="absolute inset-x-0 bottom-0 -z-10 md:left-1/2 md:mask-l-from-70% md:mask-l-to-100%">
         <Farmland />
       </div>

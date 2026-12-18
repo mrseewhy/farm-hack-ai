@@ -83,53 +83,87 @@
 :root {
   /* Native controls (textarea, select, scrollbars) follow the active theme. */
   color-scheme: light;
+  --field: #e6f1df;
+  --sunlight: #fffbed;
   --background: #ffffff;
-  --foreground: #18231b;
+  --foreground: #122f24;
   --card: #ffffff;
-  --card-foreground: #18231b;
+  --card-foreground: #122f24;
   --popover: #ffffff;
-  --popover-foreground: #18231b;
-  --primary: #236b45;
+  --popover-foreground: #122f24;
+  --primary: #106445;
   --primary-foreground: #ffffff;
   --secondary: #eef2eb;
-  --secondary-foreground: #18231b;
+  --secondary-foreground: #122f24;
   --muted: #eef2eb;
-  --muted-foreground: #5a675d;
+  --muted-foreground: #506458;
   --accent: #eef2eb;
-  --accent-foreground: #18231b;
-  --border: #dce5dc;
-  --input: #dce5dc;
-  --ring: #236b45;
-  --sidebar: #f7f9f5;
-  --sidebar-foreground: #18231b;
+  --accent-foreground: #122f24;
+  --border: #d9e4d9;
+  --input: #d9e4d9;
+  --ring: #106445;
+  --sidebar: #f6f8f1;
+  --sidebar-foreground: #122f24;
   --sidebar-accent: #e8eee5;
-  --sidebar-accent-foreground: #18231b;
-  --sidebar-border: #dce5dc;
-  --sidebar-ring: #236b45;
+  --sidebar-accent-foreground: #122f24;
+  --sidebar-border: #d9e4d9;
+  --sidebar-ring: #106445;
 }
 .dark {
   color-scheme: dark;
-  --background: #121713;
+  --field: #102d22;
+  --sunlight: #233e2d;
+  --background: #0b211a;
   --foreground: #f1f5ef;
-  --card: #1b241d;
+  --card: #112e23;
   --card-foreground: #f1f5ef;
-  --popover: #1b241d;
+  --popover: #112e23;
   --popover-foreground: #f1f5ef;
-  --primary: #78c99a;
+  --primary: #a3e3ad;
   --primary-foreground: #102016;
   --secondary: #273229;
   --secondary-foreground: #f1f5ef;
   --muted: #273229;
-  --muted-foreground: #a9b7aa;
+  --muted-foreground: #b7cbbf;
   --accent: #273229;
   --accent-foreground: #f1f5ef;
   --border: #344237;
   --input: #344237;
-  --ring: #78c99a;
-  --sidebar: #1b241d;
+  --ring: #a3e3ad;
+  --sidebar: #112e23;
   --sidebar-foreground: #f1f5ef;
   --sidebar-accent: #273229;
   --sidebar-accent-foreground: #f1f5ef;
   --sidebar-border: #344237;
-  --sidebar-ring: #78c99a;
+  --sidebar-ring: #a3e3ad;
+}
+
+/* The same morning light frames the public pages, chat and account screens. */
+.field-sky {
+  background-color: var(--field);
+  background-image: radial-gradient(ellipse at 13% 0%, var(--sunlight), transparent 75%);
+}
+
+.eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  font-size: 0.8125rem;
+  font-weight: 650;
+  letter-spacing: 0.075em;
+  text-transform: uppercase;
+  color: var(--primary);
+}
+
+@layer base {
+  :is(a, button, summary, select, input, textarea):focus-visible {
+    outline: 3px solid var(--ring);
+    outline-offset: 3px;
+  }
+  :is(button, select):enabled {
+    cursor: pointer;
+  }
+  :is(h1, h2, h3) {
+    overflow-wrap: anywhere;
+  }
 }

@@ -27,6 +27,10 @@ const sections = [
     body: "Keep photos focused on the crop. Leave out faces, identity documents and other people’s private information. We use your messages and photos to generate crop guidance. Our Privacy Policy explains how we store questions with IP addresses to enforce the guest limit, who processes your photos and how to manage your records.",
   },
   {
+    title: "Contact and pilot enquiries",
+    body: "Use the web chat for AI guidance. Messages sent to our team by email or WhatsApp are separate from your crop chat. Asking about a paid pilot starts a discussion. It does not enrol your group or create a payment commitment.",
+  },
+  {
     title: "Account security and fair use",
     body: "Keep your password private and sign out on shared devices. Do not access another person’s conversations, bypass usage limits or interfere with the service. If you suspect someone else has used your account, reset your password and contact us.",
   },

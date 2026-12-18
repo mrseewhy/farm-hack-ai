@@ -4,11 +4,11 @@ import { ArrowRight, Plus } from "lucide-react";
 const firstQuestions = [
   {
     title: "Which crops can I ask about?",
-    answer: "You can ask about maize, cassava, pepper, yam, tomatoes and other crops. If your crop isn’t listed in the chat, choose “Other / not sure” and type its name. The detail of the guidance can vary by crop.",
+    answer: "You can ask about maize, cassava, pepper, yam, tomatoes and other crops. If your crop isn’t listed in the chat, choose “Other / not sure” and type its name. Our reference library currently covers tomatoes. For other crops, AI relies on your description, any photo you send and its general knowledge.",
   },
   {
     title: "Do I need an account?",
-    answer: <>You can <Link href="/chat">ask one crop question</Link> without an account. The guest limit applies per IP address. After your first question, you’ll see how to save your conversation and ask follow-up questions with an account.</>,
+    answer: <>You can <Link href="/chat">ask one crop question</Link> without an account. The limit is one question per public IP address, so people on a shared network may share it. Sign in from the same chat within 24 hours to save it and ask follow-up questions.</>,
   },
   {
     title: "Can I ask a question without a photo?",

@@ -1,61 +1,68 @@
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowUpRight } from "lucide-react";
+import { ArrowDown, ArrowUpRight, MessageCircle, Sprout } from "lucide-react";
 import farmer from "@/public/images/tomato-farmer.png";
+import leaf from "@/public/images/yellow-tomato-leaf.png";
 
-const greeting = encodeURIComponent("Hello FarmHack AI, I have a question about my crops.");
-const action =
-  "inline-flex min-h-13 items-center justify-center gap-2 rounded-[10px] px-5 text-[0.9375rem] font-semibold whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-current md:px-4 lg:px-6 lg:text-base";
-
-export function Hero({ whatsappUrl }: { whatsappUrl?: string }) {
+export function Hero() {
   return (
-    <section aria-labelledby="hero-title" className="relative isolate flex min-h-[75svh] flex-col overflow-hidden bg-[#102a1d] text-white">
-      <div className="relative -z-10 min-h-[min(58vw,28svh)] flex-1 md:absolute md:inset-0 md:min-h-0">
-        <Image
-          src={farmer}
-          alt="A Nigerian farmer using her phone beside ripe tomatoes growing on the vine."
-          fill
-          sizes="(max-width: 767px) max(100vw, 90svh), max(100vw, 165svh)"
-          loading="eager"
-          fetchPriority="high"
-          className="object-cover object-[90%_center] md:object-[84%_top]"
-        />
-        <div className="absolute inset-0 bg-linear-to-t from-[#102a1d] via-[#102a1d]/0 via-35% to-transparent md:bg-linear-to-r md:from-[#081d12]/90 md:via-[#081d12]/70 md:via-40% md:to-transparent md:to-70% lg:via-33% lg:to-61%" />
-      </div>
-      <div className="relative mx-auto -mt-4 flex w-full max-w-7xl flex-col items-center px-5 pb-[clamp(1.25rem,calc(12svh-3.25rem),3rem)] text-center sm:px-8 md:mt-0 md:flex-1 md:items-start md:justify-center md:py-10 md:text-left lg:py-16">
-        <h1 id="hero-title" className="text-[clamp(2rem,10vw,3.75rem)] leading-[1.04] font-semibold tracking-[-0.05em] md:text-[clamp(2.75rem,5.35vw,5rem)]">
-          What’s happening <br />
-          <span className="text-[#adf0b8]">to your crops?</span>
-        </h1>
-        <p className="mt-4 max-w-md text-base leading-6 md:mt-5 md:leading-relaxed text-pretty text-white/95 md:max-w-[43%] lg:mt-6 lg:text-lg xl:text-xl">
-          From maize and cassava to tomatoes and peppers, get crop health guidance in English, Yoruba, Hausa or Igbo.
-        </p>
-        <ChatActions whatsappUrl={whatsappUrl} onPhoto />
+    <section aria-labelledby="hero-title" className="field-sky overflow-hidden">
+      <div className="mx-auto grid max-w-7xl items-center gap-9 px-5 pt-10 pb-12 sm:px-8 md:grid-cols-[1.04fr_1fr] md:gap-6 md:py-16 lg:gap-12 lg:py-20">
+        <div className="relative z-10">
+          <p className="eyebrow"><Sprout aria-hidden className="size-5" /> For Nigerian farmers</p>
+          <h1 id="hero-title" className="mt-4 text-[clamp(1.95rem,10vw,4rem)] leading-[1.02] font-semibold tracking-[-0.055em] text-[#103b29] md:text-[clamp(2.45rem,5.05vw,4.32rem)] dark:text-white">
+            What’s happening <br />
+            <span className="text-primary">to your <span className="relative inline-block">crops?
+              <svg aria-hidden viewBox="0 0 220 18" className="absolute top-[95%] left-0 w-full fill-[#ecb346] dark:fill-[#f6d47b]">
+                <path d="M2 13C49 0 166-6 218 11c4 2-1 5-7 4C135 4 69 12 6 17c-6 0-7-2-4-4Z" />
+              </svg>
+            </span></span>
+          </h1>
+          <p className="mt-7 max-w-[29rem] text-base leading-relaxed text-pretty text-[#365548] sm:text-lg lg:mt-9 lg:text-xl dark:text-[#d0e4d7]">
+            Describe what you see or share a photo. Get an initial AI assessment and practical checks in English, Yoruba, Hausa or Igbo.
+          </p>
+          <ChatActions sample />
+        </div>
+        <div className="relative isolate mx-auto w-full max-w-xl pb-5 md:pb-7">
+          <div aria-hidden className="absolute top-[2%] left-[6%] -z-10 aspect-square w-[29%] rounded-full bg-[#f4cc70]" />
+          <div className="relative aspect-[1.27] overflow-hidden rounded-[42%_1.5rem_1.5rem_1.5rem] md:aspect-[1.06] md:rounded-[44%_2rem_2rem_2rem]">
+            <Image src={farmer} alt="A farmer checking her phone beside tomatoes growing on the vine." fill
+              sizes="(min-width: 1280px) 1140px, (min-width: 768px) 98vw, 165vw" loading="eager" fetchPriority="high"
+              className="object-cover object-[94%_center]" />
+          </div>
+          <Link href="/how-it-works" className="group absolute bottom-0 left-3 flex max-w-[calc(100%-1.5rem)] items-center gap-3 rounded-2xl border border-black/5 bg-card p-2.5 pr-4 shadow-[0_12px_32px_-9px_#133d3040] md:-left-5 md:max-w-full lg:-left-8 lg:gap-4 lg:p-3 lg:pr-5 dark:border-white/10">
+            <Image src={leaf} alt="" sizes="72px" className="size-13 shrink-0 rounded-xl object-cover lg:size-17" />
+            <span>
+              <span className="block text-xs font-semibold text-primary">Sample question</span>
+              <span className="mt-1 block max-w-48 text-sm leading-tight font-semibold text-balance lg:text-base">Why are my tomato leaves turning yellow?</span>
+            </span>
+            <ArrowUpRight className="size-5 shrink-0 text-primary transition-transform motion-safe:group-hover:-translate-y-1" aria-hidden />
+          </Link>
+        </div>
       </div>
     </section>
   );
 }
 
-export function ChatActions({ whatsappUrl, onPhoto = false }: { whatsappUrl?: string; onPhoto?: boolean }) {
+export function ChatActions({ sample = false, whatsappUrl }: { sample?: boolean; whatsappUrl?: string }) {
   return (
-    <div className={`mt-7 flex w-full max-w-sm flex-col gap-3 min-[460px]:w-auto min-[460px]:max-w-none min-[460px]:flex-row lg:mt-9 ${onPhoto ? "md:max-lg:flex-col" : ""}`}>
-      <Link href="/chat" className={`${action} ${onPhoto ? "bg-white text-[#184c33] hover:bg-[#e5f5e7]" : "bg-primary text-primary-foreground hover:bg-primary/90"}`}>
-        Ask FarmHack AI <ArrowUpRight aria-hidden className="size-5" />
-      </Link>
-      {whatsappUrl && (
-        <a
-          href={`${whatsappUrl}?text=${greeting}`}
-          target="_blank"
-          rel="noopener noreferrer"
-          className={`${action} border ${onPhoto ? "border-white/70 bg-black/15 hover:bg-white/15" : "border-primary text-primary hover:bg-muted"}`}
-        >
-          <svg aria-hidden viewBox="0 0 24 24" className="size-5" fill="currentColor">
-            <path fillRule="evenodd" d="M12 1a11 11 0 0 0-9.56 16.44L1 23l5.69-1.43A11 11 0 1 0 12 1Zm0 2a9 9 0 1 1-4.95 16.51l-3.26.82.84-3.2A9 9 0 0 1 12 3Z" />
-            <path d="M8.4 6.8c.3 0 .5.1.65.47l1 2.35c.12.3.05.52-.12.74l-.8.98c-.16.18-.12.38.02.6.94 1.52 2.02 2.46 3.62 3.14.26.12.46.08.64-.15l1.08-1.32c.18-.22.4-.25.67-.13l2.27 1.08c.3.15.38.23.36.55-.14 1.8-1.7 2.68-3.22 2.46-3.15-.47-6.1-2.99-7.65-5.65C5.99 10.42 6 8.5 7.43 7.05c.22-.22.49-.25.97-.25Z" />
-          </svg>
-          Chat on WhatsApp
-        </a>
-      )}
+    <div className="mt-6 lg:mt-8">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-2 text-sm min-[350px]:gap-x-4 min-[400px]:gap-x-5 lg:gap-x-6 lg:text-base">
+        <Link href="/chat" className="inline-flex min-h-13 items-center justify-center gap-1.5 rounded-xl bg-primary px-2 min-[350px]:gap-2 min-[350px]:px-3 sm:px-5 font-semibold text-primary-foreground transition-colors hover:bg-primary/90 lg:px-6">
+          Ask FarmHack AI <ArrowUpRight aria-hidden className="size-5" />
+        </Link>
+        {sample && (
+          <a href="#sample-chat" className="inline-flex min-h-11 items-center gap-1 font-semibold text-primary underline-offset-4 hover:underline">
+            See a sample <ArrowDown aria-hidden className="hidden size-4 min-[350px]:block" />
+          </a>
+        )}
+        {whatsappUrl && (
+          <a href={whatsappUrl} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-2 font-semibold text-primary underline-offset-4 hover:underline">
+            <MessageCircle aria-hidden className="size-5" /> Message the team on WhatsApp
+          </a>
+        )}
+      </div>
+      {sample && <p className="mt-3 text-[0.8125rem] leading-5 text-pretty sm:text-sm text-muted-foreground">One guest question per IP address. Sign in for more.</p>}
     </div>
   );
 }

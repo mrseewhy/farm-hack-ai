@@ -1,3 +1,4 @@
+import { CropIcon } from "./crop-icon";
 import { Popover } from "@base-ui/react/popover";
 import {
   Bug, Camera, Carrot, CircleDot, Droplets, Image as Photo, Leaf,
@@ -44,7 +45,7 @@ function Starter({ label, icon: Icon, title, disabled, children }: {
     <Popover.Root>
       <Popover.Trigger
         disabled={disabled}
-        className="inline-flex min-h-10 min-w-0 items-center justify-center gap-1.5 rounded-full border bg-card px-2 text-xs leading-4 min-[360px]:px-2.5 font-medium hover:border-primary/50 hover:bg-accent focus-visible:outline-primary data-popup-open:bg-accent sm:gap-2 sm:px-4 sm:text-sm"
+        className="inline-flex min-h-11 min-w-0 items-center justify-center gap-1.5 rounded-xl border bg-card shadow-xs px-2 text-xs leading-4 min-[360px]:px-2.5 font-medium hover:border-primary/50 hover:bg-accent focus-visible:outline-primary data-popup-open:bg-accent sm:gap-2 sm:px-4 sm:text-sm"
       >
         <Icon className="hidden size-4 shrink-0 text-primary min-[375px]:block" aria-hidden />
         {label}
@@ -70,17 +71,17 @@ export function ChatStarters({ language, plant, disabled, setPlant, addSymptom }
 }) {
   const selected = PLANT_OPTIONS.find(({ value }) => value === plant && value !== "plant");
   return (
-    <div className="mt-3 flex justify-center gap-1.5 sm:mt-5 sm:gap-3">
+    <div className="mt-3 flex justify-center gap-1.5 sm:mt-4 sm:gap-3">
       <Starter disabled={disabled} label={t(selected?.labelKey ?? "chooseCrop", language)} icon={selected?.Icon ?? Sprout} title={t("plantQuestion", language)}>
         <div className="grid grid-cols-2 gap-1">
-          {PLANT_OPTIONS.map(({ value, labelKey, Icon }) => (
+          {PLANT_OPTIONS.map(({ value, labelKey }) => (
             <Popover.Close
               key={value}
               aria-pressed={plant === value}
               onClick={() => setPlant(value)}
-              className="flex min-h-11 items-center gap-2 rounded-lg px-2 text-left hover:bg-muted aria-pressed:bg-muted aria-pressed:text-primary"
+              className="flex min-h-14 items-center gap-2 rounded-lg px-2 text-left hover:bg-muted aria-pressed:bg-muted aria-pressed:text-primary"
             >
-              <Icon className="size-4 shrink-0 text-primary" />{t(labelKey, language)}
+              <CropIcon crop={value} className="size-7 shrink-0" />{t(labelKey, language)}
             </Popover.Close>
           ))}
         </div>

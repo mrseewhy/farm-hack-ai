@@ -5,9 +5,7 @@ import { Footer } from "./footer";
 export { PageHeader } from "./page-header";
 
 export function contactDetails() {
-  // Reserved example address for local previews only. Never use it in production.
-  const email = process.env.FARMHACK_CONTACT_EMAIL?.trim() ||
-    (process.env.NODE_ENV === "development" ? "hello@farmhack.example" : undefined);
+  const email = process.env.FARMHACK_CONTACT_EMAIL?.trim() || undefined;
   const number = process.env.FARMHACK_WHATSAPP_NUMBER?.replace(/[+\s()-]/g, "");
   const whatsappUrl = number && /^[1-9]\d{6,14}$/.test(number)
     ? `https://wa.me/${number}` : undefined;

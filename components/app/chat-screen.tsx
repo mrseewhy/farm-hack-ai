@@ -1,5 +1,6 @@
 "use client";
 
+import { Popover } from "@base-ui/react/popover";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
@@ -23,6 +24,7 @@ import {
 } from "lucide-react";
 import { Farmland } from "@/components/marketing/farmland";
 import { ChatHistory } from "./chat-history";
+import { CropIcon } from "./crop-icon";
 import { ChatStarters } from "./chat-starters";
 import { CompactLayout } from "@/components/marketing/compact-layout";
 import { PlantIllustration } from "@/components/app/plant-illustration";
@@ -107,10 +109,10 @@ function AssessmentRow({
   children: React.ReactNode;
 }) {
   return (
-    <div className="flex gap-2.5">
+    <div className={cn("flex gap-3", tone === "warn" && "rounded-xl bg-amber-500/10 p-3")}>
       <span
         className={cn(
-          "mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full",
+          "flex size-7 shrink-0 items-center justify-center rounded-lg",
           tone === "warn"
             ? "bg-amber-500/15 text-amber-700 dark:text-amber-400"
             : "bg-primary/10 text-primary"
@@ -119,10 +121,10 @@ function AssessmentRow({
         {icon}
       </span>
       <div className="min-w-0 flex-1">
-        <p className="text-xs font-semibold uppercase tracking-wide text-primary">
+        <p className="text-base leading-7 font-semibold text-foreground">
           {title}
         </p>
-        <div className="mt-1 space-y-1 text-sm leading-6 text-foreground/85">
+        <div className="mt-1 space-y-1 text-sm leading-6 text-foreground/90 sm:text-[0.9375rem]">
           {children}
         </div>
       </div>
@@ -138,12 +140,14 @@ type Reminder = {
 
 export function ChatScreen({
   guest,
+  guestRetentionDays,
   name = "",
   initialLanguage,
   conversationId,
   initialConversation,
 }: {
   name?: string;
+  guestRetentionDays?: number;
   guest?: "ready" | "answered" | "used" | "unavailable";
   initialLanguage: Language | null | undefined;
   conversationId?: number;
@@ -688,7 +692,18 @@ export function ChatScreen({
                       {t("imageNotExamined", language)}
                     </div>
                   )}
-                <div className="space-y-3">
+                <div className="mb-5 flex flex-wrap items-center justify-between gap-2 border-b pb-4">
+                  <span className="inline-flex items-center gap-2 font-heading text-lg font-semibold">
+                    <Image src="/brand/icon-192.png" alt="" width={28} height={28} className="rounded-lg" />
+                    FarmHack AI
+                  </span>
+                  <span className={cn("rounded-lg px-2 py-1 text-xs font-semibold",
+                    message.assessment.uncertainty.level === "low" ? "bg-muted text-foreground" : "bg-amber-100 text-amber-950 dark:bg-amber-950 dark:text-amber-100"
+                  )}>
+                    {t("uncertainty", language)} · {t(message.assessment.uncertainty.level, language)}
+                  </span>
+                </div>
+                <div className="space-y-5">
                   {message.assessment.immediateActions.length > 0 && (
                     <AssessmentRow
                       icon={<ListChecks className="size-3.5" />}
@@ -765,21 +780,18 @@ export function ChatScreen({
                     </AssessmentRow>
                   </div>
                 )}
-                {message.assessment.uncertainty.level !== "low" && (
+                {message.assessment.uncertainty.reason && (
                   <div className="mt-2">
                     <AssessmentRow
                       icon={<Info className="size-3.5" />}
                       title={t("uncertainty", language)}
-                      tone="warn"
+                      tone={message.assessment.uncertainty.level === "low" ? "default" : "warn"}
                     >
-                      <p>
-                        {t(message.assessment.uncertainty.level, language)} —{" "}
-                        {message.assessment.uncertainty.reason}
-                      </p>
+                      <p>{message.assessment.uncertainty.reason}</p>
                     </AssessmentRow>
                   </div>
                 )}
-                <p className="mt-5 border-t pt-4 text-xs leading-5 text-muted-foreground">
+                <p className="mt-5 border-t pt-4 text-sm leading-6 text-muted-foreground">
                   {t("limitationsNotice", language)}
                 </p>
                 {!guest && !message.feedbackSubmitted &&
@@ -886,8 +898,8 @@ export function ChatScreen({
   const followUp = guest === "answered";
   const composer = (
     <div className={cn(
-      "border bg-card p-3 shadow-[0_8px_32px_-12px_rgba(18,65,37,0.17)] focus-within:border-primary/70 focus-within:ring-2 focus-within:ring-primary/10",
-      starting ? "rounded-3xl border-primary/25 sm:p-4" : "rounded-2xl",
+      "border bg-card p-3 shadow-[0_12px_40px_-14px_rgba(18,65,37,0.2)] focus-within:border-primary/70 focus-within:ring-2 focus-within:ring-primary/10",
+      starting ? "rounded-3xl border-primary/20 sm:p-4" : "rounded-2xl",
       followUp && "flex items-center gap-2 p-2",
       activeChat && "rounded-3xl border-primary/25 p-2 sm:grid sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:gap-x-2"
     )}>
@@ -946,7 +958,7 @@ export function ChatScreen({
             <Button
               variant="ghost"
               size="icon"
-              className={starting ? "h-10 w-auto gap-2 rounded-full bg-muted px-3 text-primary" : "size-11 rounded-full bg-muted text-primary"}
+              className={starting ? "h-11 w-auto gap-2 rounded-xl bg-muted px-3 text-primary" : "size-11 rounded-full bg-muted text-primary"}
               aria-label={t("attachPhoto", language)}
               title={t("attachPhoto", language)}
               onClick={() => fileRef.current?.click()}
@@ -977,7 +989,7 @@ export function ChatScreen({
                 }
               }}
               className={cn(
-                "rounded-lg bg-transparent px-2 py-2 text-xs font-medium text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 disabled:pointer-events-none",
+                "min-h-11 rounded-lg bg-card px-1.5 py-2 text-sm font-medium text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 disabled:pointer-events-none",
                 sending && "disabled:opacity-50 disabled:pointer-events-none"
               )}
               disabled={!hydrated || sending}
@@ -995,7 +1007,7 @@ export function ChatScreen({
           aria-label={t("sendMessage", language)}
           disabled={!hydrated || (!draft.trim() && !uploadingFile) || sending}
           onClick={sendMessage}
-          className="size-10 rounded-full"
+          className="size-11 rounded-full"
         >
           <ArrowUp className="size-5" />
         </Button>
@@ -1005,10 +1017,8 @@ export function ChatScreen({
 
   return (
     <CompactLayout chat navigationAction={historyDrawer}>
-      <div className={cn("relative isolate flex min-w-0 flex-1", !guest && (
-        starting ? "bg-[#e9f3e4] dark:bg-[#123526]" : "bg-[#f3f7f1] dark:bg-background"
-      ))}>
-        {!guest && starting && (
+      <div className={cn("relative isolate flex min-w-0 flex-1", starting ? "field-sky" : "bg-sidebar dark:bg-background")}>
+        {starting && (
           <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 -z-10 overflow-hidden">
             <Farmland behindChat />
           </div>
@@ -1072,20 +1082,40 @@ export function ChatScreen({
               {starting ? (
                 <div className={cn(
                   "mx-auto my-auto w-full max-w-3xl shrink-0 px-4 py-3 sm:px-6 [@media(max-height:575px)]:py-1",
-                  !guest && "[@media(min-height:640px)]:pb-[clamp(3rem,11dvh,7rem)]"
+                  "[@media(min-height:640px)]:pb-[clamp(3rem,11dvh,7rem)]"
                 )}>
                   <header className="mb-[clamp(1rem,3.5dvh,2rem)] [@media(max-height:575px)]:mb-3 text-center">
-                    {guest && <PlantIllustration className="mx-auto mb-4 hidden h-20 w-28 [@media(min-height:760px)]:block" />}
+                    <div aria-hidden className="mx-auto mb-4 hidden items-end justify-center -space-x-1 [@media(min-height:760px)]:flex">
+                      <CropIcon crop="tomato" className="size-10 -rotate-12" />
+                      <CropIcon crop="maize" className="size-14 -rotate-12" />
+                      <CropIcon crop="pepper" className="size-10 rotate-12" />
+                    </div>
                     <h1 className={cn(
                       "font-semibold tracking-[-0.04em] text-balance [@media(max-height:575px)]:text-2xl",
-                      guest ? "text-[clamp(1.625rem,4vw,2.75rem)]" : "text-[clamp(2rem,3.5vw,3rem)] text-[#103b29] dark:text-white",
+                      "text-[clamp(1.875rem,3.5vw,3rem)] text-[#103b29] dark:text-white",
                       "leading-[1.12]"
                     )}>
                       {t("whatIsHappening", language)}
                     </h1>
-                    <p className={cn("mt-2 text-sm text-balance text-muted-foreground sm:mt-3 sm:text-base", !guest && "text-[#375445] dark:text-[#d4e9dc]")}>
-                      {t(guest ? "guestTrial" : "describeSigns", language)}
-                    </p>
+                    <div className="mt-2 flex flex-wrap items-center justify-center gap-x-3 text-sm text-[#375445] sm:text-base dark:text-[#d4e9dc]">
+                      <p>{t(guest ? "guestTrial" : "describeSigns", language)}</p>
+                      {guest && guestRetentionDays !== undefined && (
+                        <Popover.Root>
+                          <Popover.Trigger className="inline-flex min-h-9 items-center gap-1.5 text-sm font-medium text-primary underline underline-offset-4">
+                            <Info className="size-4" aria-hidden />{t("privacy", language)}
+                          </Popover.Trigger>
+                          <Popover.Portal>
+                            <Popover.Positioner collisionPadding={12} sideOffset={6} className="z-50">
+                              <Popover.Popup className="max-h-(--available-height) w-96 max-w-[calc(100vw-1.5rem)] space-y-3 overflow-y-auto rounded-2xl border bg-popover p-5 text-sm leading-relaxed text-popover-foreground shadow-xl">
+                                <Popover.Title className="text-lg font-semibold">{t("privacyGuest", language)}</Popover.Title>
+                                <p>{t("guestPrivacy", language).replace("{chat}", String(guestRetentionDays))}</p>
+                                <Link href="/privacy" target="_blank" rel="noopener" className="font-semibold text-primary underline">{t("privacy", language)}</Link>
+                              </Popover.Popup>
+                            </Popover.Positioner>
+                          </Popover.Portal>
+                        </Popover.Root>
+                      )}
+                    </div>
                   </header>
                   {composer}
                   <ChatStarters

@@ -1,3 +1,4 @@
+import { retentionDaysFromEnv } from "@/lib/retention";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
@@ -27,5 +28,5 @@ export default async function ChatPage() {
       />
     );
   }
-  return <ChatScreen key={guest.state} guest={guest.state} initialLanguage={null} />;
+  return <ChatScreen key={guest.state} guest={guest.state} guestRetentionDays={retentionDaysFromEnv().conversations} initialLanguage={null} />;
 }

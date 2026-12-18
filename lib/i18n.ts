@@ -10,6 +10,8 @@ import { type Language } from "@/lib/preferences";
  */
 const translations: Record<Language, Record<string, string>> = {
   English: {
+    enquiryTitle: "Contact and pilot enquiries",
+    enquiryPrivacy: "You can draft a message on the Contact page. Opening it in email or WhatsApp shares the draft with that service. Our team receives the message when you send it. Your web chat history and crop photos stay separate.",
     guestInvitation: "Sign in or create an account to keep chatting.",
     followUpPlaceholder: "Ask a follow-up question…",
     resumeChat: "We’ll save this chat to your account and take you back to your answer.",
@@ -58,6 +60,7 @@ const translations: Record<Language, Record<string, string>> = {
     resetSent: "If the address has an account, check your email for a reset link.",
     resetInvalid: "This link has expired or is invalid. Request another link.",
     mailOff: "Password recovery by email is currently unavailable.",
+    low: "Low",
     medium: "Medium",
     high: "High",
     appName: "FarmHack AI",
@@ -67,7 +70,7 @@ const translations: Record<Language, Record<string, string>> = {
     heroEyebrow: "For healthier harvests",
     heroTitle: "Your crop history in one place.",
     heroSubtitle:
-      "Revisit photos and advice from earlier chats, then ask a follow-up as your crops grow.",
+      "Compare photos, revisit the checks suggested by AI and add an update to a saved conversation.",
     heroFooter: "Built for Nigerian farmers",
     welcomeBack: "Welcome back",
     getStarted: "Get started",
@@ -189,7 +192,7 @@ const translations: Record<Language, Record<string, string>> = {
     tipAffectedPart: "Affected part — close-up of the damaged area",
     tipGoodLighting: "Good lighting — natural light, no flash",
     limitationsNotice:
-      "This is preliminary AI guidance, not a confirmed diagnosis. Confirm important decisions with a local agricultural extension worker.",
+      "AI can suggest possible causes, but it can’t confirm a diagnosis. Check important decisions with a local agricultural extension worker.",
 
     // Sources (citations attached to an assessment)
     sourcesTitle: "Sources for this guidance",
@@ -211,7 +214,7 @@ const translations: Record<Language, Record<string, string>> = {
     // Follow-up reminders
     reminderTitle: "Did the advice help your crop?",
     reminderBody:
-      "You asked about a crop problem a few days ago. Sharing what happened helps you get better advice and helps other farmers.",
+      "You asked about a crop problem a few days ago. Update the conversation so you can track what changed.",
     reminderAction: "Share an update",
     reminderDismiss: "Not now",
 
@@ -221,6 +224,8 @@ const translations: Record<Language, Record<string, string>> = {
   },
 
   Yoruba: {
+    enquiryTitle: "Fífi ìránṣẹ́ sí wa",
+    enquiryPrivacy: "O lè kọ ìránṣẹ́ sí ojú ìwé Contact. Bí o bá ṣí i nínú ímeèlì tàbí WhatsApp, iṣẹ́ náà yóò rí ohun tí o kọ. Ẹgbẹ́ wa yóò gba ìránṣẹ́ náà nígbà tí o bá fi ránṣẹ́. Àwọn ìjíròrò àti fọ́tò ohun ọ̀gbìn rẹ lórí wẹ́ẹ̀bù yàtọ̀ sí i.",
     guestInvitation: "Wọlé tàbí ṣẹ̀dá àkọọ́lẹ̀ láti bá ìjíròrò lọ.",
     followUpPlaceholder: "Béèrè ìbéèrè míì…",
     resumeChat: "A ó fi ìjíròrò yìí pamọ́ sínú àkọọ́lẹ̀ rẹ, a ó sì mú ọ padà sí èsì rẹ.",
@@ -269,6 +274,7 @@ const translations: Record<Language, Record<string, string>> = {
     resetSent: "Tí àkáǹtì bá wà, yẹ ímeèlì rẹ wò fún ìjápọ̀ náà.",
     resetInvalid: "Ìjápọ̀ yìí kò wúlò mọ́. Béèrè fún òmíràn.",
     mailOff: "Ìmúpadàbọ̀sípò nípasẹ̀ ímeèlì kò tíì sí.",
+    low: "Kéré",
     medium: "Àárín",
     high: "Gíga",
     appName: "FarmHack AI",
@@ -435,6 +441,8 @@ const translations: Record<Language, Record<string, string>> = {
   },
 
   Hausa: {
+    enquiryTitle: "Tuntuɓar mu",
+    enquiryPrivacy: "Za ka iya rubuta saƙo a shafin Contact. Idan ka buɗe shi a imel ko WhatsApp, wannan manhajar za ta karɓi rubutun. Ƙungiyarmu za ta karɓi saƙon idan ka aika shi. Tattaunawarka da hotunan amfanin gona a shafin yanar gizo suna nan dabam.",
     guestInvitation: "Shiga ko ka ƙirƙiri asusu don ci gaba da tattaunawa.",
     followUpPlaceholder: "Yi wata tambaya…",
     resumeChat: "Za mu adana wannan hira a asusunka, mu kuma mayar da kai ga amsarka.",
@@ -483,6 +491,7 @@ const translations: Record<Language, Record<string, string>> = {
     resetSent: "Idan akwai asusu, duba imel ɗinka don hanyar sauyawa.",
     resetInvalid: "Wannan hanyar ba ta aiki. Nemi wata.",
     mailOff: "Ba a shirya sauya kalmar sirri ta imel ba tukuna.",
+    low: "Ƙasa",
     medium: "Matsakaici",
     high: "Mai yawa",
     appName: "FarmHack AI",
@@ -647,6 +656,8 @@ const translations: Record<Language, Record<string, string>> = {
   },
 
   Igbo: {
+    enquiryTitle: "Ịkpọtụrụ anyị",
+    enquiryPrivacy: "Ị nwere ike ide ozi na peeji Contact. Ọ bụrụ na ị mepee ya n’ime ozi ịntanetị ma ọ bụ WhatsApp, ngwa ahụ ga-enweta ihe i dere. Ndị otu anyị ga-enweta ozi ahụ mgbe i zipụrụ ya. Mkparịta ụka na foto ihe ubi gị na webụsaịtị dị iche na ya.",
     guestInvitation: "Banye ma ọ bụ mepee akaụntụ ka ị gaa n’ihu na mkparịta ụka.",
     followUpPlaceholder: "Jụọ ajụjụ ọzọ…",
     resumeChat: "Anyị ga-echekwa mkparịta ụka a n’akaụntụ gị ma weghachite gị n’azịza gị.",
@@ -695,6 +706,7 @@ const translations: Record<Language, Record<string, string>> = {
     resetSent: "Ọ bụrụ na akaụntụ dị, lelee email gị maka njikọ.",
     resetInvalid: "Njikọ a adịghịzi irè. Rịọ maka nke ọzọ.",
     mailOff: "Iweghachi akaụntụ site na email adịghị ugbu a.",
+    low: "Obere",
     medium: "Ọkara",
     high: "Elu",
     appName: "FarmHack AI",

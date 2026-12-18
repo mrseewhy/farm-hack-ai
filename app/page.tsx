@@ -2,23 +2,22 @@ import type { Metadata } from "next";
 import { Site, contactDetails } from "@/components/marketing/site";
 import { Hero, ChatActions } from "@/components/marketing/hero";
 import { CropProblem } from "@/components/marketing/crop-problem";
-import { CropSupport, SampleQuestions, FarmingCommunities } from "@/components/marketing/home-overview";
+import { SampleQuestions, FarmingCommunities } from "@/components/marketing/home-overview";
 import { Questions } from "@/components/marketing/questions";
 import { Farmland } from "@/components/marketing/farmland";
 
 export const metadata: Metadata = {
   title: "FarmHack AI | Crop health guidance for Nigerian farmers",
-  description: "Describe a crop problem or share a photo. Explore possible causes and what to check next in English, Yoruba, Hausa or Igbo.",
+  description: "Get an initial AI assessment of a crop problem in English, Yoruba, Hausa or Igbo. Share symptoms or a photo, or explore a pilot for your farmer group.",
 };
 
 export default function Home() {
   const { whatsappUrl } = contactDetails();
   return (
     <Site>
-      <Hero whatsappUrl={whatsappUrl} />
-      <CropSupport />
-      <CropProblem />
+      <Hero />
       <SampleQuestions />
+      <CropProblem />
       <FarmingCommunities />
       <Questions />
       <section aria-labelledby="ask-title" className="flex flex-col items-center mx-auto max-w-7xl px-5 pt-14 text-center sm:pt-20">
@@ -26,7 +25,7 @@ export default function Home() {
           What have you noticed <span className="text-primary">on your farm?</span>
         </h2>
         <p className="mt-5 max-w-lg text-pretty text-muted-foreground sm:text-lg">
-          Start with the name of your crop and the first change you saw.
+          Name your crop and describe the first change you saw. You can ask one question as a guest.
         </p>
         <ChatActions whatsappUrl={whatsappUrl} />
       </section>

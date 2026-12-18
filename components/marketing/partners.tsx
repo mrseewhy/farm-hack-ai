@@ -30,10 +30,10 @@ export function Partners() {
     <>
       <section className={`${section} grid items-center gap-8 md:grid-cols-2 lg:gap-16 xl:gap-24`}>
         <div>
-          <p className="mb-4 text-sm font-semibold text-primary">Local pilot programme</p>
-          <h2 className={heading}>Start with the crops <span className="text-primary">your members grow.</span></h2>
-          <p className={`${body} mt-5`}>A grower brings a damaged maize leaf to your cooperative. By the end of the week, three more growers have asked about the same problem. How do you record what each farmer saw and find out what helped?</p>
-          <p className={`${body} mt-4`}>We’re inviting organisations in Nigeria to plan a paid pilot around the crops they know best. The aim is to help farmers document each problem, get an initial assessment and know when to involve a local professional.</p>
+          <p className="eyebrow mb-4">Seeking pilot partners</p>
+          <h2 className={heading}>Help test a local <span className="text-primary">crop health clinic.</span></h2>
+          <p className={`${body} mt-5`}>We’re inviting Nigerian cooperatives, agro-dealers and agricultural professionals to plan a paid pilot for one crop in one area.</p>
+          <p className={`${body} mt-4`}>Farmers would document a problem by phone. A local professional would review selected cases, decide when a field visit is needed and check back with growers. We’ll agree on staffing, costs and consent before anyone takes part.</p>
           <Link href="/contact?topic=pilot" className={`${action} mt-7`}>Discuss a pilot <ArrowRight aria-hidden className="size-5" /></Link>
         </div>
         <Image
@@ -41,14 +41,14 @@ export function Partners() {
           loading="eager"
           alt="A grower and an agricultural adviser examining a leaf together in a maize field."
           sizes="(min-width: 1280px) 560px, (min-width: 768px) 46vw, 100vw"
-          className="aspect-[5/4] w-full rounded-2xl object-cover md:aspect-[4/5] xl:aspect-square"
+          className="aspect-[5/4] w-full rounded-[1.5rem_1.5rem_34%_1.5rem] object-cover md:aspect-[4/5] xl:aspect-square"
         />
       </section>
       <section className="bg-sidebar">
         <div className={`${section} grid gap-9 lg:grid-cols-[0.72fr_1.28fr] lg:gap-20`}>
           <div>
             <h2 className={heading}>Where you can contribute</h2>
-            <p className={`${body} mt-5`}>FarmHack AI provides the chat, photo assessment and follow-up tools. Local partners bring knowledge of the crops, language and growing conditions.</p>
+            <p className={`${body} mt-5`}>FarmHack AI already offers AI replies, optional photos and saved chats. We need partners to test professional review and field follow-up in local growing conditions.</p>
             <Link href="/contact?topic=expertise" className={`${textLink} mt-4`}>Offer your expertise <ArrowRight aria-hidden className="size-4" /></Link>
           </div>
           <div className="divide-y border-y">

@@ -15,6 +15,14 @@ The mark forms an F from a curved stem and a separate leaf. A tapered cut throug
 - For small or square placements, use [the mark](public/brand/farmhack-mark.svg) or [the reversed mark](public/brand/farmhack-dark-mark.svg). The green tile in [profile.png](public/brand/profile.png) includes space for a circular WhatsApp crop. Use the 192px and 512px exports for app icons.
 - The second leaf uses `#60AE54` on light surfaces and `#BBF47E` on dark surfaces. Reserve these accents for the symbol. Text and controls use the semantic palette below.
 
+## Public pages and chat
+
+- Lead with the crop question and the guest allowance. Link to both the live web chat and clearly labelled examples. Keep the language switch and sample crop choices independent of real chat usage.
+- Use the warm field background on the homepage, interior headers, accounts and new chats. Pair the farmer photograph with the yellow leaf example. Use the maize field visit for partner outreach.
+- Reuse the small crop illustrations in sample questions and the crop picker. Keep the crop name visible alongside each illustration.
+- Show the uncertainty level at the start of each assessment, the reason in the answer and local escalation advice in a distinct section. Keep professional consultations and field follow-up framed as pilot proposals.
+- WhatsApp is a team contact link when configured. Web chat handles AI assessments.
+
 ## Foundation
 
 - **Framework:** Next.js, Tailwind CSS, shadcn/ui.
@@ -27,18 +35,18 @@ The mark forms an F from a curved stem and a separate leaf. A tapered cut throug
 
 ## Semantic colour tokens
 
-Use shadcn/ui CSS-variable tokens so components work in both themes. Starting palette, subject to visual review:
+Use shadcn/ui CSS-variable tokens so components work in both themes. The active palette comes from `app/globals.css`.
 
 | Token | Light | Dark | Use |
 | --- | --- | --- | --- |
-| `background` | `#FFFFFF` | `#121713` | Chat canvas |
-| `foreground` | `#18231B` | `#F1F5EF` | Primary text |
-| `card` | `#F7F9F5` | `#1B241D` | Sidebar and surfaces |
+| `background` | `#FFFFFF` | `#0B211A` | Chat canvas |
+| `foreground` | `#122F24` | `#F1F5EF` | Primary text |
+| `card` | `#FFFFFF` | `#112E23` | Sidebar and surfaces |
 | `muted` | `#EEF2EB` | `#273229` | Hover and secondary surfaces |
-| `muted-foreground` | `#5A675D` | `#A9B7AA` | Secondary text |
-| `primary` | `#236B45` | `#78C99A` | Send and active controls |
+| `muted-foreground` | `#506458` | `#B7CBBF` | Secondary text |
+| `primary` | `#106445` | `#A3E3AD` | Send and active controls |
 | `primary-foreground` | `#FFFFFF` | `#102016` | Text on primary |
-| `border` | `#DCE5DC` | `#344237` | Dividers and inputs |
+| `border` | `#D9E4D9` | `#344237` | Dividers and inputs |
 | `destructive` | `#B42318` | `#F97066` | Errors and deletion |
 
 Meet WCAG AA contrast for actual text sizes; adjust token values if testing finds a failure. Use colour and text/icon together for states.
@@ -105,7 +113,7 @@ Use shadcn/ui components as the base, then style with project tokens:
 
 ## States and copy
 
-- **Empty chat:** short prompt such as “What is happening with your tomato plants?” plus concise photo guidance.
+- **Empty chat:** short prompt such as “What’s happening to your crops?” plus concise photo guidance.
 - **Uploading:** visible progress or pending state; prevent duplicate submission.
 - **Thinking:** non-jarring loading indicator and status text.
 - **Uncertain result:** say what is visible, what is only a possibility, and what extra information would help.

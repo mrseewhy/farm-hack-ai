@@ -1,5 +1,6 @@
 "use client";
 
+import { useHydrated } from "@/lib/use-hydrated";
 import { Children, isValidElement, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { Search, X } from "lucide-react";
@@ -13,6 +14,7 @@ function answerText(value: ReactNode): string {
 }
 
 export function FAQBrowser({ whatsappUrl, limit }: { whatsappUrl?: string; limit: number }) {
+  const hydrated = useHydrated();
   const [search, setSearch] = useState("");
   const [topic, setTopic] = useState("All topics");
   const sections = [
@@ -20,6 +22,10 @@ export function FAQBrowser({ whatsappUrl, limit }: { whatsappUrl?: string; limit
       name: "Getting started",
       items: [
         ...firstQuestions,
+        {
+          title: "What does it cost to ask a question?",
+          answer: <>The web chat doesn’t ask for payment. Your usual data charges apply. We discuss costs for a <Link href="/partners">group pilot</Link> separately with the organisation sponsoring it.</>,
+        },
         {
           title: "Can I use my own language?",
           answer: "Yes. Use the language selector beside the message box to choose English, Yoruba, Hausa or Igbo. You can also save your preferred language in Profile & settings. If a term is unfamiliar, describe what you see in your own words.",
@@ -30,7 +36,7 @@ export function FAQBrowser({ whatsappUrl, limit }: { whatsappUrl?: string; limit
         },
         ...(whatsappUrl ? [{
           title: "Can I continue my website chat on WhatsApp?",
-          answer: <>The two conversations are separate. When you <a href={whatsappUrl}>open WhatsApp</a>, include the crop name and the details you want to share. Your website chat history and photos stay on the website.</>,
+          answer: <>No. <a href={whatsappUrl}>Message the team on WhatsApp</a> for enquiries. To get an AI reply or continue a crop question, use <Link href="/chat">the web chat</Link>. Your saved messages and photos don’t transfer to WhatsApp.</>,
         }] : []),
       ],
     },
@@ -47,7 +53,7 @@ export function FAQBrowser({ whatsappUrl, limit }: { whatsappUrl?: string; limit
         },
         {
           title: "Does an agricultural expert check every answer?",
-          answer: "No. AI generates the initial assessment. A possible cause is a lead to investigate. If the damage is spreading, the cause is unclear or you’re considering a chemical treatment, speak with a qualified local agricultural professional.",
+          answer: "No. AI generates the initial assessment. The proposed pilot would test expert review of selected cases. If the damage is spreading, the cause is unclear or you’re considering a chemical treatment, speak with a qualified local agricultural professional.",
         },
         {
           title: "What does high uncertainty mean?",
@@ -117,18 +123,18 @@ export function FAQBrowser({ whatsappUrl, limit }: { whatsappUrl?: string; limit
   const count = results.reduce((sum, group) => sum + group.items.length, 0);
 
   return (
-    <div className="mx-auto grid max-w-7xl items-start gap-9 px-5 py-12 sm:px-8 sm:py-16 lg:grid-cols-[19rem_1fr] lg:gap-16 xl:gap-24">
-      <div className="lg:sticky lg:top-28">
+    <div className="mx-auto grid max-w-7xl items-start gap-9 px-5 py-12 sm:px-8 sm:py-16 lg:grid-cols-[21rem_1fr] lg:gap-16 xl:gap-24">
+      <div className="rounded-2xl border bg-sidebar p-4 sm:p-6 lg:sticky lg:top-28">
         <label htmlFor="search-help" className="font-heading text-xl font-semibold">Search the FAQs</label>
         <div className="relative mt-3">
           <Search aria-hidden className="absolute top-4 left-4 size-5 text-muted-foreground" />
-          <input id="search-help" value={search} onChange={event => setSearch(event.target.value)}
+          <input disabled={!hydrated} id="search-help" value={search} onChange={event => setSearch(event.target.value)}
             placeholder="Try “photo” or “guest”" className="h-13 w-full rounded-xl border bg-background px-12 focus-visible:outline-2 focus-visible:outline-primary" />
           {search && <button type="button" aria-label="Clear search" className="absolute top-1 right-1 grid size-11 place-items-center" onClick={() => setSearch("")}><X className="size-5" /></button>}
         </div>
         <div className="mt-5 flex flex-wrap gap-2 lg:flex-col" role="group" aria-label="Filter by topic">
           {["All topics", ...sections.map(s => s.name)].map(name => (
-            <button type="button" key={name} aria-pressed={topic === name} onClick={() => setTopic(name)}
+            <button type="button" disabled={!hydrated} key={name} aria-pressed={topic === name} onClick={() => setTopic(name)}
               className="min-h-11 rounded-lg border px-3 text-left text-sm font-medium hover:bg-muted aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground lg:border-transparent lg:text-base">
               {name}
             </button>

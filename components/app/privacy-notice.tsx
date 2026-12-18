@@ -21,6 +21,7 @@ export function PrivacyNotice({
       .replace("{chat}", String(days.conversations))
       .replace("{metrics}", String(days.telemetry))
       .replace("{errors}", String(days.errors))],
+    ["enquiryTitle", t("enquiryPrivacy", language)],
     ["privacyControl", t("dataChoices", language)],
   ];
   return (

@@ -191,7 +191,8 @@ test("large phone photos fit the upload envelope and invalid files keep the draf
   await expect(page.getByText(/test crop photo was attached/i)).toBeVisible();
   // Chromium may omit multipart data from Playwright's request body.
   // Verify the exact bytes received by the local storage adapter instead.
-  const src = await page.locator("main img").getAttribute("src");
+  const cropPhoto = page.getByRole("img", { name: "Crop photo", exact: true });
+  const src = await cropPhoto.getAttribute("src");
   const url = new URL(src!, page.url());
   const asset = url.searchParams.get("url") ?? url.pathname;
   expect(asset).toMatch(/^\/e2e-uploads\/[a-f0-9-]+\.jpg$/);
@@ -201,7 +202,7 @@ test("large phone photos fit the upload envelope and invalid files keep the draf
   expect(metadata.format).toBe("jpeg");
   expect(metadata.width).toBe(1600);
   await page.reload();
-  await expect(page.locator("main img")).toHaveCount(1);
+  await expect(cropPhoto).toHaveCount(1);
 });
 
 test("signed-in chat keeps history and account controls accessible on desktop and mobile", async ({ page }) => {
