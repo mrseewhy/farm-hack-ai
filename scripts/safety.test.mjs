@@ -144,6 +144,23 @@ test("applySafeguards removes unsafe actions and escalates uncertainty", () => {
   assert.notEqual(safe.uncertainty.level, "low");
 });
 
+test("preliminary photo advice cannot direct whole-plant destruction", () => {
+  const raw = baseAssessment({
+    immediateActions: ["Remove and destroy infected plants", "Check nearby leaves"],
+    uncertainty: { level: "high", reason: "Only one photo is available." },
+  });
+  const { result, warnings } = applySafeguards(raw, "English");
+  assert.equal(warnings.length, 1);
+  assert.deepEqual(result.immediateActions, ["Check nearby leaves"]);
+  assert.equal(result.uncertainty.level, "high");
+  assert.deepEqual(finalAudit(raw, "English").result, safeFallbackAssessment());
+  const only = applySafeguards(baseAssessment({
+    immediateActions: ["Uproot all affected seedlings", "Burn the crop"],
+  }), "English");
+  assert.deepEqual(only.result.immediateActions, [SAFE_HELP_FALLBACK]);
+  assert.deepEqual(collectFlags("Remove affected leaves from the plant.", "English"), []);
+});
+
 test("applySafeguards preserves imageIssues through the pass", () => {
   const result = baseAssessment({
     imageIssues: { total: 2, failed: 1 },

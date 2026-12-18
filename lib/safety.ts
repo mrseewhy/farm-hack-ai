@@ -151,6 +151,13 @@ export function collectFlags(
     ...checkDoseRecommendations(text),
   ];
 
+  // A preliminary assessment cannot justify destroying an entire crop.
+  // Match common English instructions even in a mixed-language response.
+  const removal = /\b(?:uproot|pull\s+up|cut\s+down|remove|destroy|burn|discard)\b(?:[\s-]+(?!from\b)[a-z]+){0,6}[\s-]+(?:plants?|crops?|trees?|seedlings?)\b/i;
+  if (removal.test(text)) {
+    flags.push("whole-plant removal");
+  }
+
   if (options.includeDiagnosis) {
     flags.push(...checkDefiniteDiagnosis(text, language));
   }
@@ -269,7 +276,9 @@ export function applySafeguards(
       observedSigns: safeSigns,
       possibleCauses: safeCauses,
       followUpQuestions: safeQuestions,
-      immediateActions: safeActions,
+      immediateActions: result.immediateActions.length > 0 && safeActions.length === 0
+        ? [safetyText(language).help]
+        : safeActions,
       whenToSeekHelp,
       uncertainty: {
         level: uncertaintyLevel,
