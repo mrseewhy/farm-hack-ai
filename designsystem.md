@@ -47,7 +47,7 @@ Meet WCAG AA contrast for actual text sizes; adjust token values if testing find
 
 ### Authentication
 
-- `/login` and `/signup` use a centred form panel on a plain background; no marketing content.
+- `/login` and `/signup` share the illustrated account layout with `/forgot-password` and `/reset-password`. Keep the form first on narrow screens.
 - Form width around 400px on desktop, full-width with safe padding on mobile.
 - Each screen includes page title, labelled inputs, primary submit button, error area, and a clear link to the other auth screen.
 - Signup includes a preferred language selector for English, Yoruba, Hausa, and Igbo.

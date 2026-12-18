@@ -1,11 +1,13 @@
 /** The foreground meets the footer. Keep the artwork wide enough for the rows on small screens. */
-export function Farmland() {
+export function Farmland({ behindForm = false }: { behindForm?: boolean }) {
   return (
     <div aria-hidden className="mt-10 -mb-px flex justify-center overflow-hidden sm:mt-12">
       <svg viewBox="0 0 1440 190" className="block w-full min-w-[136%] shrink-0 sm:min-w-[820px]" fill="none">
-        <circle cx="963" cy="103" r="57" fill="#f2ce72" className="dark:opacity-80" />
-        <g stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" className="text-primary">
-          <path d="M816 57q9 -2 15 5q5 -9 15 -10M860 33q6 0 10 4q3 -6 10 -7M884 59q6 -1 11 4q4 -7 10 -7" />
+        <g className={behindForm ? "lg:-translate-x-76" : undefined}>
+          <circle cx="963" cy="103" r="57" fill="#f2ce72" className="dark:opacity-80" />
+          <g stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" className="text-primary">
+            <path d="M816 57q9 -2 15 5q5 -9 15 -10M860 33q6 0 10 4q3 -6 10 -7M884 59q6 -1 11 4q4 -7 10 -7" />
+          </g>
         </g>
         <path d="M0 98Q140 42 325 79T663 99Q835 54 993 93T1240 91T1440 52V190H0Z" fill="#c9dbc0" className="dark:fill-[#344c39]" />
         <path d="M0 72Q151 74 335 114T709 112Q895 92 1105 119Q1280 51 1440 70V190H0Z" fill="#94b78b" className="dark:fill-[#2a513c]" />

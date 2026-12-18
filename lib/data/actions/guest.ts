@@ -3,9 +3,9 @@
 import { redirect, RedirectType } from "next/navigation";
 import { randomBytes } from "node:crypto";
 import { cookies, headers } from "next/headers";
-import { and, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { auth } from "@/lib/auth";
-import { db, conversations, assessmentJobs } from "@/lib/data/dal";
+import { db, conversations } from "@/lib/data/dal";
 import { assessmentUsage, guestPrompts } from "@/lib/data/dal/schema";
 import { createMessageSchema } from "@/lib/data/validation/chat";
 import { guestIp } from "@/lib/guest-ip";
@@ -71,29 +71,5 @@ export async function askGuest(form: FormData) {
   } catch {
     console.error("Guest assessment could not finish");
   }
-  redirect("/signup?from=chat", RedirectType.replace);
-}
-
-// Explicit continuation after signup/login. No client-supplied conversation ID.
-export async function continueGuestChat() {
-  const session = await auth.api.getSession({ headers: await headers() });
-  if (session?.user.role !== "farmer") return null;
-  const receipt = await guestReceipt();
-  if (!receipt) return null;
-  const { owner } = receipt;
-  const userId = session.user.id;
-  const id = await db.transaction(async tx => {
-    const [chat] = await tx.update(conversations).set({ userId })
-      .where(and(eq(conversations.id, receipt.id), eq(conversations.userId, owner)))
-      .returning({ id: conversations.id });
-    if (!chat) return null;
-    await tx.update(assessmentJobs).set({ userId })
-      .where(and(eq(assessmentJobs.conversationId, chat.id), eq(assessmentJobs.userId, owner)));
-    await tx.update(assessmentUsage).set({ userId }).where(eq(assessmentUsage.userId, owner));
-    return chat.id;
-  });
-  (await cookies()).set(guestCookie, "", {
-    path: "/", maxAge: 0, secure: process.env.NODE_ENV === "production", httpOnly: true,
-  });
-  return id;
+  redirect("/chat", RedirectType.replace);
 }

@@ -1,8 +1,9 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
-import { getGuestChat, guestReceipt } from "@/lib/data/guest";
-import { ChatScreen } from "@/components/app/chat-screen";
+import { getGuestChat } from "@/lib/data/guest";
+import type { Language } from "@/lib/preferences";
+import { ChatScreen, type Message } from "@/components/app/chat-screen";
 
 export const metadata = { title: "Ask FarmHack AI" };
 
@@ -10,11 +11,21 @@ export default async function ChatPage() {
   const session = await auth.api.getSession({ headers: await headers() });
   if (session?.user.role === "admin") redirect("/admin/dashboard");
   if (session?.user.role === "farmer") {
-    return <ChatScreen canContinueGuest={!!(await guestReceipt())} initialLanguage={session.user.preferredLanguage} />;
+    return <ChatScreen initialLanguage={session.user.preferredLanguage} />;
   }
   if (session) redirect("/login");
 
   const guest = await getGuestChat().catch(() => ({ state: "unavailable" } as const));
-  if ("chat" in guest && guest.chat) redirect("/signup?from=chat");
+  if ("chat" in guest && guest.chat) {
+    const { chat } = guest;
+    return (
+      <ChatScreen
+        key={chat.id}
+        guest="answered"
+        initialLanguage={chat.language as Language}
+        initialConversation={{ ...chat, userId: "", messages: chat.messages as Message[] }}
+      />
+    );
+  }
   return <ChatScreen key={guest.state} guest={guest.state} initialLanguage={null} />;
 }

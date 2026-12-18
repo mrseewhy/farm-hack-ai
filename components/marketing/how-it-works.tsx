@@ -89,8 +89,8 @@ export function HowItWorks({ whatsappUrl }: { whatsappUrl?: string }) {
             <p className="mb-4 text-sm font-semibold text-primary">04 &nbsp; / &nbsp; Follow up</p>
             <h2 className={heading}>Keep a record as your crop changes</h2>
             <div className={`${body} mt-5 space-y-4`}>
-              <p>You get one guest question per public IP address. After you send it, the page shows your conversation alongside the option to register or sign in.</p>
-              <p>Use the same browser within 24 hours. After signing in, choose <strong className="font-medium text-foreground">Add my guest chat to this account</strong> to keep the conversation.</p>
+              <p>You get one guest question per public IP address. Read the answer in chat, then sign in or create an account below it. Sending a follow-up opens sign-in.</p>
+              <p>If you sign in or register from the chat in the same browser within 24 hours, we’ll save it to your account and take you straight back to your answer.</p>
               <p>On your next visit, add a photo or an update to the same chat. For example, “Two days later, the yellow leaves are still on the same four plants. No other plants have changed.”</p>
             </div>
           </div>

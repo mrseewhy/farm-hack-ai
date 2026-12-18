@@ -48,7 +48,7 @@ import {
   recordFollowUp,
   getFollowUpReminders,
 } from "@/lib/data/actions";
-import { askGuest, continueGuestChat } from "@/lib/data/actions/guest";
+import { askGuest } from "@/lib/data/actions/guest";
 import { cn } from "@/lib/utils";
 
 export type Message = {
@@ -118,10 +118,10 @@ function AssessmentRow({
         {icon}
       </span>
       <div className="min-w-0 flex-1">
-        <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+        <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground in-[.guest-assessment]:text-xs in-[.guest-assessment]:text-primary">
           {title}
         </p>
-        <div className="mt-1 space-y-1 text-xs leading-5 text-foreground/85">
+        <div className="mt-1 space-y-1 text-xs leading-5 text-foreground/85 in-[.guest-assessment]:text-sm in-[.guest-assessment]:leading-6">
           {children}
         </div>
       </div>
@@ -137,13 +137,11 @@ type Reminder = {
 
 export function ChatScreen({
   guest,
-  canContinueGuest,
   initialLanguage,
   conversationId,
   initialConversation,
 }: {
-  guest?: "ready" | "used" | "unavailable";
-  canContinueGuest?: boolean;
+  guest?: "ready" | "answered" | "used" | "unavailable";
   initialLanguage: Language | null | undefined;
   conversationId?: number;
   initialConversation?: Conversation & {
@@ -160,7 +158,37 @@ export function ChatScreen({
   const messages = guest ? initialConversation?.messages ?? [] : savedMessages;
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [currentConversationId, setCurrentConversationId] = useState<number | null>(conversationId ?? null);
-  const [draft, setDraft] = useState("");
+  // This tab alone keeps an unsent follow-up. Restore it only when the
+  // server returns the matching private or claimed conversation.
+  const draftKey = initialConversation ? `farmhack:reply:${initialConversation.id}` : null;
+  const [draft, setDraft] = useState(() => {
+    if (!draftKey || typeof window === "undefined") return "";
+    try {
+      return sessionStorage.getItem(draftKey) ?? "";
+    } catch {
+      return "";
+    }
+  });
+
+  function saveFollowUp() {
+    if (!draftKey) return;
+    try {
+      if (draft.trim()) sessionStorage.setItem(draftKey, draft);
+      else sessionStorage.removeItem(draftKey);
+    } catch {
+      // Account access still works when browser storage is disabled.
+    }
+  }
+
+  useEffect(() => {
+    if (!guest && draftKey) {
+      try {
+        sessionStorage.removeItem(draftKey);
+      } catch {
+        // Storage may be unavailable in private browsing.
+      }
+    }
+  }, [guest, draftKey]);
   const [uploadingFile, setUploadingFile] = useState<File | null>(null);
   const [uploadPreview, setUploadPreview] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
@@ -230,7 +258,7 @@ export function ChatScreen({
   }, [guest]);
 
   useEffect(() => {
-    if (guest !== "used" || !messages.length) return;
+    if (guest !== "answered" || !messages.length) return;
     const sync = () => {
       if (!document.hidden) router.refresh();
     };
@@ -351,6 +379,11 @@ export function ChatScreen({
 
   async function sendMessage() {
     if (gated || sending || (!draft.trim() && !uploadingFile)) return;
+    if (guest === "answered") {
+      saveFollowUp();
+      router.push("/login?from=chat");
+      return;
+    }
     setProgress("saving");
     setSending(true);
     setError(null);
@@ -655,7 +688,9 @@ export function ChatScreen({
               "max-w-[85%] wrap-anywhere rounded-2xl px-4 py-3 text-sm leading-6",
               message.role === "user"
                 ? "rounded-tr-sm bg-primary text-primary-foreground"
-                : "rounded-tl-sm bg-muted text-muted-foreground dark:bg-muted dark:text-muted-foreground"
+                : guest
+                  ? "w-full max-w-full rounded-3xl border border-black/5 bg-card p-5 text-card-foreground shadow-sm sm:p-7 dark:border-white/10"
+                  : "rounded-tl-sm bg-muted text-muted-foreground"
             )}
           >
             {message.images.length > 0 && (
@@ -696,7 +731,7 @@ export function ChatScreen({
               </div>
             )}
             {message.role === "assistant" && message.assessment && (
-              <div className="mt-3 pt-3 border-t border-border/50">
+              <div className={guest ? "guest-assessment" : "mt-3 border-t border-border/50 pt-3"}>
                 {message.assessment.imageIssues &&
                   message.assessment.imageIssues.failed > 0 && (
                     <div
@@ -797,7 +832,7 @@ export function ChatScreen({
                     </AssessmentRow>
                   </div>
                 )}
-                <p className="mt-3 text-[11px] leading-4 text-muted-foreground/80">
+                <p className={guest ? "mt-5 border-t pt-4 text-xs leading-5 text-muted-foreground" : "mt-3 text-[11px] leading-4 text-muted-foreground/80"}>
                   {t("limitationsNotice", language)}
                 </p>
                 {!guest && !message.feedbackSubmitted &&
@@ -895,14 +930,13 @@ export function ChatScreen({
     </div>
   );
 
-  // The auth page provides the surrounding layout for a saved guest turn.
-  if (guest && messages.length) return transcript;
-
   const starting = !gated && !messages.length;
+  const followUp = guest === "answered";
   const composer = (
     <div className={cn(
       "border bg-card p-3 shadow-[0_8px_32px_-12px_rgba(18,65,37,0.17)] focus-within:border-primary/70 focus-within:ring-2 focus-within:ring-primary/10",
-      starting ? "rounded-3xl border-primary/25 sm:p-4" : "rounded-2xl"
+      starting ? "rounded-3xl border-primary/25 sm:p-4" : "rounded-2xl",
+      followUp && "flex items-center gap-2 p-2"
     )}>
       {progress && <p role="status" className="mb-2 flex items-center gap-2 text-sm">
         <RefreshCw className="size-4 animate-spin motion-reduce:animate-none" />{t(progress, language)}
@@ -928,83 +962,86 @@ export function ChatScreen({
       <Textarea
         aria-label={t("messageLabel", language)}
         maxLength={10000}
-        value={draft}
+        value={hydrated ? draft : ""}
         onChange={(event) => setDraft(event.target.value)}
         onKeyDown={(event) => {
-          if (event.key === "Enter" && !event.shiftKey) {
+          if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
             event.preventDefault();
             sendMessage();
           }
         }}
-        placeholder={t("placeholderMessage", language)}
+        placeholder={t(followUp ? "followUpPlaceholder" : "placeholderMessage", language)}
         className={cn(
           "min-h-12 max-h-32 resize-none border-0 bg-transparent px-1.5 text-foreground shadow-none focus-visible:ring-0 dark:bg-transparent",
-          starting && "md:min-h-18 md:text-base"
+          starting && "md:min-h-18 md:text-base",
+          followUp && "min-h-10 md:text-base"
         )}
         disabled={!hydrated || sending}
       />
       <div className="flex items-center justify-between">
-        <div className="flex items-center gap-1">
-          <input
-            ref={fileRef}
-            type="file"
-            accept="image/jpeg,image/png,image/webp"
-            className="hidden"
-            onChange={handleFileSelect}
-            disabled={!hydrated || sending || !!uploadingFile}
-          />
-          <Button
-            variant="ghost"
-            size="icon"
-            className={starting ? "h-10 w-auto gap-2 rounded-full bg-muted px-3 text-primary" : undefined}
-            aria-label={t("attachPhoto", language)}
-            title={t("attachPhoto", language)}
-            onClick={() => fileRef.current?.click()}
-            disabled={!hydrated || sending || !!uploadingFile}
-          >
-            <Camera className="size-4" />
-            {starting && <>
-              <span className="sm:hidden">{t("photoLabel", language)}</span>
-              <span className="hidden sm:inline">{t("attachPhoto", language)}</span>
-            </>}
-          </Button>
-          <select
-            aria-label={t("conversationLanguage", language)}
-            value={language}
-            onChange={async (event) => {
-              const next = event.target.value as Language;
-              if (guest) {
-                setLanguage(next);
-                setPreferredLanguage(next);
-                return;
-              }
-              const result = await authClient.updateUser({
-                preferredLanguage: next,
-              });
-              if (!result.error) {
-                setLanguage(next);
-                setPreferredLanguage(next);
-              }
-            }}
-            className={cn(
-              "rounded-lg bg-transparent px-2 py-2 text-xs font-medium text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 disabled:pointer-events-none",
-              sending && "disabled:opacity-50 disabled:pointer-events-none"
-            )}
-            disabled={!hydrated || sending}
-          >
-            {languages.map((name) => (
-              <option key={name} value={name}>
-                {name}
-              </option>
-            ))}
-          </select>
-        </div>
+        {!followUp && (
+          <div className="flex items-center gap-1">
+            <input
+              ref={fileRef}
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              className="hidden"
+              onChange={handleFileSelect}
+              disabled={!hydrated || sending || !!uploadingFile}
+            />
+            <Button
+              variant="ghost"
+              size="icon"
+              className={starting ? "h-10 w-auto gap-2 rounded-full bg-muted px-3 text-primary" : undefined}
+              aria-label={t("attachPhoto", language)}
+              title={t("attachPhoto", language)}
+              onClick={() => fileRef.current?.click()}
+              disabled={!hydrated || sending || !!uploadingFile}
+            >
+              <Camera className="size-4" />
+              {starting && <>
+                <span className="sm:hidden">{t("photoLabel", language)}</span>
+                <span className="hidden sm:inline">{t("attachPhoto", language)}</span>
+              </>}
+            </Button>
+            <select
+              aria-label={t("conversationLanguage", language)}
+              value={language}
+              onChange={async (event) => {
+                const next = event.target.value as Language;
+                if (guest) {
+                  setLanguage(next);
+                  setPreferredLanguage(next);
+                  return;
+                }
+                const result = await authClient.updateUser({
+                  preferredLanguage: next,
+                });
+                if (!result.error) {
+                  setLanguage(next);
+                  setPreferredLanguage(next);
+                }
+              }}
+              className={cn(
+                "rounded-lg bg-transparent px-2 py-2 text-xs font-medium text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 disabled:pointer-events-none",
+                sending && "disabled:opacity-50 disabled:pointer-events-none"
+              )}
+              disabled={!hydrated || sending}
+            >
+              {languages.map((name) => (
+                <option key={name} value={name}>
+                  {name}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
         <Button
           size="icon"
           aria-label={t("sendMessage", language)}
           disabled={!hydrated || (!draft.trim() && !uploadingFile) || sending}
           onClick={sendMessage}
-          className={starting ? "size-10 rounded-full" : "rounded-xl"}
+          className={starting || followUp ? "size-10 rounded-full" : "rounded-xl"}
         >
           <ArrowUp className="size-5" />
         </Button>
@@ -1041,23 +1078,6 @@ export function ChatScreen({
             {sending && (
               <RefreshCw className="size-4 animate-spin md:hidden" aria-label={t("pleaseWait", language)} />
             )}
-          </div>
-        )}
-
-        {canContinueGuest && !currentConversationId && (
-          <div className="bg-primary/5 px-3 py-2 text-center">
-            <Button variant="outline" disabled={!hydrated || sending} onClick={async () => {
-              setSending(true);
-              try {
-                const id = await continueGuestChat();
-                if (id) router.replace(`/chat/${id}`);
-                else router.refresh();
-              } catch {
-                setError(t("errorLoadConversation", language));
-              } finally {
-                setSending(false);
-              }
-            }}>{t("continueGuest", language)}</Button>
           </div>
         )}
 
@@ -1127,7 +1147,29 @@ export function ChatScreen({
               </p>
             </header>
           ) : (
-            <div className="mx-auto w-full max-w-3xl px-4 py-5 sm:px-6">{transcript}</div>
+            <div className="mx-auto w-full max-w-3xl px-4 py-5 sm:px-6">
+              {followUp && (
+                <h1 className="mb-5 text-2xl font-semibold tracking-tight sm:text-3xl">
+                  {t("guestQuestionTitle", language)}
+                </h1>
+              )}
+              {transcript}
+              {followUp && (
+                <section aria-labelledby="continue-chat" className="mt-5 flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-[#e9f3e4] p-4 sm:p-5 dark:bg-[#123526]">
+                  <h2 id="continue-chat" className="min-w-0 flex-1 basis-56 text-lg leading-snug font-semibold tracking-tight text-balance">
+                    {t("guestInvitation", language)}
+                  </h2>
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm font-semibold">
+                    <Link href="/login?from=chat" onClick={saveFollowUp} className="inline-flex min-h-11 items-center rounded-[10px] bg-primary px-4 text-primary-foreground hover:bg-primary/90">
+                      {t("signIn", language)}
+                    </Link>
+                    <Link href="/signup?from=chat" onClick={saveFollowUp} className="inline-flex min-h-11 items-center text-primary hover:underline">
+                      {t("createAccountLink", language)}
+                    </Link>
+                  </div>
+                </section>
+              )}
+            </div>
           )}
         </main>
 

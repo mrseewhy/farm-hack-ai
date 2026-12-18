@@ -25,7 +25,7 @@ function testIp() {
   return "2001:db8::" + randomBytes(6).toString("hex").match(/.{4}/g)!.join(":");
 }
 
-test("guest photo and question survive refresh, are private and can be claimed once", async ({ page, browser }) => {
+test("signup automatically reopens the same private guest question and photo", async ({ page, browser }) => {
   const ip = testIp();
   const question = "Why are the lower leaves on my maize yellow?";
   await page.setViewportSize({ width: 320, height: 680 });
@@ -37,8 +37,12 @@ test("guest photo and question survive refresh, are private and can be claimed o
   await page.locator("textarea").fill(question);
   await page.getByRole("button", { name: /send message/i }).click();
   await expect(page.getByText(/test crop photo was attached/i)).toBeVisible();
-  await expect(page.locator("textarea")).toHaveCount(0);
-  await expect(page.getByRole("heading", { name: /create an account to keep chatting/i })).toBeVisible();
+  await expect(page).toHaveURL(/\/chat$/);
+  await expect(page.locator("textarea")).toBeEnabled();
+  await expect(page.locator("#account")).toHaveCount(0);
+  const prompt = page.getByRole("heading", { name: /sign in or create an account/i });
+  await expect(prompt).toBeVisible();
+  expect((await prompt.boundingBox())!.y).toBeGreaterThan((await page.getByText(/observed signs/i).boundingBox())!.y);
   await page.reload();
   await expect(page.getByRole("main").getByText(question)).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
@@ -56,24 +60,38 @@ test("guest photo and question survive refresh, are private and can be claimed o
   await expect(other).toHaveURL(/\/login$/);
   await other.close();
 
+  await page.locator("textarea").fill("What should I check tomorrow?");
+  await page.getByRole("link", { name: "Create an account" }).click();
   await expect(page).toHaveURL(/\/signup\?from=chat$/);
   await page.locator("#account").getByRole("link", { name: "Sign in" }).click();
   await expect(page).toHaveURL(/\/login\?from=chat/);
   await expect(page.getByRole("button", { name: "Sign in" })).toBeEnabled();
-  await expect(page.getByRole("main").getByText(question)).toBeVisible();
+  await expect(page.getByRole("link", { name: "Back to your chat" })).toHaveAttribute("href", "/chat");
   await page.locator("#account").getByRole("link", { name: "Create an account" }).click();
   await page.getByLabel(/full name/i).fill("E2E Guest");
   await page.getByLabel(/email address/i).fill(uniqueEmail("guest"));
   await page.getByLabel(/^password$/i).fill("FarmHack-e2e-2026");
   await page.getByRole("checkbox").check();
   await page.getByRole("button", { name: "Create account" }).click();
-  await expect(page).toHaveURL(/\/chat$/);
-  await page.getByRole("button", { name: /add my guest chat/i }).click();
   await expect(page).toHaveURL(new RegExp(`/chat/${id}$`));
   await expect(page.getByRole("main").getByText(question)).toBeVisible();
-  await page.locator("textarea").fill("What should I check tomorrow?");
+  await expect(page.getByText(/test crop photo was attached/i)).toBeVisible();
+  expect((await page.context().cookies()).some(c => c.name === "farmhack-guest")).toBe(false);
+  await expect(page.locator("textarea")).toHaveValue("What should I check tomorrow?");
   await page.getByRole("button", { name: /send message/i }).click();
   await expect(page.getByText(/observed signs/i)).toHaveCount(2);
+});
+
+test("an unrelated signup leaves the guest conversation private", async ({ page }) => {
+  await guest(page, testIp());
+  const question = "Can I grow tomatoes under a shade net?";
+  await page.locator("textarea").fill(question);
+  await page.locator("textarea").press("Enter");
+  await expect(page.getByText(/observed signs/i)).toBeVisible();
+  await signUp(page, { email: uniqueEmail("separate") });
+  await expect(page).toHaveURL("/chat");
+  await expect(page.getByRole("main")).not.toContainText(question);
+  expect((await page.context().cookies()).some(c => c.name === "farmhack-guest")).toBe(true);
 });
 
 test("two simultaneous guests on one IP can submit only one prompt", async ({ page, browser }) => {
@@ -83,8 +101,8 @@ test("two simultaneous guests on one IP can submit only one prompt", async ({ pa
   await Promise.all([page, second].map(async (tab, index) => {
     await tab.locator("textarea").fill(`Maize looks dry in field ${index}`);
     await tab.getByRole("button", { name: /send message/i }).click();
-    await expect(tab.getByRole("heading", { name: /create an account to keep chatting/i })).toBeVisible();
-    await expect(tab.locator("textarea")).toHaveCount(0);
+    await expect(tab.getByRole("link", { name: "Sign in", exact: true })).toBeVisible();
+    await expect(tab).toHaveURL(/\/chat$/);
   }));
   const counts = await db.query(
     "select count(*)::int n from guest_prompts g join assessments a on a.message_id=g.message_id where g.ip=$1", [ip]
@@ -107,7 +125,7 @@ test("a provider outage queues the guest prompt and keeps the next turn gated", 
   await expect(page.getByText(/we’ll retry automatically/i)).toBeVisible();
   await expect(page.getByRole("button", { name: /retry analysis/i })).toHaveCount(0);
   await page.reload();
-  await expect(page.locator("textarea")).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Sign in", exact: true })).toHaveAttribute("href", "/login?from=chat");
   const jobs = await db.query(
     "select j.status from guest_prompts g join assessment_jobs j on j.message_id=g.message_id where g.ip=$1",
     [ip]
@@ -137,18 +155,26 @@ test("a returning farmer can sign in after one guest question and keep the reply
   await expect(page).toHaveURL(/\/chat$/);
   await page.locator("textarea").fill("My pepper leaves turned yellow.");
   await page.getByRole("button", { name: /send message/i }).click();
-  await expect(page).toHaveURL(/\/signup\?from=chat$/);
-  await page.getByRole("link", { name: "Sign in", exact: true }).click();
+  await expect(page.getByText(/observed signs/i)).toBeVisible();
+  await expect(page).toHaveURL(/\/chat$/);
+  const followUp = "What if it spreads tomorrow?";
+  await page.locator("textarea").fill(followUp);
+  await page.locator("textarea").press("Enter");
   await expect(page).toHaveURL(/\/login\?from=chat/);
   await expect(page.getByRole("button", { name: "Sign in" })).toBeEnabled();
+  await page.getByRole("link", { name: "Forgot password?" }).click();
+  await expect(page).toHaveURL("/forgot-password?from=chat");
+  await page.getByRole("link", { name: "Back to sign in" }).click();
+  await expect(page).toHaveURL("/login?from=chat");
   await page.getByLabel(/email address/i).fill(email);
   await page.getByLabel(/^password$/i).fill(password);
   await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page).toHaveURL(/\/chat$/);
-  await page.getByRole("button", { name: /add my guest chat/i }).click();
   await expect(page).toHaveURL(/\/chat\/\d+$/);
   await expect(page.getByRole("main").getByText("My pepper leaves turned yellow.", { exact: true })).toBeVisible();
-  await expect(page.locator("textarea")).toBeEnabled();
+  await expect(page.locator("textarea")).toHaveValue(followUp);
+  await expect(page.getByText(/observed signs/i)).toHaveCount(1);
+  await page.getByRole("button", { name: /send message/i }).click();
+  await expect(page.getByText(/observed signs/i)).toHaveCount(2);
 });
 
 test("unavailable guest access offers retry without a premature auth prompt", async ({ page }) => {
@@ -182,4 +208,23 @@ test("guest chat fits before typing and opens guidance on demand", async ({ page
   await page.keyboard.press("Escape");
   await expect(page.getByText(/natural light/i)).toBeHidden();
   await expect(page.locator("textarea")).toHaveValue("Yellowing leaves");
+});
+
+test("follow-up button opens login without submitting a second guest turn", async ({ page }) => {
+  const ip = testIp();
+  await guest(page, ip);
+  await page.locator("textarea").fill("My tomato leaves have holes.");
+  await page.getByRole("button", { name: /send message/i }).click();
+  await expect(page.getByText(/observed signs/i)).toBeVisible();
+  await expect(page.getByRole("link", { name: "Sign in", exact: true })).toHaveAttribute("href", "/login?from=chat");
+  await page.locator("textarea").fill("Should I check nearby plants?");
+  await page.getByRole("button", { name: /send message/i }).click();
+  await expect(page).toHaveURL(/\/login\?from=chat$/);
+  await expect(page.getByRole("link", { name: "Create an account" })).toHaveAttribute("href", "/signup?from=chat");
+  const result = await db.query(
+    "select count(*)::int n from messages where role='user' and conversation_id=(select conversation_id from messages join guest_prompts on guest_prompts.message_id=messages.id where ip=$1)", [ip]
+  );
+  expect(result.rows[0].n).toBe(1);
+  await page.getByRole("link", { name: "Back to your chat" }).click();
+  await expect(page.locator("textarea")).toHaveValue("Should I check nearby plants?");
 });

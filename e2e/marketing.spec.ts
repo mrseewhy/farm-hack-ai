@@ -128,7 +128,7 @@ for (const width of [320, 1280]) {
     await expect(page.locator("main header h1")).toHaveText("Privacy Policy");
     await expect(page.getByText(/one question per IP address/i)).toBeVisible();
     expect(await copyrightStyle()).toEqual(homeStyle);
-    for (const path of ["/chat", "/login", "/signup", "/reset-password"]) {
+    for (const path of ["/chat", "/login", "/signup", "/forgot-password", "/reset-password"]) {
       await page.goto(path);
       const banner = page.getByRole("banner");
       await expect(banner).toHaveCount(1);
@@ -156,7 +156,7 @@ for (const width of [320, 1280]) {
 }
 
 test("footers reach the bottom of short and long pages after a resize", async ({ page }) => {
-  for (const path of [...pages.map(([url]) => url), "/terms", "/privacy", "/chat", "/login", "/signup", "/reset-password"]) {
+  for (const path of [...pages.map(([url]) => url), "/terms", "/privacy", "/chat", "/login", "/signup", "/forgot-password", "/reset-password"]) {
     await page.goto(path);
     const footer = page.getByRole("contentinfo");
     await expect(footer).toBeVisible();
@@ -174,4 +174,29 @@ test("footers reach the bottom of short and long pages after a resize", async ({
       if (path === "/chat") expect(layout.pageHeight).toBe(height);
     }
   }
+});
+
+test("account forms stay usable when switching languages and pages", async ({ page }) => {
+  await page.goto("/login");
+  await expect(page.locator("main h1")).toHaveText("Welcome back");
+  await page.getByRole("link", { name: "Create an account" }).click();
+  await expect(page).toHaveURL("/signup");
+  await page.locator("#name").fill("Test Farmer");
+  for (const width of [320, 390, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 768 });
+    for (const language of ["Yoruba", "Hausa", "Igbo", "English"]) {
+      await page.locator("#language").selectOption(language);
+      await expect(page.locator("#name")).toHaveValue("Test Farmer");
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+      expect(await page.locator("#account").evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    }
+  }
+  await page.getByRole("button", { name: "Show password" }).click();
+  await expect(page.locator("#password")).toHaveAttribute("type", "text");
+  await page.getByRole("button", { name: "Hide password" }).click();
+  await expect(page.locator("#password")).toHaveAttribute("type", "password");
+  await expect(page.getByRole("checkbox")).toHaveAttribute("required", "");
+  await page.getByRole("link", { name: "Sign in" }).click();
+  await expect(page).toHaveURL("/login");
+  await expect(page.getByRole("link", { name: "Forgot password?" })).toHaveAttribute("href", "/forgot-password");
 });

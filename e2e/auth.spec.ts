@@ -55,7 +55,7 @@ test("a farmer can download a copy of their account data", async ({ page }) => {
 
 test("native auth forms never default to GET", async ({ browser }) => {
   const page = await browser.newPage({ javaScriptEnabled: false });
-  for (const path of ["/login", "/signup", "/reset-password"]) {
+  for (const path of ["/login", "/signup", "/forgot-password", "/reset-password"]) {
     await page.goto(path);
     await expect(page.locator("form")).toHaveAttribute("method", "post");
   }
@@ -130,28 +130,34 @@ test("a verification link and a single-use password reset work through the test 
     recovery.getByRole("link", { name: /forgot password/i })
   ).toBeVisible();
   await recovery.getByRole("link", { name: /forgot password/i }).click();
-  await expect(recovery).toHaveURL(/reset-password/);
+  await expect(recovery).toHaveURL(/forgot-password/);
   await recovery.getByLabel(/email address/i).fill(email);
   await recovery.getByRole("button", { name: /send reset link/i }).click();
   await expect(recovery.getByRole("status")).toContainText("check your email");
   const reset = await link("/reset-password/");
   expect(new URL(reset).origin).toBe(new URL(page.url()).origin);
   await recovery.goto(reset);
+  await expect(recovery.getByRole("heading", { name: "Reset password" })).toBeVisible();
+  await expect(recovery.getByLabel("New password", { exact: true })).toHaveAttribute("minlength", "8");
   const password = "Temporary-example-updated-2026";
   await recovery.locator("input[type=password]").fill(password);
   await recovery.getByRole("button", { name: /reset password/i }).click();
-  await expect(recovery.getByRole("status")).toHaveText("Password updated.");
+  await expect(recovery.getByRole("heading", { name: "Password updated." })).toBeVisible();
   await expect(recovery).toHaveURL(/\/reset-password$/);
   await expect(recovery.locator("form")).toHaveCount(0);
   await page.goto("/profile");
   await expect(page).toHaveURL(/login/);
   await recovery.goto(reset);
   await expect(recovery).toHaveURL(/error=INVALID_TOKEN/);
-  await recovery.goto("/login");
+  await expect(recovery.locator("form").getByRole("alert")).toContainText("expired or is invalid");
+  await expect(recovery.getByLabel(/email address/i)).toBeVisible();
+  await recovery.getByRole("link", { name: "Back to sign in" }).click();
+  await expect(recovery).toHaveURL(/\/login$/);
+  await expect(recovery.getByRole("button", { name: "Sign in" })).toBeEnabled();
   await recovery.getByLabel(/email address/i).fill(email);
   await recovery.getByLabel(/^password$/i).fill("FarmHack-e2e-2026");
   await recovery.getByRole("button", { name: /sign in/i }).click();
-  await expect(recovery.getByRole("alert")).toBeVisible();
+  await expect(recovery.locator("form").getByRole("alert")).toBeVisible();
   await recovery.getByLabel(/^password$/i).fill(password);
   await recovery.getByRole("button", { name: /sign in/i }).click();
   await expect(recovery).toHaveURL(/chat/);

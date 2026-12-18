@@ -72,7 +72,7 @@ export function FAQBrowser({ whatsappUrl, limit }: { whatsappUrl?: string; limit
         },
         {
           title: "How do I save my guest chat?",
-          answer: "Return in the same browser within 24 hours of your first question. Create an account or sign in from the reply page, then choose “Add my guest chat to this account”. A different device or cleared browser cookies can prevent recovery.",
+          answer: "Sign in or create an account from the chat in the same browser within 24 hours. We’ll automatically save the conversation to your account and reopen it so you can continue. A different device or cleared browser cookies can prevent recovery.",
         },
         {
           title: "How many questions can I ask with an account?",

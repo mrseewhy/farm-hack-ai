@@ -20,7 +20,7 @@ const sections = [
   },
   {
     title: "Guest questions and accounts",
-    body: "You can ask one guest question per IP address. If you share a network, someone else may have used that question already. To continue, create an account or sign in. You can add the guest conversation to your account from the same browser within 24 hours.",
+    body: "You can ask one guest question per IP address. If you share a network, someone else may have used that question already. When you sign in or create an account from the guest chat in the same browser within 24 hours, we automatically save the conversation to your account and reopen it.",
   },
   {
     title: "Your messages and photos",

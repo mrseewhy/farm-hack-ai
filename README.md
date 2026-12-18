@@ -6,7 +6,7 @@ The project is deliberately framed as **preliminary AI guidance, not a confirmed
 
 ## What is here
 
-- **Public site** — Home (`/`), About (`/about`), Partners (`/partners`), How it Works (`/how-it-works`), FAQs (`/faqs`) and Contact (`/contact`). The chat buttons open `/chat`. After a saved guest turn, `/signup?from=chat` and `/login?from=chat` show the private reply alongside the account form.
+- **Public site** — Home (`/`), About (`/about`), Partners (`/partners`), How it Works (`/how-it-works`), FAQs (`/faqs`) and Contact (`/contact`). The chat buttons open `/chat`. The first guest answer stays in `/chat` with sign-in and registration links below it. Sending a follow-up opens `/login?from=chat`. The tab keeps the text as an unsent draft until the matching conversation is added to the account.
 - **Farmer app** (`/chat`, `/chat/[id]`, `/profile`) — a mobile-friendly chat for any plant, with an icon-led plant picker, photo upload, a short structured assessment card, language switch, and outcome feedback.
 - **Admin workspace** (`/admin/dashboard`, `/admin/guidance`, `/admin/review/[conversationId]`) — usage metrics, AI telemetry, a review queue for uncertain assessments, and a guidance library with explicit provenance.
 - **AI pipeline** — Gemini multimodal call → Zod validation with one repair attempt → multilingual safety audit → no-evidence policy → persisted assessment.
@@ -19,7 +19,7 @@ See the roadmap and per-item evidence in [`more-tasks.md`](./more-tasks.md) and 
 Run `npm run db:migrate` before starting this revision. Migration 0010 adds the IP ledger and a retry timestamp to assessment usage.
 
 - `/chat` accepts one guest question with an optional photo. Saved conversation URLs remain private. A unique PostgreSQL `inet` key reserves one guest turn per public IP across all instances. Networks that share an IP share the allowance. The IP record references the saved user message and expires at the conversation retention cutoff (365 days by default), even if the conversation was deleted earlier.
-- An HttpOnly receipt lets the original browser reopen the answer for 24 hours. After registration or sign-in, the farmer can choose to transfer the chat to their account. The IP alone never grants access to the text, reply or photo. The usage slot follows the transferred conversation.
+- An HttpOnly receipt lets the original browser reopen the answer for 24 hours. Registration or sign-in from the chat automatically transfers the conversation to the farmer’s account and opens its original /chat/[id] route. Unrelated sign-ins leave the receipt alone. The IP alone never grants access to the text, reply or photo. The usage slot follows the transferred conversation.
 - On Vercel the server uses [the platform-provided client IP](https://vercel.com/docs/headers/request-headers#x-vercel-forwarded-for). For other production hosts set `FARMHACK_TRUSTED_IP_HEADER` to a header your reverse proxy overwrites with a single validated client address, and restrict direct access to the origin. Missing or ambiguous IPs disable guest submissions. Development uses `x-forwarded-for` on loopback.
 - Signed-in prompts reserve a slot before the message is saved. The default is 20 distinct prompts per rolling 24 hours, adjustable with `AI_MAX_ASSESSMENTS_PER_DAY`. Retrying a saved prompt has a 15-second cooldown and reuses its slot. Failed uploads can roll back a slot before analysis starts.
 

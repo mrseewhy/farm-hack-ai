@@ -1,93 +1,104 @@
 "use client";
 
-import { useHydrated } from "@/lib/use-hydrated";
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
 import Link from "next/link";
+import { ArrowLeft, ArrowRight, CheckCircle2, MailCheck } from "lucide-react";
 import { authClient } from "@/lib/auth-client";
 import { t } from "@/lib/i18n";
 import { useDocumentLanguage, usePreferredLanguage } from "@/lib/preferences";
-import { CompactLayout } from "@/components/marketing/compact-layout";
+import { useHydrated } from "@/lib/use-hydrated";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
+import { AccountPanel, PasswordField, field, submitButton } from "./account-panel";
 
-export function ResetPassword({
-  enabled,
-  token,
-  invalid,
-}: {
+export function ResetPassword({ enabled, token, invalid = false, fromChat = false }: {
   enabled: boolean;
   token?: string;
-  invalid: boolean;
+  fromChat?: boolean;
+  invalid?: boolean;
 }) {
+  const context = fromChat ? "?from=chat" : "";
   const language = usePreferredLanguage();
   useDocumentLanguage(language);
   const hydrated = useHydrated();
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState(invalid ? "resetInvalid" : "");
+  const [invalidToken, setInvalidToken] = useState(invalid);
   const complete = notice === "resetSent" || notice === "passwordChanged";
+  const choosingPassword = Boolean(token) && !invalidToken;
+  const hint = !enabled ? "mailOff" : choosingPassword ? "resetHint" : "forgotHint";
+  const title = complete
+    ? notice === "resetSent" ? "checkEmail" : "passwordChanged"
+    : choosingPassword ? "reset" : "forgot";
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy || !enabled) return;
+    const data = new FormData(event.currentTarget);
+    setBusy(true);
+    try {
+      if (token && choosingPassword) {
+        const result = await authClient.resetPassword({
+          token,
+          newPassword: String(data.get("password")),
+        });
+        window.history.replaceState(null, "", `/reset-password${context}`);
+        if (result.error) setInvalidToken(true);
+        setNotice(result.error ? "resetInvalid" : "passwordChanged");
+      } else {
+        const result = await authClient.requestPasswordReset({
+          email: String(data.get("email")),
+          redirectTo: new URL(`/reset-password${context}`, window.location.origin).href,
+        });
+        setNotice(result.error ? "errorConnection" : "resetSent");
+      }
+    } catch {
+      setNotice("errorConnection");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
-    <CompactLayout>
-      <main id="main" className="mx-auto my-auto w-full max-w-md space-y-6 px-5 py-12">
-        <h1 className="text-3xl font-semibold">{t("reset", language)}</h1>
-        {!enabled && <p>{t("mailOff", language)}</p>}
-        {enabled && !complete && (
-          <form
-            method="post"
-            className="space-y-4"
-            onSubmit={async (event) => {
-              event.preventDefault();
-              const data = new FormData(event.currentTarget);
-              setBusy(true);
-              try {
-                const result = token
-                  ? await authClient.resetPassword({
-                      token,
-                      newPassword: String(data.get("password")),
-                    })
-                  : await authClient.requestPasswordReset({
-                      email: String(data.get("email")),
-                      redirectTo: new URL("/reset-password", window.location.origin)
-                        .href,
-                    });
-                if (result.error) setNotice(token ? "resetInvalid" : "errorConnection");
-                else {
-                  if (token) window.history.replaceState(null, "", "/reset-password");
-                  setNotice(token ? "passwordChanged" : "resetSent");
-                }
-              } catch {
-                setNotice("errorConnection");
-              } finally {
-                setBusy(false);
-              }
-            }}
-          >
-            <Label htmlFor="account-input">
-              {t(token ? "newPasswordPlaceholder" : "emailAddress", language)}
-            </Label>
-            <Input
-              id="account-input"
-              name={token ? "password" : "email"}
-              type={token ? "password" : "email"}
-              required
-              minLength={token ? 8 : undefined}
-              autoComplete={token ? "new-password" : "email"}
-            />
-            <Button disabled={!hydrated || busy} type="submit">
-              {t(busy ? "pleaseWait" : token ? "reset" : "resetSend", language)}
-            </Button>
-          </form>
-        )}
-        {notice && <p role="status">{t(notice, language)}</p>}
-        {token && notice === "resetInvalid" && (
-          <Link href="/reset-password" className="block underline">
-            {t("forgot", language)}
-          </Link>
-        )}
-        <Link href="/login" className="block underline">
-          {t("signIn", language)}
-        </Link>
-      </main>
-    </CompactLayout>
+    <AccountPanel
+      language={language}
+      title={t(title, language)}
+      description={complete ? undefined : t(hint, language)}
+    >
+      {complete ? (
+        <div className="mt-5 flex items-start gap-3 rounded-xl bg-muted p-4 text-sm leading-6" role="status">
+          {notice === "resetSent"
+            ? <MailCheck className="size-6 shrink-0 text-primary" />
+            : <CheckCircle2 className="size-6 shrink-0 text-primary" />}
+          {t(notice === "resetSent" ? "resetSent" : "signInNewPassword", language)}
+        </div>
+      ) : (
+        <form method="post" className="space-y-5" onSubmit={submit}>
+          <div className="space-y-2">
+            {choosingPassword ? (
+              <>
+                <Label className="font-semibold" htmlFor="password">{t("newPasswordPlaceholder", language)}</Label>
+                <PasswordField language={language} newPassword disabled={!enabled} />
+              </>
+            ) : (
+              <>
+                <Label className="font-semibold" htmlFor="email">{t("emailAddress", language)}</Label>
+                <Input id="email" className={field} name="email" type="email" placeholder={t("emailPlaceholder", language)}
+                  autoComplete="email" disabled={!enabled} required />
+              </>
+            )}
+          </div>
+          {notice && <p role="alert" className="rounded-xl bg-destructive/10 p-3 text-sm text-destructive">{t(notice, language)}</p>}
+          <Button disabled={!enabled || !hydrated || busy} type="submit" className={submitButton}>
+            {t(busy ? "pleaseWait" : choosingPassword ? "reset" : "resetSend", language)}
+            <ArrowRight className="size-4" />
+          </Button>
+        </form>
+      )}
+      <Link href={`/login${context}`} className="mx-auto mt-5 flex min-h-11 w-fit items-center justify-center gap-2 text-sm font-semibold text-primary hover:underline">
+        <ArrowLeft className="size-4" />{t("backToLogin", language)}
+      </Link>
+    </AccountPanel>
   );
 }
