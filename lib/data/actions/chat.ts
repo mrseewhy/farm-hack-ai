@@ -112,6 +112,10 @@ export async function getConversation(conversationId: number) {
     .select({
       ...getTableColumns(messages),
       withdrawn: hiddenReply,
+      feedbackSubmitted: sql<boolean>`exists (
+        select 1 from follow_ups f where f.message_id = messages.id
+          and f.conversation_id = messages.conversation_id
+      )`,
       jobStatus: sql<string | null>`case
         when messages.role <> 'user' then null
         when exists (select 1 from assessments where message_id = messages.id) then 'succeeded'
@@ -343,23 +347,27 @@ export async function deleteMessage(input: {
     throw new Error("Message does not belong to this conversation");
   }
 
-  const conversation = await db
-    .select({ userId: conversations.userId })
-    .from(conversations)
-    .where(eq(conversations.id, input.conversationId))
-    .limit(1);
-
-  if (conversation.length === 0 || conversation[0].userId !== user.id) {
-    throw new Error("Access denied to conversation");
-  }
-
-  // Rollback is only for incomplete uploads, never persisted advice or media.
-  await db.delete(messages).where(and(
-    eq(messages.id, input.messageId), eq(messages.role, "user"),
-    sql`not exists (select 1 from message_images where message_id = messages.id)`,
-    sql`not exists (select 1 from assessments where message_id = messages.id)`,
-    sql`not exists (select 1 from assessment_jobs where message_id = messages.id)`
-  ));
-
-  return { success: true };
+  // Lock the parent through the empty-chat check so a concurrent send
+  // cannot be cascaded away while a failed attachment is rolled back.
+  return db.transaction(async (tx) => {
+    const [owned] = await tx.select({ id: conversations.id }).from(conversations)
+      .where(and(eq(conversations.id, input.conversationId), eq(conversations.userId, user.id)))
+      .for("update");
+    if (!owned) throw new Error("Access denied to conversation");
+    const [removed] = await tx.delete(messages).where(and(
+      eq(messages.id, input.messageId),
+      eq(messages.conversationId, owned.id),
+      eq(messages.role, "user"),
+      sql`not exists (select 1 from message_images where message_id = messages.id)`,
+      sql`not exists (select 1 from assessments where message_id = messages.id)`,
+      sql`not exists (select 1 from assessment_jobs where message_id = messages.id)`,
+      sql`not exists (select 1 from assessment_usage where message_id = messages.id)`
+    )).returning({ id: messages.id });
+    if (!removed) return { success: false, removedConversation: false };
+    const [empty] = await tx.delete(conversations).where(and(
+      eq(conversations.id, owned.id),
+      sql`not exists (select 1 from messages where conversation_id = conversations.id)`
+    )).returning({ id: conversations.id });
+    return { success: true, removedConversation: !!empty };
+  });
 }

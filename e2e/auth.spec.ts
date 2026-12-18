@@ -112,8 +112,18 @@ test("a verification link and a single-use password reset work through the test 
   await signUp(page, { email });
   await page.goto("/profile");
   await expect(page.locator("form")).toHaveAttribute("method", "post");
-  const verification = await page.request.get(await link("verify-email"));
-  expect(verification.ok()).toBeTruthy();
+  const verified = async () => {
+    const session = await (await page.request.get("/api/auth/get-session")).json();
+    expect(session.user.email).toBe(email);
+    return session.user.emailVerified;
+  };
+  expect(await verified()).toBe(false);
+  const verification = new URL(await link("verify-email"));
+  expect(verification.origin).toBe(new URL(page.url()).origin);
+  const verifier = await browser.newPage();
+  await verifier.goto(verification.href);
+  await expect.poll(verified).toBe(true);
+  await verifier.close();
   const recovery = await browser.newPage();
   await recovery.goto("/login");
   await expect(
@@ -125,10 +135,13 @@ test("a verification link and a single-use password reset work through the test 
   await recovery.getByRole("button", { name: /send reset link/i }).click();
   await expect(recovery.getByRole("status")).toContainText("check your email");
   const reset = await link("/reset-password/");
+  expect(new URL(reset).origin).toBe(new URL(page.url()).origin);
   await recovery.goto(reset);
   const password = "Temporary-example-updated-2026";
   await recovery.locator("input[type=password]").fill(password);
   await recovery.getByRole("button", { name: /reset password/i }).click();
+  await expect(recovery.getByRole("status")).toHaveText("Password updated.");
+  await expect(recovery).toHaveURL(/\/reset-password$/);
   await expect(recovery.locator("form")).toHaveCount(0);
   await page.goto("/profile");
   await expect(page).toHaveURL(/login/);
@@ -136,6 +149,9 @@ test("a verification link and a single-use password reset work through the test 
   await expect(recovery).toHaveURL(/error=INVALID_TOKEN/);
   await recovery.goto("/login");
   await recovery.getByLabel(/email address/i).fill(email);
+  await recovery.getByLabel(/^password$/i).fill("FarmHack-e2e-2026");
+  await recovery.getByRole("button", { name: /sign in/i }).click();
+  await expect(recovery.getByRole("alert")).toBeVisible();
   await recovery.getByLabel(/^password$/i).fill(password);
   await recovery.getByRole("button", { name: /sign in/i }).click();
   await expect(recovery).toHaveURL(/chat/);

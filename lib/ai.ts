@@ -1,4 +1,4 @@
-import { GoogleGenerativeAI } from "@google/generative-ai";
+import { GoogleGenerativeAI, SchemaType, type ObjectSchema } from "@google/generative-ai";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import {
@@ -88,7 +88,7 @@ export const MODEL_CANDIDATES = [
 export const MAX_HISTORY_MESSAGES = 12;
 
 // Timeouts and retries: a stalled model call must not hold a request open.
-// One attempt per candidate: fallbacks provide the retry, and each timeout is
+// Only malformed JSON gets a second try on the same model. Each timeout is
 // bounded so a slow model cannot hold the chat open indefinitely.
 //
 // Image assessments are materially slower than text: the prompt also carries
@@ -101,53 +101,47 @@ const GENERATE_TIMEOUT_MS = 20_000;
 const IMAGE_GENERATE_TIMEOUT_MS = 30_000;
 const TEXT_GENERATE_BUDGET_MS = 45_000;
 const IMAGE_GENERATE_BUDGET_MS = 55_000;
-const GENERATE_ATTEMPTS = 1;
 const IMAGE_FETCH_TIMEOUT_MS = 20_000;
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024; // 10MB
 
-const RETRY_DELAY_MS = 800;
 
 /**
  * Structured crop assessment schema that Gemini must follow.
  * These fields match what the chat UI renders for farmers.
  */
-export const assessmentSchema = {
-  observedSigns: {
-    description:
-      "List of visible signs observed in the farmer's description and photos",
-    type: "array",
-    items: { type: "string" },
-  },
-  possibleCauses: {
-    description:
-      "List of possible causes, clearly separated from confirmed observations",
-    type: "array",
-    items: { type: "string" },
-  },
-  followUpQuestions: {
-    description: "Questions to ask the farmer to narrow down the diagnosis",
-    type: "array",
-    items: { type: "string" },
-  },
-  immediateActions: {
-    description: "Safe, practical actions the farmer can take right now",
-    type: "array",
-    items: { type: "string" },
-  },
-  whenToSeekHelp: {
-    description: "When to consult a local agricultural extension worker",
-    type: "string",
-  },
-  uncertainty: {
-    description: "Level of uncertainty (low/medium/high) and reasoning",
-    type: "object",
-    properties: {
-      level: { type: "string", enum: ["low", "medium", "high"] },
-      reason: { type: "string" },
+const textList = (description: string, maxItems: number) => ({
+  type: SchemaType.ARRAY,
+  items: { type: SchemaType.STRING },
+  description,
+  maxItems,
+} as const);
+
+export const assessmentSchema: ObjectSchema = {
+  type: SchemaType.OBJECT,
+  properties: {
+    observedSigns: textList("Signs visible in the supplied evidence", 3),
+    possibleCauses: textList("Possible causes, never a confirmed diagnosis", 3),
+    followUpQuestions: textList("Questions to clarify the problem", 2),
+    immediateActions: textList("Practical, safe next steps", 3),
+    whenToSeekHelp: { type: SchemaType.STRING },
+    uncertainty: {
+      type: SchemaType.OBJECT,
+      properties: {
+        level: {
+          type: SchemaType.STRING,
+          format: "enum",
+          enum: ["low", "medium", "high"],
+        },
+        reason: { type: SchemaType.STRING },
+      },
+      required: ["level", "reason"],
     },
-    required: ["level", "reason"],
   },
-} as const;
+  required: [
+    "observedSigns", "possibleCauses", "followUpQuestions",
+    "immediateActions", "whenToSeekHelp", "uncertainty",
+  ],
+};
 
 export type ConversationTurn = {
   role: "user" | "assistant";
@@ -239,25 +233,18 @@ function withTimeout<T>(
   });
 }
 
-async function withRetry<T>(run: () => Promise<T>): Promise<T> {
-  let lastError: unknown;
-
-  for (let attempt = 1; attempt <= GENERATE_ATTEMPTS; attempt += 1) {
-    try {
-      return await run();
-    } catch (error) {
-      lastError = error;
-      if (attempt < GENERATE_ATTEMPTS) {
-        await new Promise((resolve) =>
-          setTimeout(resolve, RETRY_DELAY_MS * attempt)
-        );
-      }
-    }
+// Accept an object or a fenced object, never a partial fragment of a
+// truncated response. Do not attempt to repair free text into crop advice.
+function parseModelObject(text: string): Record<string, unknown> | null {
+  const cleaned = text.trim().replace(/^```(?:json)?/i, "").replace(/```$/, "").trim();
+  try {
+    const value = JSON.parse(cleaned);
+    return value && typeof value === "object" && !Array.isArray(value)
+      ? value
+      : null;
+  } catch {
+    return null;
   }
-
-  throw lastError instanceof Error
-    ? lastError
-    : new Error("AI assessment request failed");
 }
 
 type PreparedImage = {
@@ -386,6 +373,10 @@ function validateAssessment(raw: unknown, language: string): {
   result: AssessmentResult | null;
   outcome: AiValidationOutcome;
 } {
+  if (!raw || typeof raw !== "object" ||
+      !assessmentSchema.required?.some((key) => Object.hasOwn(raw, key))) {
+    return { result: null, outcome: "invalid" };
+  }
   const direct = assessmentResultSchema.safeParse(raw);
   if (direct.success) return { result: direct.data, outcome: "valid" };
 
@@ -437,7 +428,7 @@ export type AssessmentTelemetry = {
 export type AssessmentRawResponse = {
   text: string;
   model: string;
-  /** How many candidate models were attempted before this one answered. */
+  /** Total provider requests including any malformed-response retry. */
   fallbackAttempts?: number;
   /** Provider-reported token usage, when available. */
   inputTokens?: number;
@@ -504,7 +495,7 @@ export async function generateRawAssessment(
         ),
       });
 
-      const result = await withRetry(() =>
+      const request = () =>
         withTimeout(
           model.generateContent({
             contents,
@@ -513,23 +504,33 @@ export async function generateRawAssessment(
               topP: 0.8,
               topK: 40,
               maxOutputTokens: 2048,
-              // Ask for machine-readable JSON instead of relying on regex alone.
               responseMimeType: "application/json",
+              responseSchema: assessmentSchema,
             },
           }),
           Math.min(perAttemptTimeoutMs, deadline - Date.now()),
           `AI assessment (${candidate})`
-        )
-      );
+        );
 
-      const usage = result.response.usageMetadata;
-      return {
-        text: result.response.text(),
-        model: candidate,
-        fallbackAttempts: attempts,
-        inputTokens: usage?.promptTokenCount ?? 0,
-        outputTokens: usage?.candidatesTokenCount ?? 0,
-      };
+      const { response } = await request();
+      let text = response.text();
+      let inputTokens = response.usageMetadata?.promptTokenCount ?? 0;
+      let outputTokens = response.usageMetadata?.candidatesTokenCount ?? 0;
+      // Retry malformed JSON only on a normal completion. Never retry a
+      // blocked answer or a safety rejection to obtain different advice.
+      if (response.candidates?.[0]?.finishReason === "STOP" &&
+          !parseModelObject(text) && deadline - Date.now() > 2_000) {
+        attempts++;
+        try {
+          const retry = (await request()).response;
+          inputTokens += retry.usageMetadata?.promptTokenCount ?? 0;
+          outputTokens += retry.usageMetadata?.candidatesTokenCount ?? 0;
+          text = retry.text();
+        } catch {
+          // Let validation return the safe fallback for the original response.
+        }
+      }
+      return { text, model: candidate, fallbackAttempts: attempts, inputTokens, outputTokens };
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       failures.push(classifyProviderFailure(message));
@@ -577,26 +578,9 @@ function finalizeAssessment(
   const inputTokens = options.inputTokens ?? 0;
   const outputTokens = options.outputTokens ?? 0;
 
-  const cleaned = text
-    .trim()
-    .replace(/^```(?:json)?/i, "")
-    .replace(/```$/, "")
-    .trim();
-
   const missingEvidence = !evidence.hasText && !evidence.hasImages;
-  let parsed: AssessmentResult | null = null;
-  let validationOutcome: AiValidationOutcome = "invalid";
-  try {
-    if (!missingEvidence) {
-      const jsonMatch = cleaned.match(/\{[\s\S]*\}/);
-      const jsonStr = jsonMatch ? jsonMatch[0] : cleaned;
-      const validated = validateAssessment(JSON.parse(jsonStr), language);
-      parsed = validated.result;
-      validationOutcome = validated.outcome;
-    }
-  } catch {
-    console.warn("Invalid assessment JSON");
-  }
+  const raw = missingEvidence ? null : parseModelObject(text);
+  const { result: parsed, outcome: validationOutcome } = validateAssessment(raw, language);
 
   const fallbackAttempts = options.fallbackAttempts ?? 1;
 
@@ -604,8 +588,13 @@ function finalizeAssessment(
     if (!missingEvidence) console.error(
       "Invalid model response. Using the safe fallback."
     );
+    const fallback = safeFallbackAssessment(language);
+    if (!missingEvidence) {
+      fallback.uncertainty.reason = safetyText(language).invalidResponse;
+      fallback.followUpQuestions = [];
+    }
     return {
-      assessment: { ...safeFallbackAssessment(language), imageIssues },
+      assessment: { ...fallback, imageIssues },
       model,
       telemetry: {
         eventType: "assessment",
@@ -744,7 +733,7 @@ export async function assessCropHealth({
     .slice(-MAX_HISTORY_MESSAGES)
     .map((turn) => ({
       role: turn.role === "assistant" ? "model" : "user",
-      parts: [{ text: turn.content }],
+      parts: [{ text: turn.content.trim() || "[Earlier photo, not attached to this turn]" }],
     }));
 
   const parts: ContentPart[] = [

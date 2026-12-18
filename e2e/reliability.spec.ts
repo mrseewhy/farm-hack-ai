@@ -172,3 +172,27 @@ test("concurrent submissions share one final account slot even across chat delet
   expect(await count()).toBe(20);
   await second.close();
 });
+
+test("a rejected first upload rolls back the empty chat and keeps the attachment", async ({ page }) => {
+  const email = uniqueEmail("failed-upload");
+  await signUp(page, { email });
+  await page.route("**/chat/**", async (route) => {
+    if (route.request().headers()["content-type"]?.startsWith("multipart/form-data")) {
+      await route.fulfill({status: 413, body: "Payload too large"});
+    } else {
+      await route.continue();
+    }
+  });
+  await page.locator("input[type=file]").setInputFiles("e2e/fixtures/leaf.png");
+  await page.getByRole("button", { name: /send message/i }).click();
+  await expect(page.getByText(/could not send your message/i)).toBeVisible();
+  await expect(page.getByText("leaf.png")).toBeVisible();
+  await expect(page).toHaveURL(/\/chat$/);
+  expect((await db.query(
+    'select c.id from conversations c join "user" u on u.id=c.user_id where u.email=$1',
+    [email]
+  )).rowCount).toBe(0);
+  await page.unrouteAll();
+  await page.getByRole("button", { name: /send message/i }).click();
+  await expect(page.getByText(/test crop photo was attached/i)).toBeVisible();
+});

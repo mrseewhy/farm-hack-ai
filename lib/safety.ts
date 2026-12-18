@@ -289,6 +289,7 @@ export function applySafeguards(
  */
 const safetyCopy = {
   English: {
+    invalidResponse: "The assessment could not be read safely. Please try again.",
     unreviewed: "Expert-reviewed guidance is unavailable for this plant.",
     question: "Could you describe the symptoms in more detail or share a clearer photo?",
     help: SAFE_HELP_FALLBACK,
@@ -297,6 +298,7 @@ const safetyCopy = {
     filtered: "Some content was filtered for safety.",
   },
   Yoruba: {
+    invalidResponse: "A kò lè ka èsì àyẹ̀wò náà dáadáa. Jọ̀wọ́ gbìyànjú lẹ́ẹ̀kan sí i.",
     unreviewed: "Kò sí ìmọ̀ràn tí amòye ti yẹ̀ wò fún ohun ọ̀gbìn yìí.",
     question: "Ṣé o lè ṣàlàyé àwọn àmì náà sí i tàbí fi fọ́tò tó ṣe kedere ránṣẹ́?",
     help: "Jọ̀wọ́ bá òṣìṣẹ́ ìmọ̀ràn iṣẹ́ àgbẹ̀ ní àgbègbè rẹ sọ̀rọ̀.",
@@ -305,6 +307,7 @@ const safetyCopy = {
     filtered: "A yọ apá kan kúrò fún ààbò.",
   },
   Hausa: {
+    invalidResponse: "Ba a iya karanta sakamakon binciken ba. A sake gwadawa.",
     unreviewed: "Babu shawarar da ƙwararre ya duba ga wannan shuka.",
     question: "Za ka iya bayyana alamomin sosai ko ka turo hoto mai kyau?",
     help: "Tuntuɓi jami’in faɗakar da manoma na yankinku.",
@@ -313,6 +316,7 @@ const safetyCopy = {
     filtered: "An cire wani ɓangare don kariya.",
   },
   Igbo: {
+    invalidResponse: "Enweghị ike ịgụ nsonaazụ nyocha a nke ọma. Biko nwaa ọzọ.",
     unreviewed: "Enweghị ndụmọdụ ọkachamara nyochara maka ihe ọkụkụ a.",
     question: "Ị nwere ike ịkọwakwu ihe ị hụrụ ma ọ bụ zipu foto doro anya?",
     help: "Biko kpọtụrụ onye ọrụ ndụmọdụ ọrụ ugbo n’ógbè gị.",

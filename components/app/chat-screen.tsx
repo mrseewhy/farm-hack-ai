@@ -42,6 +42,8 @@ import { safetyText } from "@/lib/safety";
 import { useDocumentLanguage } from "@/lib/preferences";
 import { t } from "@/lib/i18n";
 import { helpfulToOutcome } from "@/lib/follow-up";
+import { useHydrated } from "@/lib/use-hydrated";
+import { prepareCropUpload } from "@/lib/prepare-upload";
 import { safeErrorMessage } from "@/lib/errors";
 import {
   createConversation,
@@ -71,6 +73,7 @@ export type Message = {
     secureUrl: string;
   }>;
   withdrawn?: boolean;
+  feedbackSubmitted?: boolean;
   jobStatus?: string | null;
   assessment?: {
     observedSigns: string[];
@@ -179,6 +182,7 @@ export function ChatScreen({
   };
 }) {
   const router = useRouter();
+  const hydrated = useHydrated();
   const [language, setLanguage] = useState<Language>(initialLanguage ?? "English");
   const [messages, setMessages] = useState<Message[]>(initialConversation?.messages ?? []);
   const [conversations, setConversations] = useState<Conversation[]>([]);
@@ -194,7 +198,6 @@ export function ChatScreen({
   } | null>(null);
   const [observation, setObservation] = useState("");
   const [submittingFeedback, setSubmittingFeedback] = useState(false);
-  const [feedbackSubmitted, setFeedbackSubmitted] = useState<number | null>(null);
   useDocumentLanguage(language);
   const [progress, setProgress] = useState("");
   const waiting = messages.some(m => m.jobStatus === "queued" || m.jobStatus === "running");
@@ -288,7 +291,6 @@ export function ChatScreen({
     setMobileDrawerOpen(false);
     setPlant("plant");
     setFeedbackStage(null);
-    setFeedbackSubmitted(null);
     setMessages([]);
     setCurrentConversationId(null);
     setActiveConversation(null);
@@ -299,38 +301,17 @@ export function ChatScreen({
     router.push("/chat");
   }
 
-  async function selectConversation(id: number) {
+  function selectConversation(id: number) {
     if (sending) return;
-    try {
-      const conversation = await getConversation(id);
-      if (!conversation) return;
-      setMobileDrawerOpen(false);
-      setFeedbackStage(null);
-      setFeedbackSubmitted(null);
-      setCurrentConversationId(id);
-      setActiveConversation({
-        id: conversation.id,
-        userId: conversation.userId,
-        title: conversation.title,
-        crop: conversation.crop,
-        createdAt: conversation.createdAt,
-        updatedAt: conversation.updatedAt,
-      });
-      setMessages(conversation.messages as Message[]);
-      setPlant(conversation.crop);
-      setDraft("");
-      setUploadingFile(null);
-      setUploadPreview(null);
-      setError(null);
-      router.push(`/chat/${id}`);
-    } catch (err) {
-      console.error("Failed to load conversation:", err);
-      setError(t("errorLoadConversation", language));
-    }
+    setMobileDrawerOpen(false);
+    // The saved-chat route loads the messages. Rendering a second copy here
+    // would discard feedback or a draft started before navigation finished.
+    if (currentConversationId !== id) router.push(`/chat/${id}`);
   }
 
   async function handleFileSelect(event: React.ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
+    event.target.value = "";
     if (!file) return;
 
     // Validate file type
@@ -359,7 +340,6 @@ export function ChatScreen({
     setUploadingFile(file);
     setUploadPreview(URL.createObjectURL(file));
     setError(null);
-    event.target.value = "";
   }
 
   function removeUpload() {
@@ -388,6 +368,16 @@ export function ChatScreen({
     setError(null);
 
     try {
+      let photo: File | null = null;
+      if (uploadingFile) {
+        try {
+          photo = await prepareCropUpload(uploadingFile);
+        } catch {
+          setError(t("photoPrepareFailed", language));
+          return;
+        }
+      }
+
       // Ensure we have a conversation
       let convId = currentConversationId;
       if (!convId) {
@@ -425,10 +415,10 @@ export function ChatScreen({
       // Upload image if present. The upload and its binding to the message
       // happen server-side; the caller never supplies Cloudinary IDs directly.
       let imageUrl: string | null = null;
-      if (uploadingFile) {
+      if (photo) {
         setProgress("uploading");
         const formData = new FormData();
-        formData.append("file", uploadingFile);
+        formData.append("file", photo);
         formData.append("conversationId", String(convId));
 
         const uploadResult = await uploadCropImage(formData, userMessage.id)
@@ -438,7 +428,16 @@ export function ChatScreen({
           // leave a duplicate text-only message behind. Keep the draft and photo
           // so the user can retry the attachment.
           try {
-            await deleteMessage({ messageId: userMessage.id, conversationId: convId });
+            const rollback = await deleteMessage({
+              messageId: userMessage.id,
+              conversationId: convId,
+            });
+            if (rollback.removedConversation) {
+              setCurrentConversationId(null);
+              setActiveConversation(null);
+              setConversations((rows) => rows.filter((row) => row.id !== convId));
+              window.history.replaceState(null, "", "/chat");
+            }
           } catch {
             // Ignore rollback failures; the upload error is the primary signal.
           }
@@ -546,7 +545,9 @@ export function ChatScreen({
         outcome,
         helpful: feedbackStage.helpful,
       });
-      setFeedbackSubmitted(feedbackStage.messageId);
+      setMessages((rows) => rows.map((row) =>
+        row.id === feedbackStage.messageId ? { ...row, feedbackSubmitted: true } : row
+      ));
       setFeedbackStage(null);
       setObservation("");
     } catch (err: unknown) {
@@ -752,6 +753,7 @@ export function ChatScreen({
                         key={value}
                         type="button"
                         aria-pressed={plant === value}
+                        disabled={!hydrated || sending}
                         onClick={() => setPlant(value)}
                         className={cn(
                           "flex flex-col items-center gap-1 rounded-xl border px-2 py-2.5 text-[11px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
@@ -773,6 +775,7 @@ export function ChatScreen({
                       <button
                         key={key}
                         type="button"
+                        disabled={!hydrated || sending}
                         onClick={() => addSymptom(t(key, language))}
                         className="flex items-center gap-2 rounded-xl border bg-card px-2.5 py-2 text-left text-[11px] font-medium text-muted-foreground transition-colors hover:border-primary hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                       >
@@ -960,7 +963,7 @@ export function ChatScreen({
                           <p className="mt-3 text-[11px] leading-4 text-muted-foreground/80">
                             {t("limitationsNotice", language)}
                           </p>
-                          {feedbackSubmitted !== message.id &&
+                          {!message.feedbackSubmitted &&
                             (feedbackStage?.messageId === message.id ? (
                               <div className="mt-3 pt-3 border-t border-border/50">
                                 <p className="text-xs font-semibold text-primary mb-2">
@@ -1036,7 +1039,7 @@ export function ChatScreen({
                                 {t("feedbackTitle", language)}
                               </Button>
                             ))}
-                          {feedbackSubmitted === message.id && (
+                          {message.feedbackSubmitted && (
                             <p className="mt-2 text-xs text-muted-foreground">
                               {t("thankYouFeedback", language)}
                             </p>
@@ -1094,7 +1097,7 @@ export function ChatScreen({
               }}
               placeholder={t("placeholderMessage", language)}
               className="min-h-12 max-h-32 resize-none border-0 bg-transparent text-foreground shadow-none focus-visible:ring-0"
-              disabled={sending}
+              disabled={!hydrated || sending}
             />
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-1">
@@ -1104,7 +1107,7 @@ export function ChatScreen({
                   accept="image/jpeg,image/png,image/webp"
                   className="hidden"
                   onChange={handleFileSelect}
-                  disabled={sending || !!uploadingFile}
+                  disabled={!hydrated || sending || !!uploadingFile}
                 />
                 <Button
                   variant="ghost"
@@ -1112,7 +1115,7 @@ export function ChatScreen({
                   aria-label={t("attachPhoto", language)}
                   title={t("attachPhoto", language)}
                   onClick={() => fileRef.current?.click()}
-                  disabled={sending || !!uploadingFile}
+                  disabled={!hydrated || sending || !!uploadingFile}
                 >
                   <Camera className="size-4" />
                 </Button>
@@ -1133,7 +1136,7 @@ export function ChatScreen({
                     "rounded-lg bg-transparent px-2 py-2 text-xs font-medium text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 disabled:pointer-events-none",
                     sending && "disabled:opacity-50 disabled:pointer-events-none"
                   )}
-                  disabled={sending}
+                  disabled={!hydrated || sending}
                 >
                   {languages.map((name) => (
                     <option key={name} value={name}>
@@ -1145,7 +1148,7 @@ export function ChatScreen({
               <Button
                 size="icon"
                 aria-label={t("sendMessage", language)}
-                disabled={(!draft.trim() && !uploadingFile) || sending}
+                disabled={!hydrated || (!draft.trim() && !uploadingFile) || sending}
                 onClick={sendMessage}
                 className="rounded-xl"
               >

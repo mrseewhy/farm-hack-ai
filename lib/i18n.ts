@@ -10,6 +10,7 @@ import { type Language } from "@/lib/preferences";
  */
 const translations: Record<Language, Record<string, string>> = {
   English: {
+    photoPrepareFailed: "Could not open this photo. Try another JPEG, PNG or WebP image.",
     limitReached: "Daily assessment limit reached. Your message is saved. Try again later.",
     dataUse: "We store your name, email, password hash, language and consent record. We send your descriptions and photos to Gemini for guidance and store crop photos with Cloudinary. Administrators can review your conversations for safety.",
     retention: "Daily cleanup removes chats, assessments and photos after {chat} days of inactivity. Service metrics are kept for {metrics} days and server errors for {errors} days. Usage counts apply for 24 hours, even after you delete a chat.",
@@ -190,6 +191,7 @@ const translations: Record<Language, Record<string, string>> = {
   },
 
   Yoruba: {
+    photoPrepareFailed: "A kò lè ṣí fọ́tò yìí. Gbìyànjú JPEG, PNG tàbí WebP mìíràn.",
     limitReached: "O ti dé ààlà àyẹ̀wò ojoojúmọ́. A ti fi ìfiránṣẹ́ rẹ pamọ́. Tún gbìyànjú lẹ́yìn náà.",
     dataUse: "A fi orúkọ, ímeèlì, ọ̀rọ̀ aṣínà tí a ti yí padà fún ààbò, èdè àti ìfọwọ́sí rẹ pamọ́. A máa fi àlàyé àti fọ́tò rẹ ránṣẹ́ sí Gemini fún ìmọ̀ràn. Cloudinary ń fi fọ́tò pamọ́. Àwọn alábòójútó lè ṣàyẹ̀wò ìjíròrò rẹ fún ààbò.",
     retention: "A ń pa ìjíròrò, àyẹ̀wò àti fọ́tò rẹ́ lójoojúmọ́ lẹ́yìn ọjọ́ {chat} tí kò sí ìyípadà. A pa ìṣirò iṣẹ́ mọ́ fún ọjọ́ {metrics} àti àkọsílẹ̀ àṣìṣe fún ọjọ́ {errors}. Ààlà lílò wà fún wákàtí 24 bó tiẹ̀ jẹ́ pé o pa ìjíròrò rẹ́.",
@@ -375,6 +377,7 @@ const translations: Record<Language, Record<string, string>> = {
   },
 
   Hausa: {
+    photoPrepareFailed: "Ba a iya buɗe hoton ba. Gwada wani hoton JPEG, PNG ko WebP.",
     limitReached: "Ka kai iyakar binciken yau. An adana saƙonka. Sake gwadawa anjima.",
     dataUse: "Muna adana suna, imel, kalmar sirri da aka ɓoye, yare da yardarka. Muna aika bayananka da hotunan shuka zuwa Gemini don shawara. Cloudinary yana adana hotunan. Masu gudanarwa za su iya duba tattaunawar don kariya.",
     retention: "Ana goge tattaunawa, sakamakon bincike da hotuna bayan kwana {chat} ba tare da canji ba. Ana adana ƙididdigar aiki na kwana {metrics} da kurakuran sabar na kwana {errors}. Ƙididdigar amfani na sa’o’i 24 tana nan ko an goge tattaunawar.",
@@ -559,6 +562,7 @@ const translations: Record<Language, Record<string, string>> = {
   },
 
   Igbo: {
+    photoPrepareFailed: "Enweghị ike imepe foto a. Nwaa foto JPEG, PNG ma ọ bụ WebP ọzọ.",
     limitReached: "Ị ruru oke nyocha ụbọchị a. E chekwala ozi gị. Nwaa ọzọ emechaa.",
     dataUse: "Anyị na-echekwa aha, email, paswọọdụ e mere ka ọ ghara ịgụpụta, asụsụ na nkwenye gị. Anyị na-eziga nkọwa na foto gị na Gemini maka ndụmọdụ. Cloudinary na-echekwa foto. Ndị nlekọta nwere ike ilele mkparịta ụka gị maka nchekwa.",
     retention: "Anyị na-ehichapụ mkparịta ụka, nyocha na foto mgbe ụbọchị {chat} gafere na-enweghị mgbanwe. Anyị na-edebe ndekọ ọrụ ụbọchị {metrics} na ndekọ nsogbu sava ụbọchị {errors}. Ọnụọgụ ojiji na-adị awa 24 ọbụlagodi mgbe ị hichapụrụ mkparịta ụka.",

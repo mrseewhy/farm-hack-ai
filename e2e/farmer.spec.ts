@@ -141,3 +141,55 @@ test("an unusable photo alone produces a resubmission request without invented f
   await page.reload();
   await expect(page.getByText(/there is not enough evidence/i)).toBeVisible();
 });
+
+test("feedback survives immediate interaction after switching chats and a reload", async ({ page }) => {
+  await signUp(page, { email: uniqueEmail("feedback") });
+  await sendSymptom(page, "Dark spots near the leaf edge");
+  const url = page.url();
+  await page.goto("/chat");
+  await page.getByRole("button", { name: /dark spots near the leaf edge/i }).click();
+  await page.getByRole("button", { name: /was this advice helpful/i }).click();
+  await page.getByRole("button", { name: "Not sure" }).click();
+  await page.locator('[id^="follow-up-observation-"]').fill("The leaves look the same today.");
+  await page.getByRole("button", { name: /submit feedback/i }).click();
+  await expect(page.getByText(/thank you for your feedback/i)).toBeVisible();
+  await expect(page).toHaveURL(url);
+  await page.reload();
+  await expect(page.getByText(/thank you for your feedback/i)).toBeVisible();
+  await expect(page.getByText(/was this advice helpful/i)).toHaveCount(0);
+});
+
+test("large phone photos fit the upload envelope and invalid files keep the draft", async ({ page }) => {
+  const { default: sharp } = await import("sharp");
+  await signUp(page, { email: uniqueEmail("phone-photo") });
+  await page.setViewportSize({ width: 390, height: 844 });
+  const input = page.locator("input[type=file]");
+  const send = page.getByRole("button", { name: /send message/i });
+  await page.locator("textarea").fill("A damaged tomato leaf");
+  await input.setInputFiles("evaluation/images/fake.png");
+  await send.click();
+  await expect(page.getByText(/could not open this photo/i)).toBeVisible();
+  await expect(page).toHaveURL(/\/chat$/);
+  await expect(page.locator("textarea")).toHaveValue("A damaged tomato leaf");
+  await page.getByRole("button", { name: "Remove photo" }).click();
+
+  const buffer = await sharp("evaluation/images/tomato-leaf-late-blight-cc0.jpg")
+    .resize(1700, 1100, { fit: "contain" }).png({ compressionLevel: 0 }).toBuffer();
+  expect(buffer.length).toBeGreaterThan(5 * 1024 * 1024);
+  await input.setInputFiles({ name: "phone.png", mimeType: "image/png", buffer });
+  await send.click();
+  await expect(page.getByText(/test crop photo was attached/i)).toBeVisible();
+  // Chromium may omit multipart data from Playwright's request body.
+  // Verify the exact bytes received by the local storage adapter instead.
+  const src = await page.locator("main img").getAttribute("src");
+  const url = new URL(src!, page.url());
+  const asset = url.searchParams.get("url") ?? url.pathname;
+  expect(asset).toMatch(/^\/e2e-uploads\/[a-f0-9-]+\.jpg$/);
+  const stored = await (await page.request.get(asset)).body();
+  expect(stored.length).toBeLessThanOrEqual(4 * 1024 * 1024);
+  const metadata = await sharp(stored).metadata();
+  expect(metadata.format).toBe("jpeg");
+  expect(metadata.width).toBe(1600);
+  await page.reload();
+  await expect(page.locator("main img")).toHaveCount(1);
+});

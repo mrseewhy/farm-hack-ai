@@ -4,7 +4,7 @@ import { useSyncExternalStore } from "react";
 
 const subscribe = () => () => {};
 
-// Keep native password submissions disabled until React owns the form.
+// Keep interactive controls disabled until React can handle user input.
 export function useHydrated() {
   return useSyncExternalStore(
     subscribe,

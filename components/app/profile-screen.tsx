@@ -81,6 +81,7 @@ export function ProfileScreen({
               </Label>
               <select
                 id="preferred-language"
+                disabled={!hydrated}
                 value={language}
                 onChange={async (event) => {
                   const next = event.target.value as Language;
@@ -195,7 +196,7 @@ export function ProfileScreen({
                 <Button
                   type="button"
                   variant="outline"
-                  disabled={exportBusy}
+                  disabled={!hydrated || exportBusy}
                   onClick={async () => {
                     setExportBusy(true);
                     setExportNotice("");

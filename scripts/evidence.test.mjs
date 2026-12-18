@@ -123,3 +123,52 @@ test("expert-only pilot declines unsupported crops before calling the model", as
   assert.equal(telemetry.outcome, "fallback");
   assert.equal(telemetry.fallbackAttempts, 0);
 });
+
+test("Gemini receives the response schema and retries malformed JSON only once", async (t) => {
+  const { GoogleGenerativeAI } = await import("@google/generative-ai");
+  const { e2eAssessmentText } = await import("@/lib/e2e");
+  const env = { ...process.env };
+  process.env.E2E_MODE = "0";
+  process.env.GEMINI_API_KEY = "mock-client-only";
+  t.after(() => {
+    for (const key of ["E2E_MODE", "GEMINI_API_KEY"]) {
+      if (env[key] === undefined) delete process.env[key];
+      else process.env[key] = env[key];
+    }
+  });
+  const requests = [];
+  const replies = ['{"observedSigns":', e2eAssessmentText(true), "{", "{"];
+  t.mock.method(GoogleGenerativeAI.prototype, "getGenerativeModel", () => ({
+    generateContent: async ({ generationConfig }) => {
+      requests.push(generationConfig);
+      const text = replies.shift();
+      return {
+        response: {
+          text: () => text,
+          candidates: [{ finishReason: "STOP" }],
+          usageMetadata: { promptTokenCount: 10, candidatesTokenCount: 5 },
+        },
+      };
+    },
+  }));
+  const run = () => assessCropHealth({ symptoms: "", images: [valid], language: "English" });
+  const first = await run();
+  assert.equal(requests.length, 2);
+  for (const request of requests) {
+    assert.equal(request.responseMimeType, "application/json");
+    const schema = request.responseSchema;
+    assert.equal(schema.type, "object");
+    assert.deepEqual(schema.required, Object.keys(JSON.parse(e2eAssessmentText(true))));
+    assert.deepEqual(schema.properties.uncertainty.properties.level.enum, ["low", "medium", "high"]);
+  }
+  assert.equal(first.telemetry.validationOutcome, "valid");
+  assert.equal(first.telemetry.fallbackAttempts, 2);
+  assert.equal(first.telemetry.inputTokens, 20);
+  assert.equal(first.telemetry.outputTokens, 10);
+  const second = await run();
+  assert.equal(requests.length, 4);
+  assert.equal(second.telemetry.outcome, "fallback");
+  assert.equal(second.telemetry.validationOutcome, "invalid");
+  assert.deepEqual(second.assessment.observedSigns, []);
+  assert.equal(second.assessment.uncertainty.reason, safetyText("English").invalidResponse);
+});
