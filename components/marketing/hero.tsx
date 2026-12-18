@@ -8,7 +8,7 @@ export function Hero() {
   return (
     <section aria-labelledby="hero-title" className="field-sky overflow-hidden">
       <div className="home-hero mx-auto grid max-w-7xl items-center px-5 sm:px-8">
-        <div className="hero-copy relative z-10">
+        <div className="hero-copy @container relative z-10">
           <h1 id="hero-title" className="text-[clamp(1.95rem,10vw,3.5rem)] leading-[1.02] font-semibold tracking-[-0.055em] text-[#103b29] dark:text-white">
             What’s happening <br />
             <span className="text-primary">to your <span className="relative inline-block">crops?
@@ -47,8 +47,14 @@ export function ChatActions({ sample = false, whatsappUrl }: { sample?: boolean;
   return (
     <div className="mt-6 lg:mt-8">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-2 text-sm min-[350px]:gap-x-4 min-[400px]:gap-x-5 lg:gap-x-6 lg:text-base">
-        <Link href="/chat" className="inline-flex min-h-13 items-center justify-center gap-1.5 rounded-xl bg-primary px-2 min-[350px]:gap-2 min-[350px]:px-3 sm:px-5 font-semibold text-primary-foreground transition-colors hover:bg-primary/90 lg:px-6">
-          Ask FarmHack AI <ArrowUpRight aria-hidden className="size-5" />
+        <Link href="/chat" aria-label="Ask FarmHack AI" className="inline-flex min-h-13 items-center justify-center gap-1.5 rounded-xl bg-primary px-2 min-[350px]:gap-2 min-[350px]:px-3 sm:px-5 font-semibold text-primary-foreground transition-colors hover:bg-primary/90 lg:px-6">
+          {sample ? (
+            <>
+              <span className="@[350px]:hidden">Ask AI</span>
+              <span className="hidden @[350px]:inline">Ask FarmHack AI</span>
+            </>
+          ) : "Ask FarmHack AI"}
+          <ArrowUpRight aria-hidden className="size-5" />
         </Link>
         {sample && (
           <a href="#sample-chat" className="inline-flex min-h-11 items-center gap-1 font-semibold text-primary underline-offset-4 hover:underline">
