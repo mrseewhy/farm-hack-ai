@@ -353,6 +353,22 @@ export function safeFallbackAssessment(language = "English"): AssessmentResult {
   };
 }
 
+// If the model also asks whether the same sign is present, leave it as
+// a question. A question about timing or spread does not dispute the sign.
+function confirmationPhrase(text: string) {
+  return text.toLowerCase()
+    .replace(/\bmold\b/g, "mould")
+    .replace(/\b(?:underneath|under[ -]?sides?)\b/g, "underside")
+    .replace(/\b(?:a|an|the|on|of|is|are|there|any|present)\b/g, " ")
+    .replace(/[^a-z]+/g, " ").trim();
+}
+
+function unconfirmedSigns(questions: string[]) {
+  return questions
+    .filter((q) => /^(?:(?:is|are)\s+(?:there|any)\b|(?:do|can)\s+you\s+(?:see|notice)\b|(?:is|are)\b.+\bpresent\b)/i.test(q.trim()))
+    .map((q) => " " + confirmationPhrase(q) + " ");
+}
+
 /**
  * Enforce an explicit no-evidence policy before a result can be shown:
  * - no text and no images => safe fallback;
@@ -369,14 +385,19 @@ export function applyEvidencePolicy(
     return safeFallbackAssessment(language);
   }
 
+  const checks = language === "English" ? unconfirmedSigns(result.followUpQuestions) : [];
+  const observedSigns = result.observedSigns.filter((sign) => {
+    const phrase = confirmationPhrase(sign);
+    return !phrase || !checks.some((check) => check.includes(" " + phrase + " "));
+  });
   const noFindings =
-    result.observedSigns.length === 0 && result.possibleCauses.length === 0;
+    observedSigns.length === 0 && result.possibleCauses.length === 0;
 
   let level: AssessmentResult["uncertainty"]["level"] =
     result.uncertainty.level;
   let reason = result.uncertainty.reason;
 
-  if (result.observedSigns.length === 0 && level === "low") {
+  if (observedSigns.length === 0 && level === "low") {
     level = "medium";
     reason = language !== "English" ? safetyText(language).reason : `No visible signs were identified from the evidence provided. ${reason}`;
   }
@@ -388,6 +409,7 @@ export function applyEvidencePolicy(
 
   return {
     ...result,
+    observedSigns,
     followUpQuestions:
       result.followUpQuestions.length > 0
         ? result.followUpQuestions

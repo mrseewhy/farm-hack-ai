@@ -173,6 +173,31 @@ test("applySafeguards preserves imageIssues through the pass", () => {
 // applyEvidencePolicy
 // ---------------------------------------------------------------------------
 
+test("a sign awaiting confirmation stays a question, while timing questions keep the sign", () => {
+  const followUpQuestions = [
+    "Is there greyish-white mould on the underside of the leaves?",
+    "When did the dark blotches appear?",
+  ];
+  const result = applyEvidencePolicy(baseAssessment({
+    observedSigns: ["Greyish-white mould on underside", "Dark blotches"],
+    followUpQuestions,
+  }), { hasImages: true, hasText: true });
+  assert.deepEqual(result.observedSigns, ["Dark blotches"]);
+  assert.deepEqual(result.followUpQuestions, followUpQuestions);
+  const alternate = applyEvidencePolicy(baseAssessment({
+    observedSigns: ["Greyish-white mould underneath"],
+    followUpQuestions: ["Is greyish-white mould present on the underside?"],
+  }), { hasImages: true, hasText: false });
+  assert.deepEqual(alternate.observedSigns, []);
+  const uncertain = applyEvidencePolicy(baseAssessment({
+    observedSigns: ["White mold"],
+    followUpQuestions: ["Do you see any white mould?"],
+    possibleCauses: [],
+  }), { hasImages: true, hasText: false });
+  assert.deepEqual(uncertain.observedSigns, []);
+  assert.equal(uncertain.uncertainty.level, "high");
+});
+
 test("applyEvidencePolicy forces fallback when there is no evidence", () => {
   const result = applyEvidencePolicy(baseAssessment(), {
     hasText: false,
