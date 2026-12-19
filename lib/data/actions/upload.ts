@@ -96,5 +96,5 @@ export async function uploadCropImage(formData: FormData, messageId: number) {
     return { error: "Message does not belong to this conversation" };
   }
 
-  return storePhoto(file, conversationId, messageId);
+  return storePhoto(file, conversationId, messageId, user.id);
 }

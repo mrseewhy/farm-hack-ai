@@ -85,6 +85,20 @@
       "when": 1797629951035,
       "tag": "0011_contact_inbox",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1797633874697,
+      "tag": "0012_account_activity",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1797634082732,
+      "tag": "0013_account_management",
+      "breakpoints": true
     }
   ]
 }

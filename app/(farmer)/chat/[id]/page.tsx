@@ -1,3 +1,4 @@
+import { isStaff } from "@/lib/roles";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
@@ -21,7 +22,7 @@ export default async function SavedChatPage({
     headers: await headers(),
   });
   if (!session) redirect("/login");
-  if (session.user.role === "admin") redirect("/admin/dashboard");
+  if (isStaff(session.user.role)) redirect("/admin/dashboard");
 
   const conversation = await getConversation(conversationId);
 

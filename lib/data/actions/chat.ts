@@ -1,5 +1,6 @@
 "use server";
 
+import { recordActivity } from "@/lib/data/activity";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
@@ -80,7 +81,11 @@ export async function createMessage(input: CreateMessageInput) {
   const user = await getCurrentUser();
 
   try {
-    return await db.transaction(tx => savePrompt(tx, user.id, validated));
+    return await db.transaction(async tx => {
+      const result = await savePrompt(tx, user.id, validated);
+      await recordActivity(tx, user.id, "question", result.message.id);
+      return result;
+    });
   } catch (error) {
     if (error instanceof UsageUnavailable) return { limited: true } as const;
     throw error;
@@ -127,7 +132,12 @@ export async function deleteConversation(conversationId: number) {
   }
 
   // Delete DB records (cascade handles messages, images, assessments, jobs)
-  await db.delete(conversations).where(eq(conversations.id, conversationId));
+  await db.transaction(async tx => {
+    const [deleted] = await tx.delete(conversations)
+      .where(and(eq(conversations.id, conversationId), eq(conversations.userId, user.id)))
+      .returning({ id: conversations.id });
+    if (deleted) await recordActivity(tx, user.id, "chat_removed", deleted.id);
+  });
 
   return { success: true, conversationId };
 }
@@ -213,6 +223,9 @@ export async function deleteMessage(input: {
     )).returning({ id: messages.id });
     if (!removed && unused.rowCount) throw new Error("Message already in use");
     if (!removed) return { success: false, removedConversation: false };
+    // A rejected attachment rolls back the pending question too.
+    await tx.execute(sql`delete from activity_events where user_id = ${user.id}
+      and action = 'question' and target_id = ${input.messageId}`);
     const [empty] = await tx.delete(conversations).where(and(
       eq(conversations.id, owned.id),
       sql`not exists (select 1 from messages where conversation_id = conversations.id)`

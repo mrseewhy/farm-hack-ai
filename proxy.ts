@@ -1,3 +1,4 @@
+import { isStaff } from "@/lib/roles";
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { auth } from "@/lib/auth";
@@ -44,7 +45,7 @@ export async function proxy(request: NextRequest) {
 
   // Authenticated on auth pages (login/signup/redirect) → send to role destination
   if (isAuthRoute) {
-    if (role === "admin") {
+    if (isStaff(role)) {
       return NextResponse.redirect(new URL("/admin/dashboard", request.url));
     }
     return NextResponse.redirect(new URL("/chat", request.url));
@@ -52,7 +53,12 @@ export async function proxy(request: NextRequest) {
 
   // Admin routes: only admins allowed
   if (isAdminRoute) {
-    if (role === "admin") return NextResponse.next();
+    if (isStaff(role)) {
+      if (role !== "admin" && pathname.split("/")[2] === "admins") {
+        return NextResponse.redirect(new URL("/admin/dashboard", request.url));
+      }
+      return NextResponse.next();
+    }
     if (role === "farmer") {
       return NextResponse.redirect(new URL("/chat", request.url));
     }
@@ -63,7 +69,7 @@ export async function proxy(request: NextRequest) {
   // Farmer routes: only farmers allowed
   if (isFarmerRoute) {
     if (role === "farmer") return NextResponse.next();
-    if (role === "admin") {
+    if (isStaff(role)) {
       // Admins belong in the admin workspace. Redirecting to /chat would loop,
       // because /chat is itself a farmer route.
       return NextResponse.redirect(new URL("/admin/dashboard", request.url));

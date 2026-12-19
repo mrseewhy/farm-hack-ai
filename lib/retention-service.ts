@@ -91,6 +91,7 @@ export async function runRetentionCleanup(
     await db.execute(sql`
       DELETE FROM guest_prompts WHERE created_at < ${conversationCutoff.toISOString()}::timestamptz
     `);
+    await db.execute(sql`DELETE FROM activity_events WHERE created_at < now() - interval '365 days'`);
     await db.execute(sql`DELETE FROM enquiries WHERE created_at < now() - interval '365 days'`);
     await db.execute(sql`
       UPDATE enquiries SET rate_key = null

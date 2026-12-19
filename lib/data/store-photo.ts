@@ -1,3 +1,4 @@
+import { recordActivity } from "@/lib/data/activity";
 import { db, messageImages } from "@/lib/data/dal";
 import { looksLikeImage } from "@/lib/image";
 import { deleteStoredImage, storeCropImage } from "@/lib/media";
@@ -6,7 +7,7 @@ const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10MB
 const ALLOWED_TYPES = ["image/jpeg", "image/jpg", "image/png", "image/webp"];
 
 // Both callers establish message ownership before calling this internal helper.
-export async function storePhoto(file: File, conversationId: number, messageId: number) {
+export async function storePhoto(file: File, conversationId: number, messageId: number, owner?: string) {
   if (!ALLOWED_TYPES.includes(file.type) || file.size > MAX_FILE_SIZE) {
     return { error: "Invalid crop photo" };
   }
@@ -27,15 +28,15 @@ export async function storePhoto(file: File, conversationId: number, messageId: 
     // above, so no remote file is left behind by a failed access check.
     let imageId: number | null = null;
     try {
-      const [image] = await db
-        .insert(messageImages)
-        .values({
+      imageId = await db.transaction(async tx => {
+        const [image] = await tx.insert(messageImages).values({
           messageId,
           cloudinaryPublicId: uploadResult.publicId,
           secureUrl: uploadResult.secureUrl,
-        })
-        .returning();
-      imageId = image.id;
+        }).returning();
+        if (owner) await recordActivity(tx, owner, "photo", conversationId);
+        return image.id;
+      });
     } catch (insertError) {
       // The file is already stored; if binding it to the database fails,
       // delete it so it cannot become an orphan.

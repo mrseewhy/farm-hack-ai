@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Activity, BookOpen, ClipboardCheck, LayoutDashboard, Mail, LogOut, PanelLeft, Settings } from "lucide-react";
+import { History, UsersRound, ShieldCheck, Activity, BookOpen, ClipboardCheck, LayoutDashboard, Mail, LogOut, PanelLeft, Settings } from "lucide-react";
 import { authClient } from "@/lib/auth-client";
 import { AccountAvatar } from "./account-avatar";
 import { CompactLayout } from "@/components/marketing/compact-layout";
@@ -13,13 +13,16 @@ import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/s
 
 const links = [
   { label: "Dashboard", href: "/admin/dashboard", icon: LayoutDashboard },
+  { label: "Farmers", href: "/admin/farmers", icon: UsersRound },
+  { label: "Admins", href: "/admin/admins", icon: ShieldCheck },
+  { label: "Activity", href: "/admin/activity", icon: History },
   { label: "Enquiries", href: "/admin/enquiries", icon: Mail },
   { label: "Review queue", href: "/admin/dashboard#review-queue", icon: ClipboardCheck },
   { label: "Crop guidance", href: "/admin/guidance", icon: BookOpen },
   { label: "AI health", href: "/admin/dashboard#ai-health", icon: Activity },
 ];
 
-function AdminNavigation({ name, onNavigate }: { name: string; onNavigate?: () => void }) {
+function AdminNavigation({ name, admin, onNavigate }: { name: string; admin: boolean; onNavigate?: () => void }) {
   const path = usePathname();
   const router = useRouter();
   const [busy, setBusy] = useState(false);
@@ -42,13 +45,13 @@ function AdminNavigation({ name, onNavigate }: { name: string; onNavigate?: () =
   return (
     <div className="flex min-h-full flex-col p-4 text-sm">
       <p className="px-3 pt-2 pb-5 font-semibold text-primary">FarmHack AI / Admin</p>
-      <nav aria-label="Admin navigation" className="flex-1 space-y-1 pb-8">
-        {links.map(({ label, href, icon: Icon }) => {
+      <nav aria-label="Admin navigation" className="flex-1 space-y-0.5 pb-4">
+        {links.filter(item => admin || item.href !== "/admin/admins").map(({ label, href, icon: Icon }) => {
           const review = path.startsWith("/admin/review/") && href.endsWith("#review-queue");
           return (
             <Link key={href} href={href} onClick={onNavigate}
               aria-current={path === href ? "page" : review ? "location" : undefined}
-              className="flex min-h-12 items-center gap-3 rounded-xl px-3 font-medium hover:bg-accent aria-[current]:bg-muted aria-[current]:font-semibold aria-[current]:text-primary">
+              className="flex min-h-11 items-center gap-3 rounded-xl px-3 font-medium hover:bg-accent aria-[current]:bg-muted aria-[current]:font-semibold aria-[current]:text-primary">
               <Icon className="size-[1.125rem]" aria-hidden /> {label}
             </Link>
           );
@@ -73,7 +76,7 @@ function AdminNavigation({ name, onNavigate }: { name: string; onNavigate?: () =
   );
 }
 
-export function AdminWorkspace({ children, name }: { children: React.ReactNode; name: string }) {
+export function AdminWorkspace({ children, name, admin }: { admin: boolean; children: React.ReactNode; name: string }) {
   const [open, setOpen] = useState(false);
   const drawer = (
     <Sheet open={open} onOpenChange={setOpen}>
@@ -82,7 +85,7 @@ export function AdminWorkspace({ children, name }: { children: React.ReactNode; 
       </SheetTrigger>
       <SheetContent side="left" className="overflow-y-auto bg-card p-0 [--radius:0.75rem] data-[side=left]:w-[min(90vw,20rem)] [&_[data-slot=sheet-close]]:size-10">
         <SheetTitle className="sr-only">Admin navigation</SheetTitle>
-        <AdminNavigation name={name} onNavigate={() => setOpen(false)} />
+        <AdminNavigation name={name} admin={admin} onNavigate={() => setOpen(false)} />
       </SheetContent>
     </Sheet>
   );
@@ -91,8 +94,8 @@ export function AdminWorkspace({ children, name }: { children: React.ReactNode; 
     <CompactLayout showChatLink={false} navigationAction={drawer}>
       <div className="flex flex-1 bg-sidebar">
         <div className="mx-auto flex w-full max-w-7xl gap-6 px-4 py-7 sm:px-8 sm:py-10">
-          <aside className="sticky top-26 hidden h-[min(42rem,calc(100dvh-8rem))] w-64 shrink-0 overflow-y-auto rounded-3xl border bg-card shadow-sm lg:block">
-            <AdminNavigation name={name} />
+          <aside className="sticky top-26 hidden h-[min(48rem,calc(100dvh-8rem))] w-64 shrink-0 overflow-y-auto rounded-3xl border bg-card shadow-sm lg:block">
+            <AdminNavigation name={name} admin={admin} />
           </aside>
           <main id="main" className="min-w-0 flex-1 wrap-anywhere">{children}</main>
         </div>

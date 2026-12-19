@@ -4,7 +4,7 @@ import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import {
   ArrowLeft, ArrowUpRight, CircleAlert, CircleCheck, Download,
-  Languages, LockKeyhole, ShieldCheck, type LucideIcon,
+  History, Languages, LockKeyhole, ShieldCheck, type LucideIcon,
 } from "lucide-react";
 import { AccountAvatar } from "./account-avatar";
 import { AccountLayout, PasswordField, accountCard, field } from "./account-panel";
@@ -155,6 +155,11 @@ export function ProfileScreen({ initialLanguage, name, email, isAdmin, chatId }:
               <p className="text-sm text-[#375445] dark:text-[#d4e9dc]">{email}</p>
             </div>
           </div>
+          <Link href={isAdmin ? "/admin/activity?view=mine" : "/profile/activity"}
+            className="mt-5 inline-flex min-h-11 items-center gap-2 rounded-xl border bg-card px-4 text-sm font-semibold text-primary hover:bg-muted">
+            <History className="size-4" aria-hidden />{t("myActivity", language)}
+            <ArrowUpRight className="size-4" aria-hidden />
+          </Link>
         </header>
 
         <div className={`min-w-0 divide-y ${accountCard}`}>

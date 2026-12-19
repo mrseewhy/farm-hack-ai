@@ -91,7 +91,7 @@ export function FAQBrowser({ whatsappUrl, limit }: { whatsappUrl?: string; limit
         },
         {
           title: "What happens to my messages and photos?",
-          answer: <>FarmHack AI saves crop chats and sends descriptions and photos to Gemini for analysis. Cloudinary stores crop photos. Administrators can review conversations for safety. Read our <Link href="/privacy">privacy notice</Link> for retention periods and data choices.</>,
+          answer: <>FarmHack AI saves crop chats and sends descriptions and photos to Gemini for analysis. Cloudinary stores crop photos. Managers and administrators can review conversations for safety. Read our <Link href="/privacy">privacy notice</Link> for retention periods and data choices.</>,
         },
       ],
     },

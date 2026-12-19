@@ -54,7 +54,7 @@ flowchart TB
 
 1. **Route guard.** `proxy.ts` matches every non-API path. Unauthenticated users on `/chat` or `/admin` are redirected to `/login`; roles are checked and unknown roles are signed out. The route-group layouts (`app/(farmer)/layout.tsx`, `app/admin/layout.tsx`) repeat the check server-side.
 2. **Server action.** The client calls a server action (for example `createMessage`, `runAssessment`, `uploadCropImage`). Inputs are validated with Zod. The acting user comes from the Better Auth session, never from client input.
-3. **Ownership scoping.** Every conversation, message, assessment, and follow-up query is filtered by `conversations.userId = session.user.id`, so one farmer cannot read or mutate another's data. Admin-only actions call `getCurrentAdmin()`, which throws unless `role === "admin"`.
+3. **Ownership scoping.** Every conversation, message, assessment, and follow-up query is filtered by `conversations.userId = session.user.id`, so one farmer cannot read or mutate another's data. Staff actions call `getCurrentStaff()`. The staff directory and platform activity require the admin role. Account changes recheck the actor, session, target and role within a transaction.
 4. **Photo upload.** The browser accepts up to 10 MiB and converts photos larger than 4 MiB to JPEG with a maximum long edge of 1,600 pixels before sending. This leaves room for the multipart request. The server action `uploadCropImage` independently checks size, MIME type and file signature. It confirms conversation ownership and that the target message belongs to that conversation *before* uploading, so a failed access check cannot leave an orphaned file. If binding the upload to the database fails, the Cloudinary asset is deleted.
 5. **Evidence assembly.** Text and image URLs are read from the stored message and its attachments, not from the request body. Unreachable or unusable images are dropped and counted. With no usable photo and no text, the model call is skipped. Only earlier turns are eligible for prompt history, and withdrawn replies are excluded.
 6. **Model call.** `assessCropHealth` builds a prompt that includes the plant-scoped guidance block, sends the text and inline images to Gemini, and supplies the required JSON schema to Gemini. A normally completed response with malformed JSON gets one more attempt within the existing deadline. Telemetry includes the token counts from both responses. If the primary model is overloaded or out of quota, `GEMINI_FALLBACK_MODELS` are tried in order. Text turns allow 20 s per attempt inside a 45 s total budget; image turns allow 30 s per attempt inside a 55 s total budget, because the full image prompt is materially slower. The capped budget keeps a slow provider from holding the chat open indefinitely.
@@ -71,6 +71,7 @@ erDiagram
   user ||--o{ conversations : owns
   user ||--o{ session : has
   user ||--o{ admin_audit_events : acts
+  user ||--o{ activity_events : performs
   conversations ||--o{ messages : contains
   conversations ||--o{ assessments : contains
   conversations ||--o{ follow_ups : contains
@@ -96,7 +97,8 @@ erDiagram
 - `operational_alerts` — fired alerts, including delivery outcome.
 - `retention_runs` — audit trail for scheduled deletion.
 - `user_consents` — append-only consent records with policy version.
-- `admin_audit_events` — admin actions.
+- `admin_audit_events` — staff actions on reports, guidance and enquiries.
+- `activity_events` — account actions, roles, times and references. Authentication and audit events use database triggers. Direct business operations record activity transactionally. Personal history is scoped to the current account.
 
 Deletions cascade: removing a conversation removes its messages, assessments, and follow-ups; removing a message removes its images; Cloudinary media is deleted before database rows.
 
@@ -107,7 +109,7 @@ Deletions cascade: removing a conversation removes its messages, assessments, an
 | Browser → server | Server | Text, a file upload, and ids. Evidence for the model is re-derived server-side. |
 | Server → Gemini | Server | Crop text, inline image data, guidance snippets. Only a bounded provider failure category survives the model call. |
 | Server → Cloudinary | Server | Image bytes; secrets never leave the server. |
-| Admin UI → server | Server | Every admin action re-checks the admin role. |
+| Admin UI → server | Server | Staff actions verify the role. Only admins can administer staff accounts and read the platform log. |
 
 ## Operational and enforcement layer
 

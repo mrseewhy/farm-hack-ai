@@ -1,3 +1,4 @@
+import { isStaff } from "@/lib/roles";
 import { reviewDecisionLabel } from "@/lib/review-policy";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
@@ -74,7 +75,7 @@ export default async function AdminReviewPage({
     headers: await headers(),
   });
   if (!session) redirect("/login");
-  if (session.user.role !== "admin") redirect("/chat");
+  if (!isStaff(session.user.role)) redirect("/chat");
 
   const conversation = await getAdminConversation(id);
 

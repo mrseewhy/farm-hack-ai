@@ -1,5 +1,6 @@
 "use server";
 
+import { recordActivity } from "@/lib/data/activity";
 import { headers } from "next/headers";
 import { and, sql, getTableColumns, asc, eq, inArray } from "drizzle-orm";
 import { auth } from "@/lib/auth";
@@ -69,11 +70,21 @@ export async function exportMyData() {
 
   const consents = await db.select().from(userConsents)
     .where(eq(userConsents.userId, userId)).orderBy(asc(userConsents.id));
+  const activity = await db.transaction(async tx => {
+    await recordActivity(tx, userId, "export");
+    const result = await tx.execute(sql`
+      SELECT action, role, target_id AS "targetId", created_at AS "createdAt"
+      FROM activity_events WHERE user_id = ${userId}
+      AND created_at >= now() - interval '365 days' ORDER BY created_at DESC, id DESC
+    `);
+    return result.rows;
+  });
   const accepted = consents.filter(row => row.consentKey === "data_processing").at(-1);
   return {
     exportedAt: new Date().toISOString(),
     consentPolicyVersion: accepted?.policyVersion ?? null,
     consents,
+    activity,
     account: {
       id: userId,
       name: session.user.name,

@@ -52,6 +52,17 @@ export const auth = betterAuth({
       : {}),
   },
   databaseHooks: {
+    session: {
+      create: {
+        before: async ({ userId }, ctx) => {
+          // A fresh signup is still inside its creation transaction. The
+          // database also checks every session insert under a row lock.
+          if (ctx?.path === "/sign-up/email") return;
+          const result = await pool.query('SELECT 1 FROM "user" WHERE id=$1 AND NOT banned', [userId]);
+          if (!result.rowCount) throw new APIError("FORBIDDEN", { message: "This account is unavailable." });
+        },
+      },
+    },
     user: {
       create: {
         before: async (user, ctx) => {
@@ -80,7 +91,7 @@ export const auth = betterAuth({
         returned: false,
       },
       role: {
-        type: ["farmer", "admin"],
+        type: ["farmer", "manager", "admin"],
         required: false,
         defaultValue: "farmer",
         input: false,

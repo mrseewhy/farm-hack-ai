@@ -17,6 +17,7 @@ export function PrivacyNotice({
   useDocumentLanguage(language);
   const sections = [
     ["privacyCollection", t("dataUse", language)],
+    ["activityTitle", t("activityPrivacy", language)],
     ["privacyGuest", t("guestPrivacy", language).replace("{chat}", String(days.conversations))],
     ["privacyRetention", t("retention", language)
       .replace("{chat}", String(days.conversations))

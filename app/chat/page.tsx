@@ -1,3 +1,4 @@
+import { isStaff } from "@/lib/roles";
 import { retentionDaysFromEnv } from "@/lib/retention";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
@@ -10,7 +11,7 @@ export const metadata = { title: "Ask FarmHack AI" };
 
 export default async function ChatPage() {
   const session = await auth.api.getSession({ headers: await headers() });
-  if (session?.user.role === "admin") redirect("/admin/dashboard");
+  if (isStaff(session?.user.role)) redirect("/admin/dashboard");
   if (session?.user.role === "farmer") {
     return <ChatScreen name={session.user.name} initialLanguage={session.user.preferredLanguage} />;
   }

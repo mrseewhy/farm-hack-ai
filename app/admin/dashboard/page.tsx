@@ -1,3 +1,4 @@
+import { isStaff } from "@/lib/roles";
 import { reviewDecisionLabel } from "@/lib/review-policy";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
@@ -67,7 +68,7 @@ function ReviewQueue({ reports, history, page }: { reports: Reports; history: bo
             const high = item.uncertainty.level === "high";
             return (
               <li key={item.id} className="border-t">
-                <Link href={`/admin/review/${item.conversationId}?assessmentId=${item.id}`}
+                <Link prefetch={false} href={`/admin/review/${item.conversationId}?assessmentId=${item.id}`}
                   className="group grid gap-3 px-5 py-4 hover:bg-muted/50 focus-visible:outline-2 focus-visible:-outline-offset-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:px-6">
                   <div>
                     <p className="text-sm text-muted-foreground">Conversation #{item.conversationId} · {date.format(item.createdAt)}</p>
@@ -174,7 +175,7 @@ function Health({ data }: { data: AiTelemetrySummary }) {
 export default async function AdminDashboard({ searchParams }: PageProps<"/admin/dashboard">) {
   const session = await auth.api.getSession({ headers: await headers() });
   if (!session) redirect("/login");
-  if (session.user.role !== "admin") redirect("/chat");
+  if (!isStaff(session.user.role)) redirect("/chat");
 
   const { queue, page } = await searchParams;
   const [overview, reviews, health] = await Promise.allSettled([

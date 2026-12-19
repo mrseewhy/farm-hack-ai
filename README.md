@@ -8,13 +8,13 @@ The project is deliberately framed as **preliminary AI guidance, not a confirmed
 
 FarmHack AI is moving from a working prototype to an independent Nigerian startup. The web app supports multi-crop questions, photos, saved conversations and feedback. Curated guidance currently covers tomatoes. The next step is to recruit partners for a paid pilot of professional case review and field follow-up. The admin safety queue is an internal tool. It does not provide consultations to growers.
 
-The public sample replies are written examples and do not use a guest question. The Contact form saves enquiries directly to the admin inbox at `/admin/enquiries` (migration 0011). Only partnership messages include group information. Admins can filter messages, update their status and open a reply in their email app. No automatic email is sent. The daily retention job removes enquiries older than 365 days and clears temporary rate keys after the one-hour limit window. Optional WhatsApp and email links remain separate.
+The public sample replies are written examples and do not use a guest question. The Contact form saves enquiries directly to the admin inbox at `/admin/enquiries` (migration 0011). Only partnership messages include group information. Admins and managers can filter messages, update their status and open a reply in their email app. No automatic email is sent. The daily retention job removes enquiries older than 365 days and clears temporary rate keys after the one-hour limit window. Optional WhatsApp and email links remain separate.
 
 ## What is here
 
 - **Public site** — Home (`/`), About (`/about`), Partners (`/partners`), How it works (`/how-it-works`), FAQs (`/faqs`) and Contact (`/contact`). The chat buttons open `/chat`. The first guest answer stays in `/chat` with sign-in and registration links below it. Sending a follow-up opens `/login?from=chat`. The tab keeps the text as an unsent draft until the matching conversation is added to the account.
 - **Farmer app** (`/chat`, `/chat/[id]`, `/profile`) — a mobile-friendly chat for any plant, with an icon-led plant picker, photo upload, a short structured assessment card, language switch, and outcome feedback.
-- **Admin workspace** (`/admin/dashboard`, `/admin/guidance`, `/admin/review/[conversationId]`) — usage metrics, AI telemetry, a review queue for uncertain assessments, and a guidance library with explicit provenance.
+- **Staff workspace** (`/admin/dashboard`, `/admin/guidance`, `/admin/review/[conversationId]`, `/admin/enquiries`, `/admin/farmers`, `/admin/activity`) — usage metrics, AI telemetry, a review queue for uncertain assessments, and a guidance library with explicit provenance.
 - **AI pipeline** — Gemini multimodal call → Zod validation with one repair attempt → multilingual safety audit → no-evidence policy → persisted assessment.
 - **Evaluation harness** (`evaluation/`) — 38 synthetic cases (text + image) and a replay/record runner that produces reproducible JSON results.
 
@@ -54,7 +54,7 @@ remain visible in admin telemetry.
 
 - **Next.js** (App Router, React Server Components) + **TypeScript** + **Tailwind CSS** + shadcn/ui
 - **PostgreSQL** via **Drizzle ORM**
-- **Better Auth** for sessions, roles (`farmer` / `admin`), and password changes
+- **Better Auth** for sessions, roles (`farmer`, `manager`, `admin`), and password changes
 - **Google Gemini** via `@google/generative-ai`
 - **Cloudinary** for crop photo storage
 - **Zod** for structured AI output validation and server-action input validation
@@ -200,7 +200,7 @@ Next.js server ── Better Auth session + role ── PostgreSQL (Drizzle)
 
 Data access is split into `lib/data/dal/` (Drizzle schema, queries, connection) and `lib/data/actions/` (server actions). Route handlers under `app/api/` serve Better Auth and scheduled workers. Interactive data operations use server actions. Validation schemas live in `lib/data/validation/`.
 
-The request proxy (`proxy.ts`) and the route-group layouts (`app/(farmer)/layout.tsx`, `app/admin/layout.tsx`) both enforce authentication and role, and every admin server action re-checks `role === "admin"`. A fuller description is in [`docs/architecture.md`](./docs/architecture.md).
+The request proxy (`proxy.ts`) and the route-group layouts (`app/(farmer)/layout.tsx`, `app/admin/layout.tsx`) both enforce authentication and role, and staff server actions check the session role. Only admins can manage staff or access platform activity. A fuller description is in [`docs/architecture.md`](./docs/architecture.md).
 
 ## AI pipeline and safety
 
@@ -276,9 +276,25 @@ FARMHACK_ENV_FILE=.env.production.local npm run db:check:auth
 
 Run those commands from a linked Vercel project with permission to read its production environment. Do not paste the database URL into chat or commit the environment file. The migration creates the initial auth tables only when none exist and stops if it finds a partial schema; it is safe to rerun. If the check reports an unexpected host, database, or schema, correct the deployment's `DATABASE_URL` instead of migrating the wrong database. Also set `BETTER_AUTH_SECRET` and `BETTER_AUTH_URL` in Vercel, then redeploy.
 
-## Provision an admin
+## Managing accounts and activity
 
-Only farmers can register in the app. To create an admin, register the account normally, verify the target database, then promote that existing account through the trusted local CLI:
+Apply migrations 0012 and 0013 before deploying this version. Both depend on the Better Auth tables. Users who register publicly start as farmers.
+
+| Capability | Farmer | Manager | Admin |
+| --- | --- | --- | --- |
+| Personal history in Profile & settings | Yes | Yes | Yes |
+| Dashboard, review queue, guidance, enquiries and AI health | No | Yes | Yes |
+| Create, edit, ban, reinstate and delete farmers in `/admin/farmers` | No | Yes | Yes |
+| Manage managers and admins in `/admin/admins` | No | No | Yes |
+| Search platform activity and select individual accounts | No | No | Yes |
+
+A staff member creating an account sees the initial password once. Share it privately and have the recipient change it in Profile & settings. No invitation email is sent. Changing a role or email signs the account out. Bans revoke sessions immediately and block sign-in until lifted. Staff cannot manage their own access. Deleting an account requires its email and removes the account, credentials, sessions, crop history and associated photos.
+
+Activity includes account events, crop actions, signed-in enquiries, reviews, guidance changes and staff account operations. The platform feed supports name and email search, exact account selection, activity categories and time periods. It uses West Africa Time. Personal feeds use the authenticated user ID. The feed keeps event codes, timestamps, role and references for 365 days, with daily cleanup. The separate operational audit records remain subject to their own policy. The activity migration imports supported historical staff audit events only.
+
+## Bootstrap the first admin
+
+Register the account normally, verify the target database, then promote that existing account through the trusted local CLI:
 
 ```bash
 FARMHACK_ENV_FILE=.env.production.local npm run db:check:auth

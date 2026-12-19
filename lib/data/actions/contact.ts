@@ -1,6 +1,8 @@
 "use server";
 
+import { auth } from "@/lib/auth";
 import { createHmac } from "node:crypto";
+import { recordActivity } from "@/lib/data/activity";
 import { headers } from "next/headers";
 import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -31,6 +33,7 @@ export async function sendEnquiry(form: FormData): Promise<"invalid" | "limited"
   if (!ip || !secret) return "unavailable";
   const rateKey = createHmac("sha256", secret).update("contact:" + ip).digest("hex");
   try {
+    const session = await auth.api.getSession({ headers: await headers() });
     return await db.transaction(async tx => {
       // Serialise concurrent submissions from this sender without retaining a raw address.
       await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${rateKey}, 1))`);
@@ -47,7 +50,9 @@ export async function sendEnquiry(form: FormData): Promise<"invalid" | "limited"
         sql`${enquiries.createdAt} > now() - interval '1 hour'`));
       if (recent.duplicate) return "sent";
       if (recent.count >= 10) return "limited";
-      await tx.insert(enquiries).values({ name, email, topic, message, rateKey, ...fields });
+      const [saved] = await tx.insert(enquiries).values({ name, email, topic, message, rateKey, ...fields })
+        .returning({ id: enquiries.id });
+      if (session) await recordActivity(tx, session.user.id, "enquiry_sent", saved.id);
       return "sent";
     });
   } catch {

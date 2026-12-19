@@ -11,7 +11,6 @@ export {
   getAdminOverview,
   getReviewQueue,
   getAiTelemetrySummary,
-  logAdminAuditEvent,
   getAdminConversation,
   getKnowledgeArticles,
   getKnowledgeArticle,

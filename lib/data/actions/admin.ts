@@ -1,7 +1,9 @@
 "use server";
 
+import { isStaff } from "@/lib/roles";
 import { enquiries } from "@/lib/data/dal/schema";
 import { statuses } from "@/lib/enquiries";
+import { recordActivity } from "@/lib/data/activity";
 import { headers } from "next/headers";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/data/dal";
@@ -41,24 +43,23 @@ import { parseInput } from "@/lib/errors";
 import { followUpReminderHours, reminderCutoff } from "@/lib/reminders";
 
 /**
- * Get the authenticated admin user from the session.
- * Redirects to /login if no session or not an admin.
+ * Require an authenticated manager or administrator.
  */
-async function getCurrentAdmin() {
+async function getCurrentStaff() {
   const session = await auth.api.getSession({
     headers: await headers(),
   });
   if (!session?.user) {
     throw new Error("Not authenticated");
   }
-  if (session.user.role !== "admin") {
-    throw new Error("Admin access required");
+  if (!isStaff(session.user.role)) {
+    throw new Error("Staff access required");
   }
   return session.user;
 }
 
 /**
- * Get the authenticated user from the session (farmer or admin).
+ * Get the authenticated user from the session (farmer, manager or admin).
  */
 async function getCurrentUser() {
   const session = await auth.api.getSession({
@@ -73,13 +74,13 @@ async function getCurrentUser() {
 /**
  * Log an admin audit event.
  */
-export async function logAdminAuditEvent(input: {
+async function logAdminAuditEvent(input: {
   action: string;
   targetType: string;
   targetId: string;
   metadata?: Record<string, unknown>;
 }) {
-  const admin = await getCurrentAdmin();
+  const admin = await getCurrentStaff();
 
   const [event] = await db
     .insert(adminAuditEvents)
@@ -171,7 +172,7 @@ function articleValues(validated: KnowledgeArticleInput) {
  * List all knowledge articles, ordered by crop, problem, version.
  */
 export async function getKnowledgeArticles() {
-  await getCurrentAdmin();
+  await getCurrentStaff();
 
   const articles = await db
     .select()
@@ -187,7 +188,7 @@ export async function getKnowledgeArticles() {
  * Get a single knowledge article by ID.
  */
 export async function getKnowledgeArticle(id: number) {
-  await getCurrentAdmin();
+  await getCurrentStaff();
 
   const [article] = await db
     .select()
@@ -211,7 +212,7 @@ export async function createKnowledgeArticle(input: KnowledgeArticleInput) {
     input,
     "Could not save the guidance article. Please check the fields and try again."
   );
-  await getCurrentAdmin();
+  await getCurrentStaff();
 
   const [article] = await db
     .insert(knowledgeArticles)
@@ -240,7 +241,7 @@ export async function updateKnowledgeArticle(id: number, input: KnowledgeArticle
     input,
     "Could not save the guidance article. Please check the fields and try again."
   );
-  await getCurrentAdmin();
+  await getCurrentStaff();
 
   const [existing] = await db
     .select()
@@ -289,7 +290,7 @@ export async function updateKnowledgeArticle(id: number, input: KnowledgeArticle
  * Move a draft into review. Publishing is only allowed from this state.
  */
 export async function setKnowledgeArticleInReview(id: number) {
-  await getCurrentAdmin();
+  await getCurrentStaff();
 
   const [existing] = await db
     .select()
@@ -337,7 +338,7 @@ export async function publishKnowledgeArticle(
   id: number,
   review?: { reviewer?: string; reviewedAt?: string }
 ) {
-  await getCurrentAdmin();
+  await getCurrentStaff();
 
   const [existing] = await db
     .select()
@@ -430,7 +431,7 @@ export async function getPublishedGuidance(crop: string = "tomato") {
  * Returns aggregate data without exposing personal farmer details by default.
  */
 export async function getReviewQueue() {
-  await getCurrentAdmin();
+  await getCurrentStaff();
 
   const results = await db
     .select({
@@ -529,7 +530,7 @@ export async function recordSafetyReview(input: {
   decision: string;
   notes: string;
 }) {
-  const admin = await getCurrentAdmin();
+  const admin = await getCurrentStaff();
   const validated = parseInput(
     safetyReviewSchema,
     input,
@@ -566,7 +567,7 @@ export async function recordSafetyReview(input: {
 
 /** List human safety reviews for one assessment, newest first. */
 export async function getSafetyReviews(assessmentId: number) {
-  await getCurrentAdmin();
+  await getCurrentStaff();
 
   return db
     .select()
@@ -579,10 +580,10 @@ export async function getSafetyReviews(assessmentId: number) {
  * Get an individual conversation for admin review.
  * Unlike the farmer-scoped getConversation, this does not require the
  * caller to own the conversation — admin access is already enforced by
- * getCurrentAdmin. Logs an audit event for this access.
+ * getCurrentStaff. Logs an audit event for this access.
  */
 export async function getAdminConversation(conversationId: number) {
-  await getCurrentAdmin();
+  await getCurrentStaff();
 
   const conversation = await db
     .select()
@@ -706,18 +707,17 @@ export async function recordFollowUp(input: {
     throw new Error("Message not found in this conversation");
   }
 
-  const [followUp] = await db
-    .insert(followUps)
-    .values({
+  return db.transaction(async tx => {
+    const [followUp] = await tx.insert(followUps).values({
       conversationId: validated.conversationId,
       messageId: validated.messageId,
       farmerObservation: validated.farmerObservation,
       outcome: validated.outcome,
       helpful: validated.helpful,
-    })
-    .returning();
-
-  return followUp;
+    }).returning();
+    await recordActivity(tx, user.id, "feedback", validated.conversationId);
+    return followUp;
+  });
 }
 
 /**
@@ -791,7 +791,7 @@ export async function getFollowUpReminders() {
  * Get admin overview metrics (aggregate data only).
  */
 export async function getAdminOverview() {
-  await getCurrentAdmin();
+  await getCurrentStaff();
 
   // Count farmers from Better Auth user table (role = 'farmer')
   const farmerResult = await db.execute(sql`
@@ -894,7 +894,7 @@ export type AiTelemetrySummary = {
 export async function getAiTelemetrySummary(
   windowHours = 24
 ): Promise<AiTelemetrySummary> {
-  await getCurrentAdmin();
+  await getCurrentStaff();
 
   const safeWindow = Number.isFinite(windowHours)
     ? Math.min(24 * 30, Math.max(1, Math.trunc(windowHours)))
@@ -1041,7 +1041,7 @@ export async function getAiTelemetrySummary(
 }
 
 export async function getEnquiries(filter: string, page: number) {
-  await getCurrentAdmin();
+  await getCurrentStaff();
   const pageSize = 12;
   const totals = await db.select({ status: enquiries.status, count: sql<number>`count(*)::int` })
     .from(enquiries).groupBy(enquiries.status);
@@ -1065,7 +1065,7 @@ export async function getEnquiries(filter: string, page: number) {
 }
 
 export async function updateEnquiry(id: number, from: string, to: string) {
-  const admin = await getCurrentAdmin();
+  const admin = await getCurrentStaff();
   if (!Number.isSafeInteger(id) || !Object.hasOwn(statuses, from) || !Object.hasOwn(statuses, to)) return false;
   return db.transaction(async tx => {
     const [updated] = await tx.update(enquiries).set({ status: to })

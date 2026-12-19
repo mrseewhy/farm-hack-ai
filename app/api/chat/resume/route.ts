@@ -1,3 +1,4 @@
+import { recordActivity } from "@/lib/data/activity";
 import { cookies } from "next/headers";
 import { and, eq } from "drizzle-orm";
 import { auth } from "@/lib/auth";
@@ -28,6 +29,7 @@ export async function POST(request: Request) {
     await tx.update(assessmentJobs).set({ userId })
       .where(and(eq(assessmentJobs.conversationId, chat.id), eq(assessmentJobs.userId, owner)));
     await tx.update(assessmentUsage).set({ userId }).where(eq(assessmentUsage.userId, owner));
+    await recordActivity(tx, userId, "guest_saved", chat.id);
     return chat.id;
   });
   (await cookies()).set(guestCookie, "", {

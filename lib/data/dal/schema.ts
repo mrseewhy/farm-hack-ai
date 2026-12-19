@@ -438,7 +438,23 @@ export const enquiries = pgTable("enquiries", {
   index("enquiries_rate_idx").on(table.rateKey, table.createdAt),
 ]);
 
+// Account history is deliberately limited to event codes and numeric object
+// references. Names and emails are resolved only for an authorised admin.
+export const activityEvents = pgTable("activity_events", {
+  id: serial("id").primaryKey(),
+  userId: text("user_id").notNull(),
+  role: text("role").notNull(),
+  action: text("action").notNull(),
+  targetId: integer("target_id"),
+  subjectId: text("subject_id"),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+}, table => [
+  index("activity_person_time_idx").on(table.userId, table.createdAt, table.id),
+  index("activity_time_idx").on(table.createdAt, table.id),
+]);
+
 export const tables = {
+  activityEvents,
   enquiries,
   conversations,
   messages,

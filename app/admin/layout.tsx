@@ -1,3 +1,4 @@
+import { isStaff } from "@/lib/roles";
 import { AdminWorkspace } from "@/components/app/admin-shell";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
@@ -16,7 +17,7 @@ export default async function AdminLayout({
     redirect("/login");
   }
 
-  if (session.user.role !== "admin") {
+  if (!isStaff(session.user.role)) {
     if (session.user.role === "farmer") {
       redirect("/chat");
     }
@@ -24,5 +25,5 @@ export default async function AdminLayout({
     redirect("/login");
   }
 
-  return <AdminWorkspace name={session.user.name}>{children}</AdminWorkspace>;
+  return <AdminWorkspace name={session.user.name} admin={session.user.role === "admin"}>{children}</AdminWorkspace>;
 }

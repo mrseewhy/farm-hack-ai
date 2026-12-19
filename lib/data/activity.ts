@@ -1,0 +1,30 @@
+import { sql } from "drizzle-orm";
+import type { db } from "./dal/db";
+
+export const categories = {
+  account: ["signup", "sign_in", "session_ended", "role_changed", "language_changed", "password_changed", "export"],
+  people: ["create_farmer", "edit_farmer", "ban_farmer", "unban_farmer", "delete_farmer", "create_staff", "edit_staff", "ban_staff", "unban_staff", "delete_staff"],
+  chat: ["question", "photo", "feedback", "chat_removed", "guest_saved"],
+  enquiries: ["enquiry_sent", "enquiry_status"],
+  reviews: ["view_report", "record_safety_review"],
+  guidance: ["create_guidance", "update_guidance", "submit_guidance_for_review", "publish_guidance"],
+} as const;
+export type ActivityCategory = keyof typeof categories;
+export type ActivityCode = typeof categories[ActivityCategory][number];
+
+export function categoryFor(action: string): ActivityCategory | undefined {
+  return (Object.keys(categories) as ActivityCategory[]).find(key =>
+    (categories[key] as readonly string[]).includes(action));
+}
+
+// Internal only. Call with the session owner and the same transaction as the
+// change. Guest receipts have no matching account and must not appear here.
+export function recordActivity(
+  tx: Pick<typeof db, "execute">, actor: string, action: ActivityCode, target: number | null = null,
+) {
+  return tx.execute(sql`
+    INSERT INTO activity_events (user_id, role, action, target_id)
+    SELECT id, coalesce(role, 'farmer'), ${action}, ${target}::int
+    FROM "user" WHERE id = ${actor}
+  `);
+}
