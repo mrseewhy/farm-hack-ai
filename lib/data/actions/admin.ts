@@ -7,6 +7,7 @@ import { recordActivity } from "@/lib/data/activity";
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { auth } from "@/lib/auth";
+import { getRequestSession } from "@/lib/request-session";
 import { db } from "@/lib/data/dal";
 import {
   assessments,
@@ -47,9 +48,7 @@ import { followUpReminderHours, reminderCutoff } from "@/lib/reminders";
  * Require an authenticated manager or administrator.
  */
 async function getCurrentStaff() {
-  const session = await auth.api.getSession({
-    headers: await headers(),
-  });
+  const session = await getRequestSession();
   if (!session?.user) {
     throw new Error("Not authenticated");
   }
@@ -802,40 +801,23 @@ export async function getFollowUpReminders() {
 export async function getAdminOverview() {
   await getCurrentStaff();
 
-  // Count farmers from Better Auth user table (role = 'farmer')
-  const farmerResult = await db.execute(sql`
-    SELECT count(*) as count FROM "user" WHERE "role" = 'farmer'
+  // One round trip and a consistent snapshot for all five dashboard counts.
+  const { rows: [counts] } = await db.execute(sql`
+    SELECT
+      (SELECT count(*) FROM "user" WHERE role = 'farmer') AS farmers,
+      (SELECT count(*) FROM conversations) AS conversations,
+      (SELECT count(DISTINCT m.conversation_id)
+         FROM messages m JOIN message_images mi ON mi.message_id = m.id
+        WHERE m.role = 'user') AS crop_reports,
+      (SELECT count(*) FROM assessments WHERE ${pendingReview}) AS needs_review,
+      (SELECT count(*) FROM ${enquiries} WHERE ${enquiries.status} = 'new') AS new_enquiries
   `);
-  const farmers = Number(farmerResult.rows[0]?.count ?? 0);
-
-  // Count conversations
-  const convResult = await db.execute(sql`
-    SELECT count(*) as count FROM conversations
-  `);
-  const conversationsCount = Number(convResult.rows[0]?.count ?? 0);
-
-  // Count crop reports (user messages with images attached)
-  const reportResult = await db.execute(sql`
-    SELECT count(DISTINCT m.conversation_id) as count
-    FROM messages m
-    INNER JOIN message_images mi ON mi.message_id = m.id
-    WHERE m.role = 'user'
-  `);
-  const cropReports = Number(reportResult.rows[0]?.count ?? 0);
-
-  const reviewResult = await db.execute(sql`
-    select count(*) as count from assessments where ${pendingReview}
-  `);
-  const needsReview = Number(reviewResult.rows[0]?.count ?? 0);
-
-  const [inbox] = await db.select({ count: sql<number>`count(*)::int` })
-    .from(enquiries).where(eq(enquiries.status, "new"));
   return {
-    newEnquiries: inbox.count,
-    farmers,
-    conversations: conversationsCount,
-    cropReports,
-    needsReview,
+    newEnquiries: Number(counts.new_enquiries),
+    farmers: Number(counts.farmers),
+    conversations: Number(counts.conversations),
+    cropReports: Number(counts.crop_reports),
+    needsReview: Number(counts.needs_review),
   };
 }
 
@@ -909,7 +891,7 @@ export async function getAiTelemetrySummary(
     ? Math.min(24 * 30, Math.max(1, Math.trunc(windowHours)))
     : 24;
 
-  const summaryResult = await db.execute(sql`
+  const summaryQuery = db.execute(sql`
     SELECT
       count(*)::int AS total,
       count(*) FILTER (WHERE outcome = 'ok')::int AS ok,
@@ -938,14 +920,7 @@ export async function getAiTelemetrySummary(
     WHERE created_at >= now() - make_interval(hours => ${safeWindow})
   `);
 
-  const row = (summaryResult.rows[0] ?? {}) as Record<string, unknown>;
-  const num = (value: unknown) => Number(value ?? 0);
-  const total = num(row.total);
-  const fallback = num(row.fallback);
-  const error = num(row.error);
-  const estimatedCostMicroUsd = num(row.estimated_cost_micro_usd);
-
-  const trendResult = await db.execute(sql`
+  const trendQuery = db.execute(sql`
     WITH days AS (
       SELECT generate_series(
         current_date - make_interval(days => 13),
@@ -974,29 +949,15 @@ export async function getAiTelemetrySummary(
     ORDER BY days.day
   `);
 
-  const dailyTrend = trendResult.rows.map((trend) => {
-    const trendRow = trend as Record<string, unknown>;
-    return {
-      day: String(trendRow.day),
-      total: num(trendRow.total),
-      errors: num(trendRow.errors),
-      quotaFailures: num(trendRow.quota_failures),
-      avgLatencyMs: num(trendRow.avg_latency_ms),
-      p95LatencyMs: num(trendRow.p95_latency_ms),
-      estimatedCostMicroUsd: num(trendRow.estimated_cost_micro_usd),
-    };
-  });
-
-  const queueResult = await db.execute(sql`
+  const queueQuery = db.execute(sql`
     SELECT
       count(*) FILTER (WHERE status = 'queued')::int AS queued,
       count(*) FILTER (WHERE status = 'running')::int AS running,
       count(*) FILTER (WHERE status = 'dead')::int AS dead
     FROM assessment_jobs
   `);
-  const queueRow = (queueResult.rows[0] ?? {}) as Record<string, unknown>;
 
-  const recentIssues = await db
+  const issuesQuery = db
     .select({
       id: aiEvents.id,
       outcome: aiEvents.outcome,
@@ -1016,6 +977,31 @@ export async function getAiTelemetrySummary(
     .where(ne(aiEvents.outcome, "ok"))
     .orderBy(desc(aiEvents.createdAt))
     .limit(10);
+
+  const [summaryResult, trendResult, queueResult, recentIssues] = await Promise.all([
+    summaryQuery, trendQuery, queueQuery, issuesQuery,
+  ]);
+  const row = (summaryResult.rows[0] ?? {}) as Record<string, unknown>;
+  const num = (value: unknown) => Number(value ?? 0);
+  const total = num(row.total);
+  const fallback = num(row.fallback);
+  const error = num(row.error);
+  const estimatedCostMicroUsd = num(row.estimated_cost_micro_usd);
+
+  const dailyTrend = trendResult.rows.map((trend) => {
+    const trendRow = trend as Record<string, unknown>;
+    return {
+      day: String(trendRow.day),
+      total: num(trendRow.total),
+      errors: num(trendRow.errors),
+      quotaFailures: num(trendRow.quota_failures),
+      avgLatencyMs: num(trendRow.avg_latency_ms),
+      p95LatencyMs: num(trendRow.p95_latency_ms),
+      estimatedCostMicroUsd: num(trendRow.estimated_cost_micro_usd),
+    };
+  });
+
+  const queueRow = (queueResult.rows[0] ?? {}) as Record<string, unknown>;
 
   return {
     windowHours: safeWindow,

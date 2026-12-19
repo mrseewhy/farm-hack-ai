@@ -1,17 +1,14 @@
 import { isStaff } from "@/lib/roles";
 import { AdminWorkspace } from "@/components/app/admin-shell";
-import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { auth } from "@/lib/auth";
+import { getRequestSession } from "@/lib/request-session";
 
 export default async function AdminLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
-  const session = await auth.api.getSession({
-    headers: await headers(),
-  });
+  const session = await getRequestSession();
 
   if (!session) {
     redirect("/login");

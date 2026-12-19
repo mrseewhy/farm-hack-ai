@@ -2,10 +2,11 @@
 
 import { useHydrated } from "@/lib/use-hydrated";
 import { useState } from "react";
+import { flushSync } from "react-dom";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { isStaff } from "@/lib/roles";
 import { authClient } from "@/lib/auth-client";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, LoaderCircle } from "lucide-react";
 import { AccountPanel, PasswordField, field, submitButton } from "./account-panel";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -23,9 +24,9 @@ import { CONSENT_HEADER, CONSENT_POLICY_VERSION } from "@/lib/consent";
 
 export function AuthScreen({ mode, fromChat }: { mode: "login" | "signup"; fromChat: boolean }) {
   const signup = mode === "signup";
-  const router = useRouter();
   const [notice, setNotice] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [progress, setProgress] = useState<"signingIn" | "pleaseWait" | "loadingDashboard" | "loadingChat" | null>(null);
+  const busy = progress !== null;
   const [retryUser, setRetryUser] = useState<string | null>(null);
   const preferredLanguage = usePreferredLanguage();
   const language = preferredLanguage;
@@ -36,7 +37,7 @@ export function AuthScreen({ mode, fromChat }: { mode: "login" | "signup"; fromC
   const switchHref = (signup ? "/login" : "/signup") + context;
 
   async function resumeChat(userId: string) {
-    setBusy(true);
+    setProgress("loadingChat");
     try {
       const response = await fetch("/api/chat/resume", {
         method: "POST",
@@ -48,7 +49,7 @@ export function AuthScreen({ mode, fromChat }: { mode: "login" | "signup"; fromC
       window.location.replace(id ? `/chat/${id}` : "/redirect");
     } catch {
       setRetryUser(userId);
-      setBusy(false);
+      setProgress(null);
     }
   }
 
@@ -73,8 +74,9 @@ export function AuthScreen({ mode, fromChat }: { mode: "login" | "signup"; fromC
         className={signup ? "space-y-3" : "space-y-5"}
         onSubmit={async (event) => {
           event.preventDefault();
+          if (busy) return;
           setNotice("");
-          setBusy(true);
+          setProgress(signup ? "pleaseWait" : "signingIn");
           const data = new FormData(event.currentTarget);
           const email = String(data.get("email") ?? "");
           const password = String(data.get("password") ?? "");
@@ -96,18 +98,28 @@ export function AuthScreen({ mode, fromChat }: { mode: "login" | "signup"; fromC
                 })
               : await authClient.signIn.email({ email, password });
             if (result.error) {
-              setBusy(false);
+              setProgress(null);
               setNotice(
                 t(signup ? "errorAuthGeneric" : "loginError", language)
               );
               return;
             }
-            if (fromChat) return resumeChat(result.data.user.id);
-            router.replace("/redirect");
-            router.refresh();
+            const { id, role } = result.data.user;
+            if (fromChat && !isStaff(role)) return resumeChat(id);
+
+            // Start a fresh document with the new cookie, bypassing any guest
+            // prefetch. The destination still authorizes the session server-side.
+            const staff = isStaff(role);
+            if (!staff && role !== "farmer") {
+              window.location.replace("/redirect");
+              return;
+            }
+            // A document navigation can suspend queued React updates.
+            flushSync(() => setProgress(staff ? "loadingDashboard" : "loadingChat"));
+            window.location.replace(staff ? "/admin/dashboard" : "/chat");
           } catch {
             setNotice(t("errorConnection", language));
-            setBusy(false);
+            setProgress(null);
           }
         }}
       >
@@ -202,14 +214,13 @@ export function AuthScreen({ mode, fromChat }: { mode: "login" | "signup"; fromC
             {notice}
           </p>
         )}
-        <Button type="submit" disabled={!hydrated || busy} className={submitButton}>
-          {busy
-            ? t("pleaseWait", language)
-            : signup
-              ? t("createAccountButton", language)
-              : t("signInButton", language)}
-          <ArrowRight className="size-4" />
+        <Button type="submit" disabled={!hydrated || busy} aria-busy={busy}
+          className={`${submitButton} aria-busy:disabled:opacity-100`}>
+          {progress && <LoaderCircle aria-hidden className="size-5 motion-safe:animate-spin" />}
+          {progress ? t(progress, language) : t(signup ? "createAccountButton" : "signInButton", language)}
+          {!busy && <ArrowRight aria-hidden className="size-4" />}
         </Button>
+        <span role="status" className="sr-only">{progress && t(progress, language)}</span>
       </form>
       <p className="mt-5 text-center text-sm leading-6 text-balance text-muted-foreground">
         {t(signup ? "alreadyHaveAccount" : "newToFarmhack", language)}{" "}

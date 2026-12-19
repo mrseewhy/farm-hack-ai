@@ -1,13 +1,12 @@
 import { isStaff } from "@/lib/roles";
 import { reviewDecisionLabel } from "@/lib/review-policy";
-import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import {
   ArrowRight, ChevronDown, ClipboardCheck, Inbox, MessageSquare, Sprout, Users,
 } from "lucide-react";
 import { AdminShell } from "@/components/app/admin-shell";
-import { auth } from "@/lib/auth";
+import { getRequestSession } from "@/lib/request-session";
 import { formatMicroUsd } from "@/lib/cost";
 import {
   getAdminOverview, getReviewQueue, getAiTelemetrySummary, type AiTelemetrySummary,
@@ -173,7 +172,7 @@ function Health({ data }: { data: AiTelemetrySummary }) {
 }
 
 export default async function AdminDashboard({ searchParams }: PageProps<"/admin/dashboard">) {
-  const session = await auth.api.getSession({ headers: await headers() });
+  const session = await getRequestSession();
   if (!session) redirect("/login");
   if (!isStaff(session.user.role)) redirect("/chat");
 

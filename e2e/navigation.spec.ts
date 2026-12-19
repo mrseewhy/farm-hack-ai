@@ -132,3 +132,56 @@ test("guidance changes update the library without a second action or manual relo
   await expect(card).toContainText("Published");
   expect(actions).toHaveLength(4);
 });
+
+test("staff sign-in shows progress until the dashboard opens directly", async ({ page }) => {
+  const email = uniqueAdminEmail();
+  const password = "Dashboard-e2e-2026";
+  await signUpAdmin(page, { email, password });
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page).toHaveURL("/login");
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+
+  const submit = page.locator('form button[type="submit"]');
+  const status = page.locator("form").getByRole("status");
+  await page.getByLabel("Email address").fill(email);
+  await page.getByLabel("Password", { exact: true }).fill(password);
+  const requests: string[] = [];
+  page.on("request", request => requests.push(new URL(request.url()).pathname));
+  let authenticate!: () => void;
+  const credentials = new Promise<void>(resolve => { authenticate = resolve; });
+  await page.route("**/api/auth/sign-in/email", async route => {
+    await credentials;
+    await route.continue();
+  });
+  // Watch the outgoing page before navigation starts. Playwright locators
+  // would otherwise wait until the new document has replaced the login form.
+  const progress: string[] = [];
+  await page.exposeFunction("recordProgress", (text: string) => progress.push(text));
+  await page.evaluate(() => {
+    const form = document.querySelector("form")!;
+    const record = (window as Window & { recordProgress?: (text: string) => void }).recordProgress;
+    new MutationObserver(() => {
+      const button = form.querySelector('button[aria-busy="true"]');
+      const message = form.querySelector('[role="status"]')?.textContent;
+      if (message && button?.textContent === message && document.documentElement.scrollWidth <= innerWidth) {
+        record?.(message);
+      }
+    }).observe(form, { childList: true, subtree: true, characterData: true });
+  });
+  try {
+    await submit.click();
+    await expect(status).toHaveText("Signing in…");
+    await expect(submit).toBeDisabled();
+    await expect(submit.locator("svg")).toBeVisible();
+  } finally {
+    authenticate();
+  }
+  await expect(page).toHaveURL("/admin/dashboard");
+  await expect(page.getByRole("heading", { name: "Review queue" })).toBeVisible();
+  await expect(page.locator("main [role=alert]")).toHaveCount(0);
+  await expect(page.getByText("Loading dashboard…")).toHaveCount(0);
+  expect(progress).toContain("Loading dashboard…");
+  expect(requests.filter(path => path === "/api/auth/sign-in/email")).toHaveLength(1);
+  expect(requests).not.toContain("/redirect");
+});
