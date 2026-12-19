@@ -1,9 +1,9 @@
 "use client";
 
-import { useState } from "react";
-import Link from "next/link";
+import { useState, useSyncExternalStore } from "react";
+import Link, { useLinkStatus } from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { History, UsersRound, ShieldCheck, Activity, BookOpen, ClipboardCheck, LayoutDashboard, Mail, LogOut, PanelLeft, Settings } from "lucide-react";
+import { LoaderCircle, History, UsersRound, ShieldCheck, Activity, BookOpen, ClipboardCheck, LayoutDashboard, Mail, LogOut, PanelLeft, Settings } from "lucide-react";
 import { authClient } from "@/lib/auth-client";
 import { AccountAvatar } from "./account-avatar";
 import { CompactLayout } from "@/components/marketing/compact-layout";
@@ -22,8 +22,36 @@ const links = [
   { label: "AI health", href: "/admin/dashboard#ai-health", icon: Activity },
 ];
 
+// Next uses pushState for fragment links, which does not emit hashchange.
+function subscribeToLocation(update: () => void) {
+  const navigation = (window as Window & { navigation?: EventTarget }).navigation;
+  // The router writes history during its insertion effect. Notify after that commit.
+  const onEntryChange = () => queueMicrotask(update);
+  navigation?.addEventListener("currententrychange", onEntryChange);
+  window.addEventListener("popstate", update);
+  window.addEventListener("hashchange", update);
+  return () => {
+    navigation?.removeEventListener("currententrychange", onEntryChange);
+    window.removeEventListener("popstate", update);
+    window.removeEventListener("hashchange", update);
+  };
+}
+
+function NavigationProgress() {
+  const { pending } = useLinkStatus();
+  return pending ? (
+    <span role="status" className="ml-auto">
+      <LoaderCircle className="size-4 motion-safe:animate-spin" aria-hidden />
+      <span className="sr-only">Loading…</span>
+    </span>
+  ) : null;
+}
+
 function AdminNavigation({ name, admin, onNavigate }: { name: string; admin: boolean; onNavigate?: () => void }) {
   const path = usePathname();
+  const hash = useSyncExternalStore(subscribeToLocation, () => window.location.hash, () => "");
+  const section = path === "/admin/dashboard" && (hash === "#review-queue" || hash === "#ai-health");
+  const current = path.startsWith("/admin/review/") ? "/admin/dashboard#review-queue" : section ? path + hash : path;
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -47,12 +75,12 @@ function AdminNavigation({ name, admin, onNavigate }: { name: string; admin: boo
       <p className="px-3 pt-2 pb-5 font-semibold text-primary">FarmHack AI / Admin</p>
       <nav aria-label="Admin navigation" className="flex-1 space-y-0.5 pb-4">
         {links.filter(item => admin || item.href !== "/admin/admins").map(({ label, href, icon: Icon }) => {
-          const review = path.startsWith("/admin/review/") && href.endsWith("#review-queue");
           return (
-            <Link key={href} href={href} onClick={onNavigate}
-              aria-current={path === href ? "page" : review ? "location" : undefined}
+            <Link key={href} href={href} aria-label={label} onClick={onNavigate}
+              aria-current={current === href ? (href.includes("#") ? "location" : "page") : undefined}
               className="flex min-h-11 items-center gap-3 rounded-xl px-3 font-medium hover:bg-accent aria-[current]:bg-muted aria-[current]:font-semibold aria-[current]:text-primary">
               <Icon className="size-[1.125rem]" aria-hidden /> {label}
+              <NavigationProgress />
             </Link>
           );
         })}
@@ -66,6 +94,7 @@ function AdminNavigation({ name, admin, onNavigate }: { name: string; admin: boo
             <span className="block text-xs leading-5 text-muted-foreground">Profile & settings</span>
           </span>
           <Settings className="size-4 text-muted-foreground" aria-hidden />
+          <NavigationProgress />
         </Link>
         <Button variant="ghost" className="mt-1 h-11 w-full justify-start gap-3 rounded-xl px-3" disabled={busy} onClick={signOut}>
           <LogOut /> {busy ? "Signing out…" : "Sign out"}

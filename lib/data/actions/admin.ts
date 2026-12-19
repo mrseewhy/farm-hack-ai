@@ -4,6 +4,7 @@ import { isStaff } from "@/lib/roles";
 import { enquiries } from "@/lib/data/dal/schema";
 import { statuses } from "@/lib/enquiries";
 import { recordActivity } from "@/lib/data/activity";
+import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/data/dal";
@@ -181,7 +182,11 @@ export async function getKnowledgeArticles() {
 
   // Reading the article list is not sensitive enough to audit on every load;
   // auditing every page view drowns out real access events.
-  return articles;
+  return articles.map(article => ({
+    ...article,
+    status: knowledgeArticleSchema.shape.status.parse(article.status),
+    provenance: knowledgeArticleSchema.shape.provenance.parse(article.provenance),
+  }));
 }
 
 /**
@@ -229,6 +234,7 @@ export async function createKnowledgeArticle(input: KnowledgeArticleInput) {
     targetId: String(article.id),
   });
 
+  revalidatePath("/admin/guidance");
   return article;
 }
 
@@ -283,6 +289,7 @@ export async function updateKnowledgeArticle(id: number, input: KnowledgeArticle
     targetId: String(article.id),
   });
 
+  revalidatePath("/admin/guidance");
   return article;
 }
 
@@ -318,6 +325,7 @@ export async function setKnowledgeArticleInReview(id: number) {
     targetId: String(article.id),
   });
 
+  revalidatePath("/admin/guidance");
   return article;
 }
 
@@ -406,6 +414,7 @@ export async function publishKnowledgeArticle(
     targetId: String(article.id),
   });
 
+  revalidatePath("/admin/guidance");
   return article;
 }
 
