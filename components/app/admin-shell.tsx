@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useSyncExternalStore } from "react";
+import { useLayoutEffect, useState, useSyncExternalStore } from "react";
 import Link, { useLinkStatus } from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { LoaderCircle, History, UsersRound, ShieldCheck, Activity, BookOpen, ClipboardCheck, LayoutDashboard, Mail, LogOut, PanelLeft, Settings } from "lucide-react";
@@ -138,6 +138,18 @@ export function AdminShell({ children, title, subtitle }: {
   title: string;
   subtitle: string;
 }) {
+  const path = usePathname();
+  useLayoutEffect(() => {
+    // The router can try to scroll while the dashboard fallback is still
+    // showing. Resolve the section once the real content has mounted.
+    const { hash } = window.location;
+    if (path !== "/admin/dashboard" || (hash !== "#review-queue" && hash !== "#ai-health")) return;
+    const frame = requestAnimationFrame(() => {
+      if (window.location.hash === hash) document.getElementById(hash.slice(1))?.scrollIntoView();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [path]);
+
   return (
     <>
       <header className="relative isolate mb-6 overflow-hidden rounded-3xl field-sky px-5 pt-7 pb-20 sm:px-8 sm:py-9">

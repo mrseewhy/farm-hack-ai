@@ -72,6 +72,12 @@ for (const role of ["admin", "manager"]) {
       await expect(active).toHaveText(name);
     }
 
+    // A cross-page fragment must wait for the dashboard sections to stream in.
+    await visit(page, "AI health");
+    await expect(page.locator("#ai-health h2")).toBeInViewport();
+    await expect(active).toHaveText("AI health");
+    await visit(page, "Crop guidance");
+    await expect(page.locator("main h1")).toHaveText("Crop guidance");
     await visit(page, "Review queue");
     await expect(active).toHaveText("Review queue");
     await expect(page.locator("#review-queue h2")).toBeInViewport();
@@ -89,7 +95,7 @@ for (const role of ["admin", "manager"]) {
     await expect(active).toHaveText("Dashboard");
 
     await page.setViewportSize({ width: 390, height: 844 });
-    for (const name of ["Crop guidance", "Farmers", "Review queue", "AI health", "Dashboard"]) {
+    for (const name of ["Crop guidance", "AI health", "Farmers", "Review queue", "AI health", "Dashboard"]) {
       await visit(page, name);
       const target = name === "Review queue" ? "#review-queue h2" : name === "AI health" ? "#ai-health h2" : "main h1";
       if (target === "main h1") await expect(page.locator(target)).toHaveText(name);
