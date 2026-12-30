@@ -1,0 +1,23 @@
+name: Release evidence
+
+# Run by hand before a field release. Fails unless every evaluation case has a
+# current, passing answer from the expected model. Offline, so it never
+# calls the model. New answers are recorded separately with npm run eval:record.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  evidence:
+    name: Current evidence for every case
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run eval:release

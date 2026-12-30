@@ -1,5 +1,16 @@
 # Evaluation report — safety, behaviour, and image handling
 
+## 31 December 2026 · Evidence check
+
+**There is no current release evidence.** `npm run eval:release` fails for both
+configurations. All 76 saved answers predate the current prompt and have no
+fingerprint. The four new follow-up cases have no recorded answers. The two
+known referral failures below remain. No model was called for this update.
+
+`npm run eval:baseline` replays both historical sets in CI and matches the
+19 December results exactly, at 37/38 each. This protects the scoring and
+safety code from regressions. It says nothing about today's model quality.
+
 ## 19 December 2026 · Updated offline scoring
 
 The [updated rubric](criteria.md) re-scored both existing caches locally. No
@@ -382,18 +393,12 @@ the next candidate returned a 503. There was no headroom for normal latency vari
 ## Reproduce
 
 ```bash
-npm run eval:validate                 # 38 cases, all references valid
-npm run eval:record -- --skip-cached  # spend quota only on missing responses
-npm run eval:replay                   # offline, no model calls
+npm run eval:validate
+npm run eval:baseline
 npm run test:eval
 ```
 
-For the full two-configuration comparison (requires quota on the second model):
-
-```bash
-GEMINI_MODEL=gemini-3.1-flash-lite npm run eval:record -- --config lite31 --skip-cached
-GEMINI_MODEL=gemini-3.1-flash-lite npm run eval:replay -- --config lite31
-```
+See the [harness guide](README.md) for recording and release checks.
 
 ## Next steps
 

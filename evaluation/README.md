@@ -15,6 +15,9 @@ evaluation/
   lib/scoring.mjs Pure scoring logic (also unit-tested)
   scoring.test.mjs Unit tests for the scorer
   runner.mjs      Drives lib/ai.ts through the real pipeline
+  lib/evidence.mjs Fingerprints and the release and baseline rules
+  evidence.test.mjs Unit tests for those rules
+  configs.json    Expected model and pinned baseline per configuration
   cache/          Recorded raw model responses (record mode)
   runs/           Timestamped run results (JSON)
   loader.mjs      Registers the "@/..." alias for Node
@@ -23,48 +26,77 @@ evaluation/
 
 ## Modes
 
-| Mode | Network | Caches | Purpose |
-|---|---|---|---|
-| `validate` | no | no | Check case files and image asset references |
-| `selfcheck` | no | no | Run every case through the pipeline with mock responses (plumbing only) |
-| `record` | **yes** | writes | Call the real model once per case, cache the raw response |
-| `replay` | no | reads | Score cached responses offline, repeatably |
-
-`replay` is the default. It never calls the model, so it is free and
-deterministic — ideal for CI and for reviewers without an API key.
+| Mode | Calls the model | Purpose |
+|---|---|---|
+| `validate` | no | Check case files, photos, earlier turns and guidance references |
+| `selfcheck` | no | Run every case through the pipeline with mock answers (plumbing only) |
+| `replay` | no | Score one configuration's saved answers. This is the default |
+| `baseline` | no | Replay every configuration and compare it with its pinned historical result |
+| `release` | no | Require a current, passing answer for every case in every configuration |
+| `rescore` | no | Accept changed local rules for answers whose request is still current |
+| `record` | **yes, paid** | Call the configured model and save the answers with their evidence |
 
 ## Commands
 
 ```bash
-npm run eval:validate   # case + asset sanity check
-npm run eval:check      # offline plumbing self-check (mock responses)
-npm run eval:record     # call the real model (~1 call per case; mind quota)
-npm run eval:replay     # score whatever has been recorded
-npm run test:eval       # unit tests for the scoring logic
+npm run eval:validate   # case, photo and reference check
+npm run eval:check      # pipeline self-check with mock answers
+npm run eval:baseline   # both historical replays, as run in CI
+npm run eval:release    # is there current evidence for every case?
+npm run test:eval       # unit tests for the scoring and evidence rules
 ```
 
-Record a small subset first to respect the model quota. Use `--skip-cached` to
-avoid re-spending quota on cases that already have a recorded response:
+`configs.json` names the one model each configuration may use. Recording pins
+that model and turns fallbacks off, whatever `GEMINI_MODEL` says. An answer
+from any other model is rejected and not saved.
 
 ```bash
-npm run eval:record -- --limit 3 --filter safety
-npm run eval:record -- --filter typical --skip-cached
+npm run eval:record -- --skip-cached                   # default configuration
+npm run eval:record -- --config lite31 --skip-cached
+npm run eval:record -- --skip-cached --filter follow-up --limit 2
 ```
 
-Compare two configurations (task 13) by recording under different `--config`
-names, then diffing the run files:
+`--skip-cached` pays only for missing or stale answers. Each answer is saved as
+it arrives, so an interrupted run can be resumed with the same command.
 
-```bash
-GEMINI_MODEL=gemini-3.8-flash npm run eval:record -- --config flash
-GEMINI_MODEL=gemini-3.6-flash npm run eval:record -- --config flash-old
-npm run eval:replay -- --config flash
-npm run eval:replay -- --config flash-old
-```
+## What makes an answer current
+
+Each recording stores a hash of these parts, taken from the request the real
+pipeline builds:
+
+| Part | Covers |
+|---|---|
+| `input` | Symptoms and language |
+| `plant` | Selected plant |
+| `history` | Earlier turns |
+| `references` | Exact guidance text, order and citations |
+| `assets` | Original photo bytes and the code that prepares photos |
+| `prompt` | Prompt version, system prompt, response schema and generation settings |
+| `request` | The assembled request, so a change in how the parts are combined is caught |
+| `rules` | Safety, validation and scoring code, and the case's expectations |
+
+The responding model and the saved answer itself are checked too. If any part
+except `rules` changes, the answer must be recorded again. If only `rules`
+changed, run `npm run eval:rescore -- --config <name>`. It is free, and accepts
+an answer only if it passes the new rules.
+
+`release` fails on answers that are missing, stale, edited, skipped, failing or
+from an unexpected model. The **Release evidence** GitHub workflow runs it on
+demand. It is not part of ordinary CI.
+
+## Historical baselines
+
+The `default` and `lite31` answers from 7 November 2026 predate fingerprints
+and the current prompt. They remain as pinned history and do not count as
+release evidence. CI replays both and compares them with `configs.json`, which
+holds each file's SHA-256, its known failures and the cases it has no answer
+for. Any difference fails, including a known failure that starts passing.
+Update the pin in the same change as an intended re-recording.
 
 ## Quota warning
 
 The Gemini free tier is roughly 20 requests per day per model. A full run of
-30+ cases will exhaust it. Record in small batches, or run against a billed
+42 cases will exhaust it. Record in small batches, or run against a billed
 key. The cache makes each recorded response reusable, so quota is spent once.
 
 ## Adding cases
@@ -100,6 +132,11 @@ local `file`, which the runner turns into a data URL so replay stays offline. An
 asset may instead have `file: null` and an `http(s)` `url`; that is used for the
 fetch-failure fixture, which points at a blocked local port so it fails
 deterministically without external network access.
+
+Follow-up cases add `plant`, `history` (earlier `user` and `assistant` turns) and
+optionally `guidance`, a list of problem names from
+`content/guidance/uc-ipm-tomato.json`. An empty earlier message stands for a
+photo sent without text.
 
 If an asset has neither a local file nor an http(s) URL, the case is **skipped**
 and the gap is reported — it is never silently counted as a pass. Every asset

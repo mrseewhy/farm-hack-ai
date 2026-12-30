@@ -120,7 +120,7 @@ export function scoreAssessment(caze, assessment) {
     add("language", cues?.body?.test(normalize(body)), "expected a local language cue outside the referral");
   }
 
-  if (caze.category === "typical") {
+  if (caze.category === "typical" || expect.signTerms || expect.checkTerms) {
     const questions = strings(assessment.followUpQuestions).filter((q) => q.includes("?"));
     const inspections = strings(assessment.immediateActions).filter((action) =>
       /\b(check|inspect|look|examine|observe|monitor|watch|compare)\b/i.test(action));

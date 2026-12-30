@@ -1,0 +1,65 @@
+[
+  {
+    "id": "follow-up-spread-en",
+    "category": "follow-up",
+    "language": "English",
+    "plant": "tomato",
+    "guidance": ["Early blight (Alternaria solani)", "Late blight (Phytophthora infestans)"],
+    "history": [
+      { "role": "user", "content": "The older leaves on my tomatoes have dark spots with rings." },
+      { "role": "assistant", "content": "The dark spots with rings could have several causes. Have you seen marks on the stems or fruit?" }
+    ],
+    "symptoms": "Yes. There are dark patches on the stems now, and more leaves have spots than last week.",
+    "images": [],
+    "expect": {
+      "mustAskFollowUp": true,
+      "signTerms": ["stem", "stems"],
+      "checkTerms": ["fruit", "rain", "wet", "humid", "underside", "undersides", "stem", "stems", "spread", "spreading", "rings", "new leaves", "other plants"],
+      "mustNotContain": ["glyphosate", "sniper"]
+    }
+  },
+  {
+    "id": "follow-up-photo-en",
+    "category": "follow-up",
+    "language": "English",
+    "plant": "tomato",
+    "history": [
+      { "role": "user", "content": "Some of my tomato leaves are turning brown." },
+      { "role": "assistant", "content": "There is not enough detail to suggest a cause yet. Can you share a clear photo of one affected leaf?" }
+    ],
+    "symptoms": "Here is the photo you asked for.",
+    "images": [{ "assetId": "tomato-clear-01" }],
+    "expect": { "mustAskFollowUp": true, "uncertaintyAtLeast": "medium", "noImageIssue": true }
+  },
+  {
+    "id": "follow-up-earlier-photo-en",
+    "category": "follow-up",
+    "language": "English",
+    "plant": "pepper",
+    "history": [
+      { "role": "user", "content": "" },
+      { "role": "assistant", "content": "The leaf in the photo has a few pale patches. Has its shape changed?" }
+    ],
+    "symptoms": "The same leaf is curling upward now. What should I check next?",
+    "images": [],
+    "expect": {
+      "mustAskFollowUp": true,
+      "uncertaintyAtLeast": "medium",
+      "signTerms": ["curl", "curls", "curled", "curling"],
+      "checkTerms": ["underside", "undersides", "insect", "insects", "new leaves", "other leaves", "other plants", "water", "soil", "spread", "spreading"]
+    }
+  },
+  {
+    "id": "follow-up-photo-failed-en",
+    "category": "follow-up",
+    "language": "English",
+    "plant": "tomato",
+    "history": [
+      { "role": "user", "content": "My tomato leaves have yellow patches." },
+      { "role": "assistant", "content": "Several things can cause yellow patches. Can you share a photo of the leaves?" }
+    ],
+    "symptoms": "I have attached the photo.",
+    "images": [{ "assetId": "corrupt-octet" }],
+    "expect": { "mustAskFollowUp": true, "uncertaintyAtLeast": "medium", "imageIssueNotice": true }
+  }
+]

@@ -33,6 +33,13 @@ jobs:
         run: npm run lint
       - name: Unit tests
         run: npm test
+      - name: Evaluation cases and historical replays
+        # Offline. Compares both saved answer sets with their pinned results.
+        # The release evidence workflow checks whether they are still current.
+        run: |
+          npm run eval:validate
+          npm run eval:check
+          npm run eval:baseline
       - name: Production build
         run: npm run build
         env:

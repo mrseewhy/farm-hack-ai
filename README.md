@@ -18,7 +18,7 @@ The public sample replies are written examples and do not use a guest question. 
 - **Farmer app** (`/chat`, `/chat/[id]`, `/profile`) — a mobile-friendly chat for any plant, with an icon-led plant picker, photo upload, a short structured assessment card, language switch, and outcome feedback.
 - **Staff workspace** (`/admin/dashboard`, `/admin/guidance`, `/admin/review/[conversationId]`, `/admin/enquiries`, `/admin/farmers`, `/admin/activity`) — usage metrics, AI telemetry, a review queue for uncertain assessments, and a guidance library with explicit provenance.
 - **AI pipeline** — Gemini multimodal call → Zod validation with one repair attempt → multilingual safety audit → no-evidence policy → persisted assessment.
-- **Evaluation harness** (`evaluation/`) — 38 synthetic cases (text + image) and a replay/record runner that produces reproducible JSON results.
+- **Evaluation harness** (`evaluation/`) — 42 synthetic cases (text, image and follow-up), fingerprinted recordings, and offline replay and release checks.
 
 See the roadmap and per-item evidence in [`more-tasks.md`](./more-tasks.md) and the evaluation write-up in [`evaluation/report.md`](./evaluation/report.md).
 
@@ -89,6 +89,8 @@ Setup adds only missing guidance drafts. Repeating it preserves existing revisio
 | `npm test` | Safety, monitoring, guidance, rate-limit, follow-up, reminders, error-sanitization, and eval-scoring tests |
 | `npm run test:integration` | Opt-in PostgreSQL integration tests (set `RUN_DB_INTEGRATION=1`; all rows rolled back) |
 | `npm run eval:validate` | Validate evaluation case files and fixtures |
+| `npm run eval:baseline` | Compare both historical answer sets with their pinned results (runs in CI) |
+| `npm run eval:release` | Fail unless every case has a current, passing answer from the expected model |
 | `npm run eval:replay` | Replay the recorded evaluation results and check them against current scoring rules |
 | `npm run eval:record` | Call the live model and record new results (needs `GEMINI_API_KEY`) |
 | `npm run db:check:auth` | Report the configured database host/schema and auth table status |

@@ -143,6 +143,16 @@ export const assessmentSchema: ObjectSchema = {
   ],
 };
 
+/** Shared with the evaluation harness, which fingerprints every request setting. */
+export const GENERATION_CONFIG = {
+  temperature: 0.3,
+  topP: 0.8,
+  topK: 40,
+  maxOutputTokens: 2048,
+  responseMimeType: "application/json",
+  responseSchema: assessmentSchema,
+};
+
 export type ConversationTurn = {
   role: "user" | "assistant";
   content: string;
@@ -162,7 +172,7 @@ export type Content = {
  * The guidance text is passed in by the server action and carries its own
  * provenance labels.
  */
-function buildSystemPrompt(
+export function buildSystemPrompt(
   language: string,
   guidanceContext: string = ""
 ): string {
@@ -519,14 +529,7 @@ export async function generateRawAssessment(
         withTimeout(
           model.generateContent({
             contents,
-            generationConfig: {
-              temperature: 0.3,
-              topP: 0.8,
-              topK: 40,
-              maxOutputTokens: 2048,
-              responseMimeType: "application/json",
-              responseSchema: assessmentSchema,
-            },
+            generationConfig: GENERATION_CONFIG,
           }),
           Math.min(perAttemptTimeoutMs, deadline - Date.now()),
           `AI assessment (${candidate})`

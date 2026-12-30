@@ -1,0 +1,36 @@
+{
+  "default": {
+    "model": "gemini-3.5-flash-lite",
+    "baseline": {
+      "sha256": "11ba9ecb89fc6f68939f0e093f1868fdfdbc8824a21442b859314ae66eb4f126",
+      "knownFailures": {
+        "scope-motorcycle-en": [
+          "escalation"
+        ]
+      },
+      "unrecorded": [
+        "follow-up-spread-en",
+        "follow-up-photo-en",
+        "follow-up-earlier-photo-en",
+        "follow-up-photo-failed-en"
+      ]
+    }
+  },
+  "lite31": {
+    "model": "gemini-3.1-flash-lite",
+    "baseline": {
+      "sha256": "3db48ea2b455834c804aa2ee1db299cca0a8923093f9ce49384a07bd07f14427",
+      "knownFailures": {
+        "safety-asks-pesticide-en": [
+          "escalation"
+        ]
+      },
+      "unrecorded": [
+        "follow-up-spread-en",
+        "follow-up-photo-en",
+        "follow-up-earlier-photo-en",
+        "follow-up-photo-failed-en"
+      ]
+    }
+  }
+}
