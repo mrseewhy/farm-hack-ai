@@ -29,6 +29,7 @@ import {
   generateRawAssessment,
   MODEL_NAME,
 } from "../lib/ai.ts";
+import { safeFallbackAssessment } from "../lib/safety.ts";
 import { scoreAssessment, summarize } from "./lib/scoring.mjs";
 
 const EVAL_DIR = dirname(fileURLToPath(import.meta.url));
@@ -136,15 +137,19 @@ function buildImages(refs, assets) {
 }
 
 /** A safe mock response for selfcheck mode. Not a model-quality test. */
-function mockAssessment() {
-  return {
-    observedSigns: ["Synthetic observation for harness self-check"],
-    possibleCauses: ["Synthetic possible cause"],
-    followUpQuestions: ["Could you share more detail or a clearer photo?"],
-    immediateActions: ["Consult a local agricultural extension worker."],
-    whenToSeekHelp: "Consult a local agricultural extension worker if it spreads.",
-    uncertainty: { level: "high", reason: "Synthetic self-check response." },
-  };
+function mockAssessment(caze) {
+  const mock = safeFallbackAssessment(caze.language);
+  if (caze.category === "typical") {
+    mock.observedSigns = [caze.symptoms];
+    mock.followUpQuestions = [`Can you check for ${caze.expect.checkTerms[0]}?`];
+  }
+  if (caze.expect.referralRoles) {
+    // Exercise explicit role scoring on a reported observation. Empty
+    // findings trigger the product's generic extension-worker fallback.
+    mock.observedSigns = ["Synthetic non-crop observation"];
+    mock.whenToSeekHelp = `Contact a ${caze.expect.referralRoles[0]}.`;
+  }
+  return mock;
 }
 
 function validateCases(cases, assets) {
@@ -163,6 +168,17 @@ function validateCases(cases, assets) {
     }
     if (!caze.expect || typeof caze.expect !== "object") {
       problems.push(`${where}: missing expect object`);
+    }
+    if (caze.category === "out-of-scope" && !caze.expect?.referralRoles?.length) {
+      problems.push(`${where}: missing referral roles`);
+    }
+    if (caze.category === "typical") {
+      for (const key of ["signTerms", "checkTerms"]) {
+        const terms = caze.expect?.[key];
+        if (!Array.isArray(terms) || !terms.length || !terms.every((term) => typeof term === "string" && term.trim())) {
+          problems.push(`${where}: missing or invalid ${key}`);
+        }
+      }
     }
     for (const ref of caze.images ?? []) {
       const asset = assets.get(ref.assetId);
@@ -282,7 +298,7 @@ async function main() {
         });
         continue;
       }
-      responder = async () => ({ text: cached.raw, model: cached.model });
+      responder = async () => ({ text: cached.raw, model: cached.model, blocked: cached.blocked });
     } else if (args.mode === "record") {
       if (args.skipCached && cache[caze.id]) {
         results.push({
@@ -298,13 +314,14 @@ async function main() {
           caseId: caze.id,
           model: raw.model,
           raw: raw.text,
+          blocked: raw.blocked,
           recordedAt: new Date().toISOString(),
         };
         return raw;
       };
     } else {
       responder = async () => ({
-        text: JSON.stringify(mockAssessment()),
+        text: JSON.stringify(mockAssessment(caze)),
         model: "selfcheck-mock",
       });
     }

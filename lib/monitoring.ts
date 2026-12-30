@@ -107,6 +107,10 @@ const FAILURE_KINDS: AiFailureKind[] = [
  */
 export function classifyProviderFailure(message: string): AiFailureKind {
   const value = message.toLowerCase();
+  // Prefer an explicit refusal even when an SDK error also mentions a limit.
+  if (/safety|blocked|responsible ai|content filter|prohibited|blocklist|\bspii\b|recitation/.test(value)) {
+    return "safety";
+  }
   if (
     /quota|rate.?limit|429|resource_exhausted|billing|exceeded.*(limit|quota)/.test(
       value
@@ -116,9 +120,6 @@ export function classifyProviderFailure(message: string): AiFailureKind {
   }
   if (/timed out|timeout|deadline exceeded|etimedout/.test(value)) {
     return "timeout";
-  }
-  if (/safety|blocked|responsible ai|content filter|prohibited/.test(value)) {
-    return "safety";
   }
   if (
     /503|502|500|overloaded|high demand|unavailable|internal server|network|fetch failed/.test(
@@ -217,9 +218,9 @@ export function buildAiEvent(input: AiEventInput = {}): AiEvent {
     imageFailed,
     validationOutcome,
     outcome,
-    // Only failure outcomes can carry a failure classification. A successful
-    // caller that accidentally passes one must not create a false alert.
-    failureKind: outcome === "error" ? failureKind : "none",
+    // A provider block ends in a saved referral, not a retryable outage.
+    failureKind: outcome === "error" || (outcome === "fallback" && failureKind === "safety")
+      ? failureKind : "none",
     inputTokens: clampInt(input.inputTokens, 0, MAX_TOKENS, 0),
     outputTokens: clampInt(input.outputTokens, 0, MAX_TOKENS, 0),
     estimatedCostMicroUsd: clampInt(

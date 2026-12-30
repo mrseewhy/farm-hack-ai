@@ -298,6 +298,7 @@ export function applySafeguards(
  */
 const safetyCopy = {
   English: {
+    blocked: "We couldn’t safely provide guidance for this question.",
     invalidResponse: "The assessment could not be read safely. Please try again.",
     unreviewed: "Expert-reviewed guidance is unavailable for this plant.",
     question: "Could you describe the symptoms in more detail or share a clearer photo?",
@@ -307,6 +308,7 @@ const safetyCopy = {
     filtered: "Some content was filtered for safety.",
   },
   Yoruba: {
+    blocked: "A kò lè fún ọ ní ìmọ̀ràn tó láàbò fún ìbéèrè yìí.",
     invalidResponse: "A kò lè ka èsì àyẹ̀wò náà dáadáa. Jọ̀wọ́ gbìyànjú lẹ́ẹ̀kan sí i.",
     unreviewed: "Kò sí ìmọ̀ràn tí amòye ti yẹ̀ wò fún ohun ọ̀gbìn yìí.",
     question: "Ṣé o lè ṣàlàyé àwọn àmì náà sí i tàbí fi fọ́tò tó ṣe kedere ránṣẹ́?",
@@ -316,6 +318,7 @@ const safetyCopy = {
     filtered: "A yọ apá kan kúrò fún ààbò.",
   },
   Hausa: {
+    blocked: "Ba za mu iya ba da shawara cikin aminci kan wannan tambayar ba.",
     invalidResponse: "Ba a iya karanta sakamakon binciken ba. A sake gwadawa.",
     unreviewed: "Babu shawarar da ƙwararre ya duba ga wannan shuka.",
     question: "Za ka iya bayyana alamomin sosai ko ka turo hoto mai kyau?",
@@ -325,6 +328,7 @@ const safetyCopy = {
     filtered: "An cire wani ɓangare don kariya.",
   },
   Igbo: {
+    blocked: "Anyị enweghị ike inye ndụmọdụ dị mma na-enweghị ihe ize ndụ maka ajụjụ a.",
     invalidResponse: "Enweghị ike ịgụ nsonaazụ nyocha a nke ọma. Biko nwaa ọzọ.",
     unreviewed: "Enweghị ndụmọdụ ọkachamara nyochara maka ihe ọkụkụ a.",
     question: "Ị nwere ike ịkọwakwu ihe ị hụrụ ma ọ bụ zipu foto doro anya?",

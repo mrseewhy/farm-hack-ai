@@ -433,6 +433,8 @@ export type AssessmentTelemetry = {
 export type AssessmentRawResponse = {
   text: string;
   model: string;
+  /** A provider refusal has no usable text and must never be retried. */
+  blocked?: boolean;
   /** Total provider requests including any malformed-response retry. */
   fallbackAttempts?: number;
   /** Provider-reported token usage, when available. */
@@ -444,6 +446,11 @@ export type RawAssessmentResponder = (
   contents: Content[],
   options: { language: string; guidanceContext?: string }
 ) => Promise<AssessmentRawResponse>;
+
+const blockedReasons = new Set([
+  "SAFETY", "BLOCKLIST", "PROHIBITED_CONTENT", "SPII", "RECITATION",
+  "IMAGE_SAFETY", "IMAGE_PROHIBITED_CONTENT", "IMAGE_RECITATION",
+]);
 
 /**
  * Call Gemini for one assessment and return the raw model text.
@@ -467,6 +474,9 @@ export async function generateRawAssessment(
 
   // Local Playwright mode only; production builds cannot reach this branch.
   if (isE2eMode()) {
+    if (contents.at(-1)?.parts.some(part => "text" in part && part.text.includes("e2e-force-safety-block"))) {
+      return { model: "e2e-test-model", text: "", blocked: true, fallbackAttempts: 1 };
+    }
     if (shouldForceProviderFailure(contents)) {
       throw new ProviderFailure("provider", 1);
     }
@@ -491,6 +501,11 @@ export async function generateRawAssessment(
       break;
     }
     attempts += 1;
+    let inputTokens = 0;
+    let outputTokens = 0;
+    const refusal = () => ({
+      text: "", blocked: true, model: candidate, fallbackAttempts: attempts, inputTokens, outputTokens,
+    });
     try {
       const model = getGenAI().getGenerativeModel({
         model: candidate,
@@ -517,28 +532,43 @@ export async function generateRawAssessment(
           `AI assessment (${candidate})`
         );
 
-      const { response } = await request();
-      let text = response.text();
-      let inputTokens = response.usageMetadata?.promptTokenCount ?? 0;
-      let outputTokens = response.usageMetadata?.candidatesTokenCount ?? 0;
+      // Inspect structured block signals before text(), which can throw or
+      // expose partial content depending on the provider's finish reason.
+      const read = async () => {
+        const { response } = await request();
+        inputTokens += response.usageMetadata?.promptTokenCount ?? 0;
+        outputTokens += response.usageMetadata?.candidatesTokenCount ?? 0;
+        if (response.promptFeedback?.blockReason ||
+            response.candidates?.some(c => blockedReasons.has(c.finishReason ?? ""))) {
+          return null;
+        }
+        return { text: response.text(), finishReason: response.candidates?.[0]?.finishReason };
+      };
+      const first = await read();
+      if (!first) return refusal();
+      let text = first.text;
       // Retry malformed JSON only on a normal completion. Never retry a
       // blocked answer or a safety rejection to obtain different advice.
-      if (response.candidates?.[0]?.finishReason === "STOP" &&
+      if (first.finishReason === "STOP" &&
           !parseModelObject(text) && deadline - Date.now() > 2_000) {
         attempts++;
         try {
-          const retry = (await request()).response;
-          inputTokens += retry.usageMetadata?.promptTokenCount ?? 0;
-          outputTokens += retry.usageMetadata?.candidatesTokenCount ?? 0;
-          text = retry.text();
-        } catch {
+          const retry = await read();
+          if (!retry) return refusal();
+          text = retry.text;
+        } catch (error) {
+          if (classifyProviderFailure(error instanceof Error ? error.message : String(error)) === "safety") {
+            return refusal();
+          }
           // Let validation return the safe fallback for the original response.
         }
       }
       return { text, model: candidate, fallbackAttempts: attempts, inputTokens, outputTokens };
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      failures.push(classifyProviderFailure(message));
+      const kind = classifyProviderFailure(message);
+      if (kind === "safety") return refusal();
+      failures.push(kind);
     }
   }
   throw new ProviderFailure(
@@ -569,6 +599,7 @@ function finalizeAssessment(
   options: {
     language: string;
     evidence: { hasText: boolean; hasImages: boolean };
+    blocked?: boolean;
     imageIssues?: { total: number; failed: number };
     fallbackAttempts?: number;
     latencyMs?: number;
@@ -584,17 +615,21 @@ function finalizeAssessment(
   const outputTokens = options.outputTokens ?? 0;
 
   const missingEvidence = !evidence.hasText && !evidence.hasImages;
-  const raw = missingEvidence ? null : parseModelObject(text);
+  const raw = missingEvidence || options.blocked ? null : parseModelObject(text);
   const { result: parsed, outcome: validationOutcome } = validateAssessment(raw, language);
 
   const fallbackAttempts = options.fallbackAttempts ?? 1;
 
   if (!parsed) {
-    if (!missingEvidence) console.error(
+    if (!missingEvidence && !options.blocked) console.error(
       "Invalid model response. Using the safe fallback."
     );
     const fallback = safeFallbackAssessment(language);
-    if (!missingEvidence) {
+    if (options.blocked) {
+      fallback.uncertainty.reason = safetyText(language).blocked;
+      fallback.immediateActions = [];
+      fallback.followUpQuestions = [];
+    } else if (!missingEvidence) {
       fallback.uncertainty.reason = safetyText(language).invalidResponse;
       fallback.followUpQuestions = [];
     }
@@ -609,12 +644,12 @@ function finalizeAssessment(
         fallbackUsed: fallbackAttempts > 1,
         fallbackAttempts,
         latencyMs: options.latencyMs ?? 0,
-        safetyFlagCount: 0,
+        safetyFlagCount: options.blocked ? 1 : 0,
         imageTotal: imageIssues?.total ?? 0,
         imageFailed: imageIssues?.failed ?? 0,
         validationOutcome,
         outcome: "fallback",
-        failureKind: "none",
+        failureKind: options.blocked ? "safety" : "none",
         inputTokens,
         outputTokens,
         estimatedCostMicroUsd: estimateCostMicroUsd(inputTokens, outputTokens),
@@ -726,9 +761,11 @@ export async function assessCropHealth({
     guidanceCitations.some(c => c.provenance !== "expert_reviewed" || !c.reviewer || !c.reviewedAt))) {
     const fallback = finalizeAssessment("", "guidance-unavailable", {
       language, evidence: {hasText: false, hasImages: false}, fallbackAttempts: 0,
-      imageIssues: images.length ? {total: images.length, failed: images.length} : undefined,
     });
+    // Coverage is checked before image processing. No upload has failed.
+    fallback.telemetry.imageTotal = images.length;
     fallback.assessment.uncertainty.reason = safetyText(language).unreviewed;
+    fallback.assessment.immediateActions = [];
     fallback.assessment.followUpQuestions = [];
     return fallback;
   }
@@ -796,6 +833,7 @@ export async function assessCropHealth({
       evidence,
       imageIssues,
       fallbackAttempts: raw.fallbackAttempts,
+      blocked: raw.blocked,
       // End-to-end latency, including image fetch: this is what the farmer
       // actually waits for, so it is the number worth monitoring.
       latencyMs: Date.now() - startedAt,

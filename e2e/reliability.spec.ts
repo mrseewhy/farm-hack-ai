@@ -206,3 +206,25 @@ test("a rejected first upload rolls back the empty chat and keeps the attachment
   await page.getByRole("button", { name: /send message/i }).click();
   await expect(page.getByText(/test crop photo was attached/i)).toBeVisible();
 });
+
+test("a safety block saves one referral and no retry job", async ({ page }) => {
+  await signUp(page, { email: uniqueEmail("referral") });
+  await page.locator("textarea").fill("e2e-force-safety-block");
+  await page.getByRole("button", { name: /send message/i }).click();
+  const referral = page.getByText(/couldn’t safely provide guidance/i);
+  await expect(referral).toBeVisible();
+  await page.reload();
+  await expect(referral).toBeVisible();
+  await expect(page.getByRole("button", { name: /retry analysis/i })).toHaveCount(0);
+  const id = Number(page.url().split("/").at(-1));
+  const { rows } = await db.query(
+    `SELECT outcome, failure_kind, fallback_attempts, safety_flag_count,
+       (SELECT count(*)::int FROM assessment_jobs WHERE conversation_id=$1) jobs,
+       (SELECT count(*)::int FROM assessments WHERE conversation_id=$1) replies
+     FROM ai_events WHERE conversation_id=$1`, [id]
+  );
+  expect(rows).toEqual([{
+    outcome: "fallback", failure_kind: "safety", fallback_attempts: 1,
+    safety_flag_count: 1, jobs: 0, replies: 1,
+  }]);
+});

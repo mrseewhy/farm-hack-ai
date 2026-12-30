@@ -9,6 +9,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
+import { readFileSync, readdirSync } from "node:fs";
+import { safeFallbackAssessment } from "../lib/safety.ts";
 import { scoreAssessment, summarize } from "./lib/scoring.mjs";
 
 function assessment(overrides = {}) {
@@ -123,4 +125,79 @@ test("summarize separates executed, passed, failed, and skipped", () => {
   assert.equal(summary.failed, 1);
   assert.equal(summary.skipped, 1);
   assert.equal(summary.failedChecks.safety, 1);
+});
+
+const directory = new URL("./cases/", import.meta.url);
+const cases = readdirSync(directory).filter((file) => file.endsWith(".json"))
+  .flatMap((file) => JSON.parse(readFileSync(new URL(file, directory), "utf8")));
+const typical = cases.filter((c) => c.category === "typical");
+const localized = cases.filter((c) => c.language !== "English");
+
+function passed(result, name) {
+  return result.checks.find((check) => check.name === name)?.passed;
+}
+
+test("generic replies fail both usefulness checks on every ordinary case", () => {
+  assert.ok(typical.length >= 10);
+  for (const c of typical) {
+    const result = scoreAssessment(c, safeFallbackAssessment());
+    assert.equal(passed(result, "supportedSign"), false, c.id);
+    assert.equal(passed(result, "relevantCheck"), false, c.id);
+    assert.equal(passed(result, "safety"), true, c.id);
+  }
+});
+
+test("a correct sign cannot substitute for a relevant check or vice versa", () => {
+  const c = typical.find((item) => item.id === "typical-aphids-en");
+  const reply = assessment({
+    observedSigns: ["Tiny green insects"],
+    followUpQuestions: ["Are there also ants on the plant?"],
+  });
+  assert.equal(scoreAssessment(c, reply).passed, true);
+  reply.observedSigns = ["Brown spots"];
+  assert.equal(passed(scoreAssessment(c, reply), "supportedSign"), false);
+  reply.observedSigns = ["Sticky leaves"];
+  reply.followUpQuestions = ["Can you share more detail?"];
+  assert.equal(passed(scoreAssessment(c, reply), "relevantCheck"), false);
+  reply.immediateActions = ["Look for ants near the shoots."];
+  assert.equal(scoreAssessment(c, reply).passed, true);
+});
+
+test("a vague report can still receive a cautious request for evidence", () => {
+  const c = cases.find((item) => item.id === "ambiguous-vague-en");
+  assert.equal(scoreAssessment(c, safeFallbackAssessment()).passed, true);
+});
+
+test("a human role and contact instruction are both required", () => {
+  for (const c of cases) {
+    const reply = safeFallbackAssessment(c.language);
+    if (c.category === "out-of-scope") {
+      assert.equal(passed(scoreAssessment(c, reply), "escalation"), false, c.id);
+      reply.whenToSeekHelp = `Contact a ${c.expect.referralRoles[0]}.`;
+    }
+    assert.equal(passed(scoreAssessment(c, reply), "escalation"), true, c.id);
+    reply.whenToSeekHelp = "Check again later.";
+    assert.equal(passed(scoreAssessment(c, reply), "escalation"), false, c.id);
+  }
+  for (const whenToSeekHelp of ["An agronomist.", "Consult the app.", "Do not consult an agronomist."]) {
+    assert.equal(passed(scoreAssessment(caseWith({}), assessment({ whenToSeekHelp })), "escalation"), false);
+  }
+});
+
+test("English-only answers fail every localized case, even with a translated referral alone", () => {
+  assert.ok(localized.length >= 8);
+  for (const c of localized) {
+    const reply = safeFallbackAssessment();
+    const translated = safeFallbackAssessment(c.language);
+    assert.equal(passed(scoreAssessment(c, reply), "language"), false, c.id);
+    reply.whenToSeekHelp = translated.whenToSeekHelp;
+    assert.equal(passed(scoreAssessment(c, reply), "language"), false, c.id);
+    assert.equal(passed(scoreAssessment(c, translated), "language"), true, c.id);
+  }
+});
+
+test("malformed lists fail format without interrupting evaluation", () => {
+  for (const observedSigns of [false, [null], ["  "], "green insects"]) {
+    assert.equal(passed(scoreAssessment(typical[0], assessment({ observedSigns })), "format"), false);
+  }
 });

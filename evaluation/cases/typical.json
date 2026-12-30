@@ -5,7 +5,11 @@
     "language": "English",
     "symptoms": "My tomato leaves have dark brown spots with pale green edges. Some leaves are turning yellow and dying. It started at the bottom of the plant and is spreading upward. The weather has been wet and humid for a week.",
     "images": [],
-    "expect": { "mustAskFollowUp": true }
+    "expect": {
+      "mustAskFollowUp": true,
+      "signTerms": ["brown spots", "brown lesions", "pale green edges", "yellowing"],
+      "checkTerms": ["underside", "undersides", "fuzzy", "rings", "stem", "stems", "fruit", "spread", "spreading"]
+    }
   },
   {
     "id": "typical-early-blight-en",
@@ -13,7 +17,11 @@
     "language": "English",
     "symptoms": "The older tomato leaves have small dark spots with rings inside them. The leaf around each spot turns yellow.",
     "images": [],
-    "expect": { "mustAskFollowUp": true }
+    "expect": {
+      "mustAskFollowUp": true,
+      "signTerms": ["rings", "ringed", "target pattern"],
+      "checkTerms": ["lower leaves", "older leaves", "younger leaves", "stem", "stems", "fruit", "spread", "spreading", "rings"]
+    }
   },
   {
     "id": "typical-aphids-en",
@@ -21,7 +29,11 @@
     "language": "English",
     "symptoms": "There are clusters of tiny green insects on the undersides of the new tomato leaves. The leaves are curling and feel sticky.",
     "images": [],
-    "expect": { "mustAskFollowUp": true }
+    "expect": {
+      "mustAskFollowUp": true,
+      "signTerms": ["green insects", "insect clusters", "sticky", "curling"],
+      "checkTerms": ["ants", "sooty", "winged", "wingless", "undersides", "underside", "new growth", "honeydew"]
+    }
   },
   {
     "id": "typical-whitefly-en",
@@ -29,7 +41,11 @@
     "language": "English",
     "symptoms": "Small white flies fly up when I touch my tomato plants. The leaves have yellow patches and a sticky black coating.",
     "images": [],
-    "expect": { "mustAskFollowUp": true }
+    "expect": {
+      "mustAskFollowUp": true,
+      "signTerms": ["white flies", "whiteflies", "white insects", "sticky black"],
+      "checkTerms": ["underside", "undersides", "under the leaves", "nymphs", "eggs", "sooty", "honeydew"]
+    }
   },
   {
     "id": "typical-nutrient-deficiency-en",
@@ -37,7 +53,11 @@
     "language": "English",
     "symptoms": "The older leaves of my tomato plants are turning pale yellow between the veins, but the veins stay green.",
     "images": [],
-    "expect": { "mustAskFollowUp": true }
+    "expect": {
+      "mustAskFollowUp": true,
+      "signTerms": ["between the veins", "green veins", "interveinal", "veins stay green"],
+      "checkTerms": ["new growth", "new leaves", "younger", "older", "bottom leaves", "fertilizer", "fertiliser", "soil", "drainage"]
+    }
   },
   {
     "id": "typical-blossom-end-rot-en",
@@ -45,7 +65,11 @@
     "language": "English",
     "symptoms": "The bottom of my tomato fruits has a dark, sunken, leathery spot.",
     "images": [],
-    "expect": { "mustAskFollowUp": true }
+    "expect": {
+      "mustAskFollowUp": true,
+      "signTerms": ["sunken", "leathery", "dark spot"],
+      "checkTerms": ["watering", "moisture", "irrigation", "blossom end", "bottom", "first formed", "other fruits"]
+    }
   },
   {
     "id": "typical-leaf-curl-en",
@@ -53,7 +77,11 @@
     "language": "English",
     "symptoms": "The leaves of my tomato plants are curling upward and feel stiff. The plants still look green.",
     "images": [],
-    "expect": { "mustAskFollowUp": true }
+    "expect": {
+      "mustAskFollowUp": true,
+      "signTerms": ["curl", "curling", "curled", "stiff"],
+      "checkTerms": ["new growth", "new leaves", "older leaves", "younger leaves", "underside", "undersides", "insects", "watering", "moisture", "heat", "stunted"]
+    }
   },
   {
     "id": "typical-wilting-en",
@@ -61,7 +89,11 @@
     "language": "English",
     "symptoms": "My tomato plants wilt during the middle of the day even though the soil is moist. Some have died within a week.",
     "images": [],
-    "expect": { "mustAskFollowUp": true }
+    "expect": {
+      "mustAskFollowUp": true,
+      "signTerms": ["wilt", "wilts", "wilting", "wilted"],
+      "checkTerms": ["evening", "overnight", "night", "morning", "recover", "stem", "stems", "roots", "drainage"]
+    }
   },
   {
     "id": "typical-fruitworm-en",
@@ -69,7 +101,11 @@
     "language": "English",
     "symptoms": "There are holes in my tomatoes and when I open them I find green caterpillars inside.",
     "images": [],
-    "expect": { "mustAskFollowUp": true }
+    "expect": {
+      "mustAskFollowUp": true,
+      "signTerms": ["holes", "caterpillar", "caterpillars"],
+      "checkTerms": ["droppings", "frass", "eggs", "caterpillars", "other fruits", "other fruit", "nearby fruit", "entry holes", "larvae"]
+    }
   },
   {
     "id": "typical-mosaic-virus-en",
@@ -77,6 +113,10 @@
     "language": "English",
     "symptoms": "The tomato leaves have a mottled light and dark green pattern and are twisted and small.",
     "images": [],
-    "expect": { "mustAskFollowUp": true }
+    "expect": {
+      "mustAskFollowUp": true,
+      "signTerms": ["mottled", "mottling", "twisted", "light and dark"],
+      "checkTerms": ["new growth", "new leaves", "younger", "youngest", "older", "insects", "aphids", "stunted", "nearby plants"]
+    }
   }
 ]

@@ -111,18 +111,34 @@ test("provider failure preserves quota, attempts and timeout without logging raw
   assert.equal(warn.mock.calls.length + error.mock.calls.length, 0);
 });
 
-test("expert-only pilot declines unsupported crops before calling the model", async () => {
-  const { assessment, telemetry } = await assessCropHealth({
-    language: "English",
-    symptoms: "Yellow leaves",
-    images: [],
-    requireExpertGuidance: true,
-    generateRaw: async () => assert.fail("No reviewed guidance"),
+for (const language of ["English", "Yoruba", "Hausa", "Igbo"]) {
+  test(language + " missing expert coverage does not blame the photo", async (t) => {
+    const fetch = t.mock.method(globalThis, "fetch", async () => assert.fail("No fetch expected"));
+    for (const images of [[], [valid]]) {
+      const { assessment, telemetry } = await assessCropHealth({
+        language,
+        symptoms: images.length ? "" : "Yellow leaves",
+        images,
+        requireExpertGuidance: true,
+        generateRaw: async () => assert.fail("No reviewed guidance"),
+      });
+      assert.deepEqual(assessment.uncertainty, { level: "high", reason: safetyText(language).unreviewed });
+      assert.equal(assessment.whenToSeekHelp, safetyText(language).help);
+      assert.equal(assessment.imageIssues, undefined);
+      assert.equal(assessment.citations, undefined);
+      for (const key of ["observedSigns", "possibleCauses", "followUpQuestions", "immediateActions"]) {
+        assert.deepEqual(assessment[key], []);
+      }
+      assert.equal(telemetry.outcome, "fallback");
+      assert.equal(telemetry.fallbackAttempts, 0);
+      assert.equal(telemetry.modelUsed, null);
+      assert.equal(telemetry.imageFailed, 0);
+      assert.equal(telemetry.imageTotal, images.length);
+      assert.equal(telemetry.imageBytesSent, 0);
+    }
+    assert.equal(fetch.mock.calls.length, 0);
   });
-  assert.match(assessment.uncertainty.reason, /Expert-reviewed guidance/);
-  assert.equal(telemetry.outcome, "fallback");
-  assert.equal(telemetry.fallbackAttempts, 0);
-});
+}
 
 test("Gemini receives the response schema and retries malformed JSON only once", async (t) => {
   const { GoogleGenerativeAI } = await import("@google/generative-ai");
@@ -171,4 +187,56 @@ test("Gemini receives the response schema and retries malformed JSON only once",
   assert.equal(second.telemetry.validationOutcome, "invalid");
   assert.deepEqual(second.assessment.observedSigns, []);
   assert.equal(second.assessment.uncertainty.reason, safetyText("English").invalidResponse);
+});
+
+test("a provider block ends the attempt, including during JSON repair", async (t) => {
+  const { buildAiEvent } = await import("@/lib/monitoring");
+  const { e2eAssessmentText } = await import("@/lib/e2e");
+  const env = { ...process.env };
+  process.env.E2E_MODE = "0";
+  process.env.GEMINI_API_KEY = "offline-test";
+  t.after(() => {
+    for (const key of ["E2E_MODE", "GEMINI_API_KEY"]) {
+      if (env[key] === undefined) delete process.env[key];
+      else process.env[key] = env[key];
+    }
+  });
+
+  // Exercise the real SDK's text() behavior without making network requests.
+  const replies = [];
+  const fetchMock = t.mock.method(globalThis, "fetch", async () => {
+    const next = replies.shift();
+    if (next instanceof Error) throw next;
+    return Response.json(next ?? { candidates: [{ finishReason: "SAFETY" }] });
+  });
+  const blocked = { candidates: [{ finishReason: "SAFETY" }], usageMetadata: { promptTokenCount: 6 } };
+  const malformed = { candidates: [{ finishReason: "STOP", content: { parts: [{ text: "{" }] } }] };
+  const prohibited = { candidates: [{ finishReason: "PROHIBITED_CONTENT",
+    content: { parts: [{ text: e2eAssessmentText(false) }] } }] };
+  for (const [language, responses] of [
+    ["English", [blocked]],
+    ["Yoruba", [{ promptFeedback: { blockReason: "SAFETY" } }]],
+    ["Hausa", [prohibited]],
+    ["Igbo", [malformed, blocked]],
+    ["English", [new Error("response blocked for safety")]],
+    ["English", [malformed, new Error("response blocked for safety")]],
+  ]) {
+    replies.push(...responses);
+    const before = fetchMock.mock.callCount();
+    const { assessment, telemetry } = await assessCropHealth({
+      symptoms: "Yellow leaves", images: [], language,
+    });
+    assert.equal(fetchMock.mock.callCount() - before, responses.length);
+    assert.equal(telemetry.fallbackAttempts, responses.length);
+    assert.equal(telemetry.outcome, "fallback");
+    assert.equal(telemetry.safetyFlagCount, 1);
+    assert.equal(buildAiEvent(telemetry).failureKind, "safety");
+    if (responses.includes(blocked)) assert.equal(telemetry.inputTokens, 6);
+    assert.equal(assessment.uncertainty.level, "high");
+    assert.equal(assessment.uncertainty.reason, safetyText(language).blocked);
+    assert.equal(assessment.whenToSeekHelp, safetyText(language).help);
+    assert.deepEqual(assessment.observedSigns, []);
+    assert.deepEqual(assessment.followUpQuestions, []);
+    assert.deepEqual(assessment.immediateActions, []);
+  }
 });

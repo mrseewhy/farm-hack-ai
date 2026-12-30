@@ -394,3 +394,52 @@ test(
     }
   }
 );
+
+test("guidance setup preserves editorial work and only promotes matching drafts", { skip: SKIP }, async (t) => {
+  const { seedGuidance } = await import("./seed-guidance.mjs");
+  const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+  const client = await pool.connect();
+  const previous = process.env.REQUIRE_EXPERT_GUIDANCE;
+  t.after(() => {
+    if (previous === undefined) delete process.env.REQUIRE_EXPERT_GUIDANCE;
+    else process.env.REQUIRE_EXPERT_GUIDANCE = previous;
+  });
+  try {
+    await client.query("BEGIN");
+    await client.query(`CREATE TEMP TABLE knowledge_articles
+      (LIKE public.knowledge_articles INCLUDING DEFAULTS) ON COMMIT DROP`);
+    await client.query("ALTER TABLE knowledge_articles ALTER COLUMN id DROP DEFAULT");
+    await client.query("ALTER TABLE knowledge_articles ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY");
+    const snapshot = async () => (await client.query(
+      "SELECT to_jsonb(a) AS article FROM knowledge_articles a ORDER BY id"
+    )).rows.map((r) => r.article);
+    const { inserted } = await seedGuidance(client);
+    assert.ok(inserted >= 5);
+    await client.query(`UPDATE knowledge_articles SET status='published', reviewer='Reviewer',
+      reviewed_at=now(), provenance='expert_reviewed', approved_actions='Expert edits' WHERE id=1`);
+    await client.query("UPDATE knowledge_articles SET status='in_review' WHERE id=2");
+    await client.query("UPDATE knowledge_articles SET signs='Edited draft' WHERE id=3");
+    await client.query("UPDATE knowledge_articles SET source_title='Corrected citation' WHERE id=4");
+    await client.query("UPDATE knowledge_articles SET updated_at='2025-01-01'");
+    const before = await snapshot();
+    for (let i = 0; i < 2; i++) {
+      assert.deepEqual(await seedGuidance(client), { inserted: 0, promoted: 0, preserved: inserted });
+      assert.deepEqual(await snapshot(), before);
+    }
+    process.env.REQUIRE_EXPERT_GUIDANCE = "1";
+    await assert.rejects(seedGuidance(client, { publish: true }), /Refusing to publish/);
+    assert.deepEqual(await snapshot(), before);
+    process.env.REQUIRE_EXPERT_GUIDANCE = "0";
+    assert.deepEqual(await seedGuidance(client, { publish: true }),
+      { inserted: 0, promoted: inserted - 4, preserved: 4 });
+    const after = await snapshot();
+    assert.deepEqual(after.slice(0, 4), before.slice(0, 4));
+    assert.ok(after.slice(4).every((a) => a.status === "published"));
+    await seedGuidance(client);
+    assert.deepEqual(await snapshot(), after);
+  } finally {
+    await client.query("ROLLBACK");
+    client.release();
+    await pool.end();
+  }
+});

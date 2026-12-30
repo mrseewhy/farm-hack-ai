@@ -9,8 +9,8 @@
 //   node --env-file-if-exists=.env --experimental-strip-types scripts/seed-guidance.mjs
 //   node --env-file-if-exists=.env --experimental-strip-types scripts/seed-guidance.mjs --publish
 //
-// Without --publish the articles are inserted/updated as drafts. With it they
-// are published and become available to the AI assessment pipeline.
+// Setup only adds missing drafts. Explicit publication can also promote a
+// matching, unreviewed draft without rewriting editorial content.
 
 import { readFile } from "node:fs/promises";
 import path from "node:path";
@@ -21,7 +21,6 @@ import { validatePublication, normalizeProvenance } from "../lib/guidance.ts";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const collectionPath = path.resolve(here, "../content/guidance/uc-ipm-tomato.json");
-const publish = process.argv.includes("--publish");
 
 /** Join an array field into the single text column the schema uses. */
 function joined(value) {
@@ -31,7 +30,8 @@ function joined(value) {
   return String(value ?? "").trim();
 }
 
-async function main() {
+// The caller owns the transaction, including the lock acquired below.
+export async function seedGuidance(client, { publish = false } = {}) {
   const raw = JSON.parse(await readFile(collectionPath, "utf8"));
   const articles = Array.isArray(raw.articles) ? raw.articles : [];
   if (articles.length === 0) {
@@ -63,86 +63,65 @@ async function main() {
     }
   }
 
-  const client = new Client({ connectionString: process.env.DATABASE_URL });
-  await client.connect();
-
-  let inserted = 0;
-  let updated = 0;
-
-  try {
-    await client.query("BEGIN");
-
-    for (const a of prepared) {
-      const status = publish ? "published" : "draft";
-      const existing = await client.query(
-        `SELECT id FROM knowledge_articles
-         WHERE crop = $1 AND problem = $2 AND version = $3
-         ORDER BY id DESC LIMIT 1`,
-        [a.crop, a.problem, a.version]
+  // Serialize setup processes even when no row exists yet to lock.
+  await client.query("SELECT pg_advisory_xact_lock(hashtextextended('farmhack:seed-guidance', 0))");
+  const counts = { inserted: 0, promoted: 0, preserved: 0 };
+  for (const a of prepared) {
+    const key = [a.crop, a.problem, a.version];
+    const content = [
+      a.signs, a.distinguishingQuestions, a.approvedActions, a.provenance,
+      a.sourcePublisher, a.sourceTitle, a.sourceUrl, a.sourceLicense, a.sourceAccessedAt,
+    ];
+    const existing = await client.query(
+      `SELECT id FROM knowledge_articles
+       WHERE crop = $1 AND problem = $2 AND version = $3 FOR UPDATE`,
+      key
+    );
+    if (existing.rowCount === 0) {
+      await client.query(
+        `INSERT INTO knowledge_articles
+           (crop, problem, version, signs, distinguishing_questions, approved_actions,
+            provenance, source_publisher, source_title, source_url, source_license,
+            source_accessed_at, status)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
+        [...key, ...content, publish ? "published" : "draft"]
       );
-
-      if (existing.rows.length > 0) {
-        await client.query(
-          `UPDATE knowledge_articles SET
-             signs = $1,
-             distinguishing_questions = $2,
-             approved_actions = $3,
-             status = $4,
-             provenance = $5,
-             source_publisher = $6,
-             source_title = $7,
-             source_url = $8,
-             source_license = $9,
-             source_accessed_at = $10,
-             updated_at = now()
-           WHERE id = $11`,
-          [
-            a.signs,
-            a.distinguishingQuestions,
-            a.approvedActions,
-            status,
-            a.provenance,
-            a.sourcePublisher,
-            a.sourceTitle,
-            a.sourceUrl,
-            a.sourceLicense,
-            a.sourceAccessedAt,
-            existing.rows[0].id,
-          ]
-        );
-        updated += 1;
-      } else {
-        await client.query(
-          `INSERT INTO knowledge_articles
-             (crop, problem, signs, distinguishing_questions, approved_actions,
-              status, version, provenance, source_publisher, source_title,
-              source_url, source_license, source_accessed_at)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
-          [
-            a.crop,
-            a.problem,
-            a.signs,
-            a.distinguishingQuestions,
-            a.approvedActions,
-            status,
-            a.version,
-            a.provenance,
-            a.sourcePublisher,
-            a.sourceTitle,
-            a.sourceUrl,
-            a.sourceLicense,
-            a.sourceAccessedAt,
-          ]
-        );
-        inserted += 1;
+      counts.inserted++;
+      continue;
+    }
+    // Never choose between conflicting revisions or publish editorial changes.
+    if (publish && existing.rowCount === 1 && a.provenance === "source_backed") {
+      const result = await client.query(
+        `UPDATE knowledge_articles SET status = 'published', updated_at = now()
+         WHERE id = $1 AND status = 'draft' AND reviewer IS NULL AND reviewed_at IS NULL
+           AND signs = $2 AND distinguishing_questions = $3 AND approved_actions = $4
+           AND provenance = $5
+           AND source_publisher IS NOT DISTINCT FROM $6
+           AND source_title IS NOT DISTINCT FROM $7
+           AND source_url IS NOT DISTINCT FROM $8
+           AND source_license IS NOT DISTINCT FROM $9
+           AND source_accessed_at IS NOT DISTINCT FROM $10::timestamp`,
+        [existing.rows[0].id, ...content]
+      );
+      if (result.rowCount === 1) {
+        counts.promoted++;
+        continue;
       }
     }
+    counts.preserved++;
+  }
+  return counts;
+}
 
+async function main() {
+  const client = new Client({ connectionString: process.env.DATABASE_URL });
+  await client.connect();
+  try {
+    await client.query("BEGIN");
+    const counts = await seedGuidance(client, { publish: process.argv.includes("--publish") });
     await client.query("COMMIT");
     console.log(
-      `Guidance seed complete: ${inserted} inserted, ${updated} updated, status=${
-        publish ? "published" : "draft"
-      }.`
+      `Guidance seed complete: ${counts.inserted} inserted, ${counts.promoted} drafts published, ${counts.preserved} preserved.`
     );
   } catch (error) {
     await client.query("ROLLBACK");
@@ -152,7 +131,9 @@ async function main() {
   }
 }
 
-main().catch((error) => {
-  console.error("Guidance seed failed:", error.message);
-  process.exit(1);
-});
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main().catch((error) => {
+    console.error("Guidance seed failed:", error.message);
+    process.exitCode = 1;
+  });
+}

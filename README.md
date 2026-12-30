@@ -6,6 +6,8 @@ The project is deliberately framed as **preliminary AI guidance, not a confirmed
 
 ## Current stage
 
+See the [prioritized delivery checklist](docs/review-tasks.md) for active work, acceptance criteria and verification evidence.
+
 FarmHack AI is moving from a working prototype to an independent Nigerian startup. The web app supports multi-crop questions, photos, saved conversations and feedback. Curated guidance currently covers tomatoes. The next step is to recruit partners for a paid pilot of professional case review and field follow-up. The admin safety queue is an internal tool. It does not provide consultations to growers.
 
 The public sample replies are written examples and do not use a guest question. The Contact form saves enquiries directly to the admin inbox at `/admin/enquiries` (migration 0011). Only partnership messages include group information. Admins and managers can filter messages, update their status and open a reply in their email app. No automatic email is sent. The daily retention job removes enquiries older than 365 days and clears temporary rate keys after the one-hour limit window. Optional WhatsApp and email links remain separate.
@@ -74,6 +76,8 @@ npm run dev
 ```
 
 Open <http://localhost:3000>. The public homepage is at `/`. Use `/redirect` for the role-based account destination.
+
+Setup adds only missing guidance drafts. Repeating it preserves existing revisions. `npm run db:seed:guidance -- --publish` checks provenance before inserting published entries or promoting matching, unreviewed source-backed drafts. It skips edits, conflicting revisions and work in review. Expert-only mode rejects this source-backed collection.
 
 ### Everyday commands
 
