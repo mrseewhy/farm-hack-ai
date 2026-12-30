@@ -31,7 +31,7 @@ export function About() {
           <h2 className={heading}>It started with <span className="text-primary">tomato growers</span></h2>
           <div className={`${body} mt-5 space-y-4`}>
             <p>When a row of tomatoes starts to wilt, what can a grower check while waiting for an extension officer to visit?</p>
-            <p>Olusegun Adeyemi, a software engineer in Lagos, built the first version of FarmHack AI for tomato growers. Growers can now ask about maize, cassava, peppers, yams, tomatoes and other crops in four languages.</p>
+            <p>Olusegun Adeyemi, a software engineer in Lagos, built the first version of Vunata for tomato growers. Growers can now ask about maize, cassava, peppers, yams, tomatoes and other crops in four languages.</p>
             <p>Our next step is to test a local crop health clinic with farmer groups, agronomists and extension officers.</p>
           </div>
           <Link href="/how-it-works" className={`${textLink} mt-5`}>Follow a sample question <ArrowRight aria-hidden className="size-4" /></Link>
@@ -66,7 +66,7 @@ export function About() {
         <div className="space-y-8">
           <div>
             <h3 className={subheading}>What farmers can use today</h3>
-            <p className={`${body} mt-3`}>FarmHack AI uses your description and photos to suggest possible causes and checks. For a diagnosis, ask a qualified professional to examine your plants.</p>
+            <p className={`${body} mt-3`}>Vunata uses your description and photos to suggest possible causes and checks. For a diagnosis, ask a qualified professional to examine your plants.</p>
           </div>
           <div>
             <h3 className={subheading}>What we want to test in a pilot</h3>
@@ -74,7 +74,7 @@ export function About() {
           </div>
         </div>
       </section>
-      <NextStep title="What have you noticed in the field?" text="Start with the part of the plant that looks different. A photo can help, but a description is enough to begin." href="/chat" label="Ask FarmHack AI" />
+      <NextStep title="What have you noticed in the field?" text="Start with the part of the plant that looks different. A photo can help, but a description is enough to begin." href="/chat" label="Ask Vunata" />
     </>
   );
 }

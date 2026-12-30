@@ -1,4 +1,4 @@
-# FarmHack AI — Technical architecture
+# Vunata — Technical architecture
 
 This document explains how a farmer's message becomes a cautious, structured crop assessment, and where the trust and safety boundaries sit. It complements the operational detail in [`../README.md`](../README.md) and the measured results in [`../evaluation/report.md`](../evaluation/report.md).
 
@@ -9,7 +9,7 @@ This document explains how a farmer's message becomes a cautious, structured cro
 - **Grounded** in traceable public guidance rather than unverifiable model memory.
 - **Honest**: no claim of agricultural accuracy; everything measurable is measured, everything unknown is documented.
 
-The prototype is deployed at <https://farm-hack-ai.vercel.app/> (Vercel + production
+The prototype is deployed at <https://www.vunata.com.ng/> (Vercel + production
 Neon Postgres + Cloudinary + Gemini), but it is not validated for real-world field use.
 The design targets a credible, testable prototype.
 

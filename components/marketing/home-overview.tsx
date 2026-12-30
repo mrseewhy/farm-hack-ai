@@ -12,7 +12,7 @@ export function SampleQuestions() {
         <div className="max-w-xl">
           <p className="eyebrow"><MessagesSquare className="size-5" aria-hidden /> Try an example</p>
           <h2 id="example-title" className={`${heading} mt-4`}>What would you check first?</h2>
-          <p className={`${body} mt-5`}>Choose a crop to see how FarmHack AI responds to a grower’s question. Switch languages to read the same example in English, Yoruba, Hausa or Igbo.</p>
+          <p className={`${body} mt-5`}>Choose a crop to see how Vunata responds to a grower’s question. Switch languages to read the same example in English, Yoruba, Hausa or Igbo.</p>
           <Link href="/how-it-works" className={`${textLink} mt-4`}>
             See how it works <ArrowRight aria-hidden className="size-4" />
           </Link>

@@ -2,8 +2,8 @@ import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "FarmHack AI",
-    short_name: "FarmHack AI",
+    name: "Vunata",
+    short_name: "Vunata",
     description: "Get initial AI guidance on crop problems in English, Yoruba, Hausa or Igbo.",
     start_url: "/",
     display: "standalone",

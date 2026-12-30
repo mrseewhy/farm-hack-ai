@@ -11,7 +11,7 @@ const bricolage = localFont({
 });
 
 export const metadata: Metadata = {
-  title: "FarmHack AI",
+  title: "Vunata",
   description: "Ask about a crop problem in English, Yoruba, Hausa or Igbo. Get an initial AI assessment and learn when to seek local help.",
   icons: {
     icon: "/favicon.svg",

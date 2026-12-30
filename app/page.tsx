@@ -8,7 +8,7 @@ import { section } from "@/components/marketing/inner-page";
 import { Farmland } from "@/components/marketing/farmland";
 
 export const metadata: Metadata = {
-  title: "FarmHack AI | Crop health guidance",
+  title: "Vunata | Crop health guidance",
   description: "Get an initial AI assessment of a crop problem in English, Yoruba, Hausa or Igbo. Share symptoms or a photo, or explore a pilot for your farmer group.",
 };
 

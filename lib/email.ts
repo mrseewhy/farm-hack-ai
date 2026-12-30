@@ -41,7 +41,7 @@ async function deliverLink(
 export function sendVerificationEmail(link: AccountLink) {
   return deliverLink(
     link,
-    "Verify your FarmHack AI account",
+    "Verify your Vunata account",
     "Confirm your email address using this link."
   );
 }
@@ -49,7 +49,7 @@ export function sendVerificationEmail(link: AccountLink) {
 export function sendResetPassword(link: AccountLink) {
   return deliverLink(
     link,
-    "Reset your FarmHack AI password",
+    "Reset your Vunata password",
     "Choose a new password using this one-time link."
   );
 }

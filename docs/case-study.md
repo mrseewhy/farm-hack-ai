@@ -1,4 +1,4 @@
-# Case study — FarmHack AI
+# Case study — Vunata
 
 ## The problem
 
@@ -6,7 +6,7 @@ Tomato is a high-value crop across Nigeria, and smallholder growers routinely lo
 
 A farmer with a leaf problem typically has three tools: prior experience, neighbours, and a search engine. None of them is calibrated, localized, or cautious. The result is delayed treatment, over- or misuse of chemicals, and avoidable loss.
 
-FarmHack AI asks a narrower, more honest question than "can an LLM diagnose crop disease?" It asks: **can we build a preliminary, multilingual, evidence-grounded decision-support tool that behaves safely, communicates uncertainty, and can be evaluated reproducibly — even without an expert or a labelled dataset?**
+Vunata asks a narrower, more honest question than "can an LLM diagnose crop disease?" It asks: **can we build a preliminary, multilingual, evidence-grounded decision-support tool that behaves safely, communicates uncertainty, and can be evaluated reproducibly — even without an expert or a labelled dataset?**
 
 ## The solution
 

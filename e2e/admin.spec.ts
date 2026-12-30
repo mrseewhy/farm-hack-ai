@@ -34,7 +34,7 @@ test("an admin can review a farmer's flagged assessment", async ({ browser }) =>
   await signUpAdmin(adminPage, { email: uniqueAdminEmail() });
   await expect(adminPage).toHaveURL(/\/admin\/dashboard/);
   await expect(adminPage.getByText(/review queue/i).first()).toBeVisible();
-  await expect(adminPage.getByText(/farmhack ai \/ admin/i)).toBeVisible();
+  await expect(adminPage.getByText(/vunata \/ admin/i)).toBeVisible();
 
   // Open the exact conversation the farmer just created.
   await adminPage.getByRole("link", { name: new RegExp(`Conversation #${conversationId} ·`) }).first().click();
@@ -96,7 +96,7 @@ test("admin navigation, dashboard and guidance editor fit narrow screens", async
   await signUpAdmin(page, { name: "Amina Musa", email: uniqueAdminEmail() });
   await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
   await expect(page.getByRole("banner")).toHaveCount(1);
-  await expect(page.getByRole("contentinfo")).toContainText("FarmHack AI");
+  await expect(page.getByRole("contentinfo")).toContainText("Vunata");
   await expect(page.getByRole("complementary").getByText("Amina Musa")).toBeVisible();
   for (const [width, height] of [[1440, 1200], [1024, 768], [768, 1024], [390, 844], [320, 568]]) {
     await page.setViewportSize({ width, height });

@@ -1,7 +1,7 @@
 import { type Language } from "@/lib/preferences";
 
 /**
- * Fixed UI copy for FarmHack AI.
+ * Fixed UI copy for Vunata.
  *
  * IMPORTANT: the Yoruba, Hausa and Igbo strings below are draft translations.
  * They have NOT been reviewed by native speakers or an agricultural reviewer
@@ -115,7 +115,7 @@ const translations: Record<Language, Record<string, string>> = {
     low: "Low",
     medium: "Medium",
     high: "High",
-    appName: "FarmHack AI",
+    appName: "Vunata",
     tagline: "Clear crop guidance for farmers",
 
     // Auth
@@ -138,7 +138,7 @@ const translations: Record<Language, Record<string, string>> = {
     hidePassword: "Hide password",
     preferredLanguage: "Preferred language",
     alreadyHaveAccount: "Already have an account?",
-    newToFarmhack: "New to FarmHack AI?",
+    newToVunata: "New to Vunata?",
     signInLink: "Sign in",
     createAccountLink: "Create an account",
     emailPlaceholder: "you@example.com",
@@ -365,7 +365,7 @@ const translations: Record<Language, Record<string, string>> = {
     low: "Kéré",
     medium: "Àárín",
     high: "Gíga",
-    appName: "FarmHack AI",
+    appName: "Vunata",
     tagline: "Ìtọ́sọ́nà ohun ọ̀gbà tí ó ṣe kedere fún àwọn àgbẹ̀",
 
     // Auth
@@ -386,7 +386,7 @@ const translations: Record<Language, Record<string, string>> = {
     hidePassword: "Fi ọ̀rọ̀ ìpamọ́ pamọ́",
     preferredLanguage: "Èdè tí o fẹ́",
     alreadyHaveAccount: "Ṣé o ní àkọsílẹ̀ tẹ́lẹ̀?",
-    newToFarmhack: "Ṣé o ṣẹ̀ṣẹ̀ dé FarmHack AI?",
+    newToVunata: "Ṣé o ṣẹ̀ṣẹ̀ dé Vunata?",
     signInLink: "Wọlé",
     createAccountLink: "Ṣí àkọsílẹ̀",
     emailPlaceholder: "you@example.com",
@@ -618,7 +618,7 @@ const translations: Record<Language, Record<string, string>> = {
     low: "Ƙasa",
     medium: "Matsakaici",
     high: "Mai yawa",
-    appName: "FarmHack AI",
+    appName: "Vunata",
     tagline: "Bayyanannen jagora kan amfanin gona ga manoma",
 
     // Auth
@@ -639,7 +639,7 @@ const translations: Record<Language, Record<string, string>> = {
     hidePassword: "Ɓoye kalmar sirri",
     preferredLanguage: "Harshen da ka fi so",
     alreadyHaveAccount: "Kana da asusu riga?",
-    newToFarmhack: "Sabon zuwa ne ga FarmHack AI?",
+    newToVunata: "Sabon zuwa ne ga Vunata?",
     signInLink: "Shiga",
     createAccountLink: "Ƙirƙira asusu",
     emailPlaceholder: "you@example.com",
@@ -869,7 +869,7 @@ const translations: Record<Language, Record<string, string>> = {
     low: "Obere",
     medium: "Ọkara",
     high: "Elu",
-    appName: "FarmHack AI",
+    appName: "Vunata",
     tagline: "Ntuziaka ihe ubi doro anya maka ndị ọrụ ubi",
 
     // Auth
@@ -890,7 +890,7 @@ const translations: Record<Language, Record<string, string>> = {
     hidePassword: "Zoo okwuntughe",
     preferredLanguage: "Asụsụ ị kacha achọ",
     alreadyHaveAccount: "Ị nwere akaụntụ?",
-    newToFarmhack: "Ị bụ onye ọhụrụ na FarmHack AI?",
+    newToVunata: "Ị bụ onye ọhụrụ na Vunata?",
     signInLink: "Banye",
     createAccountLink: "Mepee akaụntụ",
     emailPlaceholder: "you@example.com",

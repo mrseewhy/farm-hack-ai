@@ -1,4 +1,4 @@
-// Evaluation runner for FarmHack AI crop assessments.
+// Evaluation runner for Vunata crop assessments.
 //
 // Modes:
 //   validate   Check that case files parse and their image assets resolve.
@@ -208,7 +208,7 @@ function readCache(file) {
 
 function printSummary(args, summary, results, runPath) {
   console.log("");
-  console.log(`FarmHack AI evaluation - mode=${args.mode} config=${args.config}`);
+  console.log(`Vunata evaluation - mode=${args.mode} config=${args.config}`);
   console.log(
     `  executed=${summary.executed} passed=${summary.passed} failed=${summary.failed} skipped=${summary.skipped} (of ${summary.total})`
   );

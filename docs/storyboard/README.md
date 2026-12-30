@@ -5,7 +5,7 @@ verification cannot record a screencast, so the walkthrough is documented as an 
 set of screenshots with narration. Every screenshot below was captured from the live
 Vercel deployment on **2026-11-07**, not from a local mock.
 
-- Live application: <https://farm-hack-ai.vercel.app/>
+- Live application: <https://www.vunata.com.ng/> (captured at the original address, <https://farm-hack-ai.vercel.app/>, under the name FarmHack AI)
 - Database: production Neon Postgres (8 Drizzle migrations applied, 12 application tables)
 - Image hosting: production Cloudinary account (`dcdychfzw`)
 - Model: `gemini-3.5-flash-lite`, with configured fallbacks
@@ -20,7 +20,7 @@ The companion narration and preparation checklist are in
 ### 1. Sign in / problem framing — `01-login-landing.png`
 
 Narration: "Smallholder tomato growers in Nigeria lose harvests to disease and cannot
-easily reach an extension officer. FarmHack AI gives a preliminary, multilingual
+easily reach an extension officer. Vunata gives a preliminary, multilingual
 assessment — and is explicit that it is not a diagnosis."
 
 The landing page doubles as the sign-in screen. The sign-in journey was exercised with

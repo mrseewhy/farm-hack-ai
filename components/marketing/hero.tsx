@@ -47,13 +47,13 @@ export function ChatActions({ sample = false, whatsappUrl }: { sample?: boolean;
   return (
     <div className="mt-6 lg:mt-8">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-2 text-sm min-[350px]:gap-x-4 min-[400px]:gap-x-5 lg:gap-x-6 lg:text-base">
-        <Link href="/chat" aria-label="Ask FarmHack AI" className="inline-flex min-h-13 items-center justify-center gap-1.5 rounded-xl bg-primary px-2 min-[350px]:gap-2 min-[350px]:px-3 sm:px-5 font-semibold text-primary-foreground transition-colors hover:bg-primary/90 lg:px-6">
+        <Link href="/chat" aria-label="Ask Vunata" className="inline-flex min-h-13 items-center justify-center gap-1.5 rounded-xl bg-primary px-2 min-[350px]:gap-2 min-[350px]:px-3 sm:px-5 font-semibold text-primary-foreground transition-colors hover:bg-primary/90 lg:px-6">
           {sample ? (
             <>
               <span className="@[350px]:hidden">Ask AI</span>
-              <span className="hidden @[350px]:inline">Ask FarmHack AI</span>
+              <span className="hidden @[350px]:inline">Ask Vunata</span>
             </>
-          ) : "Ask FarmHack AI"}
+          ) : "Ask Vunata"}
           <ArrowUpRight aria-hidden className="size-5" />
         </Link>
         {sample && (

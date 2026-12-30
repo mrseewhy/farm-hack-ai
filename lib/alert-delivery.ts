@@ -71,7 +71,7 @@ export async function deliverAlerts(
           .split(",")
           .map((address) => address.trim())
           .filter(Boolean),
-        subject: `[FarmHack AI] ${alerts.length} operational alert${alerts.length === 1 ? "" : "s"}`,
+        subject: `[Vunata] ${alerts.length} operational alert${alerts.length === 1 ? "" : "s"}`,
         text: alertText(alerts),
       });
       if (result.error) {

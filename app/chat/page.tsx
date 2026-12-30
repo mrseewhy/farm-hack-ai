@@ -7,7 +7,7 @@ import { getGuestChat } from "@/lib/data/guest";
 import type { Language } from "@/lib/preferences";
 import { ChatScreen, type Message } from "@/components/app/chat-screen";
 
-export const metadata = { title: "Ask FarmHack AI" };
+export const metadata = { title: "Ask Vunata" };
 
 export default async function ChatPage() {
   const session = await auth.api.getSession({ headers: await headers() });

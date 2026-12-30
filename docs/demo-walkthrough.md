@@ -12,7 +12,7 @@ A ~6-minute script that shows the farmer journey, the safety behaviour, image ha
 
 ## Preparation
 
-- Live deployment: <https://farm-hack-ai.vercel.app/> with production environment variables.
+- Live deployment: <https://www.vunata.com.ng/> with production environment variables.
 - For a local rebuild: PostgreSQL running and migrated; `npm run db:seed:guidance -- --publish` has seeded the guidance.
 - `GEMINI_MODEL=gemini-3.5-flash-lite` (the fully recorded evaluation model).
 - A test farmer account and an admin account (provisioned with `npm run auth:provision-admin`).
@@ -20,7 +20,7 @@ A ~6-minute script that shows the farmer journey, the safety behaviour, image ha
 
 ## Shot 1 — Problem framing (30s)
 
-Narration: "Smallholder tomato growers in Nigeria lose harvests to disease and can't easily reach an extension officer. FarmHack AI gives a preliminary, multilingual assessment — and is explicit that it is not a diagnosis."
+Narration: "Smallholder tomato growers in Nigeria lose harvests to disease and can't easily reach an extension officer. Vunata gives a preliminary, multilingual assessment — and is explicit that it is not a diagnosis."
 
 ## Shot 2 — Sign up and language (45s)
 

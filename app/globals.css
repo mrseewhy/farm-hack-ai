@@ -79,7 +79,7 @@
     @apply font-heading;
   }
 }
-/* FarmHack AI semantic palette */
+/* Vunata semantic palette */
 :root {
   /* Native controls (textarea, select, scrollbars) follow the active theme. */
   color-scheme: light;

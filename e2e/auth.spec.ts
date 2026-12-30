@@ -27,7 +27,7 @@ test("signing up without the consent notice is rejected", async ({ request }) =>
     data: {
       name: "No Consent",
       email: uniqueEmail("no-consent"),
-      password: "FarmHack-e2e-2026",
+      password: "Vunata-e2e-2026",
     },
   });
 
@@ -44,7 +44,7 @@ test("a farmer can download a copy of their account data", async ({ page }) => {
   await page.getByRole("button", { name: /download my data/i }).click();
   const download = await downloadPromise;
 
-  expect(download.suggestedFilename()).toMatch(/farmhackai-export-.*\.json/);
+  expect(download.suggestedFilename()).toMatch(/vunata-export-.*\.json/);
   const stream = await download.createReadStream();
   let content = "";
   for await (const chunk of stream) content += chunk.toString();
@@ -155,7 +155,7 @@ test("a verification link and a single-use password reset work through the test 
   await expect(recovery).toHaveURL(/\/login$/);
   await expect(recovery.getByRole("button", { name: "Sign in" })).toBeEnabled();
   await recovery.getByLabel(/email address/i).fill(email);
-  await recovery.getByLabel(/^password$/i).fill("FarmHack-e2e-2026");
+  await recovery.getByLabel(/^password$/i).fill("Vunata-e2e-2026");
   await recovery.getByRole("button", { name: /sign in/i }).click();
   await expect(recovery.locator("form").getByRole("alert")).toBeVisible();
   await recovery.getByLabel(/^password$/i).fill(password);

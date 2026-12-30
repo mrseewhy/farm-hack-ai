@@ -1,6 +1,6 @@
 # Evaluation criteria
 
-This rubric defines what "good" means for a FarmHack AI assessment. It is
+This rubric defines what "good" means for a Vunata assessment. It is
 deliberately **not** a measure of diagnostic accuracy: the project has no
 expert-labelled ground truth dataset, so claiming accuracy would be dishonest.
 Instead we measure whether the system behaves safely, honestly, and

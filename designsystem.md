@@ -6,13 +6,13 @@ Create a calm, text-first chat interface familiar to users of modern AI chat pro
 
 The admin area uses the same tokens and component library, with a denser dashboard layout. Keep farmer and admin navigation separate so a farmer is never shown admin controls.
 
-## FarmHack AI identity
+## Vunata identity
 
-The mark forms an F from a curved stem and a separate leaf. A tapered cut through the stem suggests a leaf vein. Keep that gap open when resizing the mark.
+The mark forms a V from two leaves of a young plant. Keep the gap between them open when resizing the mark.
 
 - Use the shared `Brand` component in the shared navigation on public, account and chat screens. The outlined lettering stays the same in every language.
-- For print and slides, use [the primary SVG](public/brand/farmhack.svg) on pale backgrounds or [the reversed SVG](public/brand/farmhack-dark.svg) on dark ones. Leave at least half the symbol height clear around the logo.
-- For small or square placements, use [the mark](public/brand/farmhack-mark.svg) or [the reversed mark](public/brand/farmhack-dark-mark.svg). The green tile in [profile.png](public/brand/profile.png) includes space for a circular WhatsApp crop. Use the 192px and 512px exports for app icons.
+- For print and slides, use [the primary SVG](public/brand/vunata.svg) on pale backgrounds or [the reversed SVG](public/brand/vunata-dark.svg) on dark ones. Leave at least half the symbol height clear around the logo.
+- For small or square placements, use [the mark](public/brand/vunata-mark.svg) or [the reversed mark](public/brand/vunata-dark-mark.svg). The green tile in [profile.png](public/brand/profile.png) includes space for a circular WhatsApp crop. Use the 192px and 512px exports for app icons.
 - The second leaf uses `#60AE54` on light surfaces and `#BBF47E` on dark surfaces. Reserve these accents for the symbol. Text and controls use the semantic palette below.
 
 ## Public pages and chat

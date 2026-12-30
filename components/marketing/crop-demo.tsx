@@ -137,7 +137,7 @@ export function CropDemo() {
           <div>
             <div className="mb-2 flex items-center gap-2 font-heading font-semibold">
               <Image src="/brand/icon-192.png" alt="" width={26} height={26} className="rounded-md" />
-              FarmHack AI
+              Vunata
             </div>
             <p lang={lang}>{answer}</p>
           </div>

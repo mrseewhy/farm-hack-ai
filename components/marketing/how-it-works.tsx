@@ -71,7 +71,7 @@ export function HowItWorks({ whatsappUrl }: { whatsappUrl?: string }) {
           <p className="eyebrow mb-4">03 &nbsp; / &nbsp; Read your reply</p>
           <h2 className={heading}>Take the answer back to the field</h2>
           <p className={`${body} mt-5`}>Look for the details the AI picked up, the possibilities it suggests and the checks you can make. A reply cannot confirm a diagnosis.</p>
-          <Link href="/chat" className={`${action} mt-6`}>Ask FarmHack AI <ArrowUpRight aria-hidden className="size-5" /></Link>
+          <Link href="/chat" className={`${action} mt-6`}>Ask Vunata <ArrowUpRight aria-hidden className="size-5" /></Link>
         </div>
         <dl className="space-y-6 border-l border-border pl-6 sm:pl-9">
           {reply.map(([title, text]) => (
@@ -96,7 +96,7 @@ export function HowItWorks({ whatsappUrl }: { whatsappUrl?: string }) {
           </div>
           <div id="install" className="scroll-mt-28 self-start rounded-2xl border bg-background p-6 sm:p-8">
             <Smartphone aria-hidden className="mb-5 size-8 text-primary" />
-            <h3 className={subheading}>Add FarmHack AI to your home screen</h3>
+            <h3 className={subheading}>Add Vunata to your home screen</h3>
             <p className="mt-4 leading-relaxed"><strong>Android</strong> — Open the site in Chrome. From the menu, select “Add to Home screen” or “Install app” if available.</p>
             <p className="mt-3 leading-relaxed"><strong>iPhone</strong> — Open the site in Safari, tap Share and choose “Add to Home Screen”.</p>
             <p className="mt-4 text-sm leading-relaxed text-muted-foreground">You’ll still need an internet connection to send a message and receive an answer.</p>

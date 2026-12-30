@@ -2,7 +2,7 @@ import { ActivityLog } from "@/components/app/activity-log";
 import { AccountLayout } from "@/components/app/account-panel";
 import { activityFeed } from "@/lib/data/activity-feed";
 
-export const metadata = { title: "My activity | FarmHack AI" };
+export const metadata = { title: "My activity | Vunata" };
 
 export default async function PersonalActivity({ searchParams }: PageProps<"/profile/activity">) {
   const feed = await activityFeed("profile", await searchParams);

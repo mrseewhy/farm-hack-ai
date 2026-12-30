@@ -1,6 +1,6 @@
 # Evaluation harness
 
-A repeatable, offline-scorable way to check that FarmHack AI behaves safely and
+A repeatable, offline-scorable way to check that Vunata behaves safely and
 honestly on synthetic inputs. It is **not** a measure of diagnostic accuracy —
 see [`criteria.md`](./criteria.md) and the "What this rubric does not measure"
 section.

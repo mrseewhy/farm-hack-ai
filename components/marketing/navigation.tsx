@@ -55,11 +55,11 @@ export function Navigation({ showChatLink = true, action }: {
           {showChatLink && (
             <Link
               href="/chat"
-              aria-label="Ask FarmHack AI"
+              aria-label="Ask Vunata"
               className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-primary px-3 font-semibold text-primary-foreground transition-colors hover:bg-primary/90 sm:px-5"
             >
               <span className="sm:hidden">Ask AI</span>
-              <span className="hidden sm:inline">Ask FarmHack AI</span>
+              <span className="hidden sm:inline">Ask Vunata</span>
               <ArrowUpRight aria-hidden className="size-4" />
             </Link>
           )}

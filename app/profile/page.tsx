@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { ProfileScreen } from "@/components/app/profile-screen";
 
-export const metadata = { title: "Profile & settings | FarmHack AI" };
+export const metadata = { title: "Profile & settings | Vunata" };
 
 export default async function ProfilePage({ searchParams }: PageProps<"/profile">) {
   const session = await auth.api.getSession({ headers: await headers() });

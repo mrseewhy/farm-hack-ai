@@ -5,7 +5,7 @@ import { getEnquiries } from "@/lib/data/actions/admin";
 import { pilotFields, statuses, topics, type Status, type Topic } from "@/lib/enquiries";
 import { EnquiryStatus } from "./status";
 
-export const metadata = { title: "Enquiries | FarmHack AI" };
+export const metadata = { title: "Enquiries | Vunata" };
 
 const date = new Intl.DateTimeFormat("en-GB", {
   dateStyle: "medium", timeStyle: "short", timeZone: "Africa/Lagos",
@@ -61,7 +61,7 @@ export default async function Enquiries({ searchParams }: PageProps<"/admin/enqu
                       </div>)}
                     </dl>}
                     <p className="whitespace-pre-wrap">{row.message}</p>
-                    <a href={`mailto:${row.email}?subject=${encodeURIComponent("FarmHack AI — " + topic)}`} className="inline-flex max-w-full min-h-11 items-center gap-2 font-semibold text-primary hover:underline">
+                    <a href={`mailto:${row.email}?subject=${encodeURIComponent("Vunata — " + topic)}`} className="inline-flex max-w-full min-h-11 items-center gap-2 font-semibold text-primary hover:underline">
                       <Mail aria-hidden className="size-4 shrink-0" /><span className="min-w-0 wrap-anywhere">{row.email}</span>
                     </a>
                   </div>

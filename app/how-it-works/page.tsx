@@ -4,7 +4,7 @@ import { HowItWorks } from "@/components/marketing/how-it-works";
 const title = "How it works";
 const description = "See how a tomato grower can use a photo and a few observations to decide what to check in the field.";
 
-export const metadata = { title: "How it works | FarmHack AI", description };
+export const metadata = { title: "How it works | Vunata", description };
 
 export default function HowItWorksPage() {
   return (

@@ -168,8 +168,8 @@ export function buildAlertWebhookPayload(
 ): Record<string, unknown> {
   const header =
     alerts.length === 1
-      ? `[FarmHack AI] ${alerts[0].severity.toUpperCase()}: ${alerts[0].metric}`
-      : `[FarmHack AI] ${alerts.length} operational alerts`;
+      ? `[Vunata] ${alerts[0].severity.toUpperCase()}: ${alerts[0].metric}`
+      : `[Vunata] ${alerts.length} operational alerts`;
   const lines = alerts.map(
     (alert) => `• *${alert.severity}* ${alert.message}`
   );

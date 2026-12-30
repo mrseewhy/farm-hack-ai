@@ -4,8 +4,8 @@ import { Site, PageHeader, contactDetails } from "@/components/marketing/site";
 import { Enquiry } from "@/components/marketing/enquiry";
 import { action, body, heading, section, subheading, textLink } from "@/components/marketing/inner-page";
 
-const description = "Get help with your account, talk to us about a local pilot or share feedback on FarmHack AI.";
-export const metadata = { title: "Contact | FarmHack AI", description };
+const description = "Get help with your account, talk to us about a local pilot or share feedback on Vunata.";
+export const metadata = { title: "Contact | Vunata", description };
 
 export default async function ContactPage({ searchParams }: PageProps<"/contact">) {
   const { topic } = await searchParams;
@@ -18,7 +18,7 @@ export default async function ContactPage({ searchParams }: PageProps<"/contact"
       <div className={`${section} grid items-start gap-10 lg:grid-cols-[0.82fr_1.18fr] lg:gap-16 xl:gap-24`}>
         <section className={initialTopic ? "max-lg:order-last lg:sticky lg:top-32" : "lg:sticky lg:top-32"}>
           <h2 className={heading}>How can <span className="text-primary">we help?</span></h2>
-          <p className={`${body} mt-5`}>Send a message directly to the FarmHack AI team. Please leave out passwords, verification codes and exact farm locations.</p>
+          <p className={`${body} mt-5`}>Send a message directly to the Vunata team. Please leave out passwords, verification codes and exact farm locations.</p>
           {(whatsappUrl || email) && <div className="my-8 divide-y border-y">
             {whatsappUrl && (
               <a href={whatsappUrl} className="flex items-center gap-3 py-5 font-semibold text-primary underline-offset-4 hover:underline">
@@ -33,7 +33,7 @@ export default async function ContactPage({ searchParams }: PageProps<"/contact"
           </div>}
           <h3 className={`${subheading} mt-8`}>Need help with a crop?</h3>
           <p className="mt-3 leading-relaxed text-pretty text-muted-foreground">For an AI assessment, open the crop chat. Describe what has changed and add a photo if you have one.</p>
-          <Link href="/chat" className={`${action} mt-5`}>Ask FarmHack AI <ArrowUpRight className="size-5" aria-hidden /></Link>
+          <Link href="/chat" className={`${action} mt-5`}>Ask Vunata <ArrowUpRight className="size-5" aria-hidden /></Link>
         </section>
         <Enquiry key={initialTopic} initialTopic={initialTopic} />
       </div>

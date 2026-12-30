@@ -41,7 +41,7 @@ async function fillSignup(
   page: Page,
   options: { email: string; name?: string; password?: string }
 ): Promise<void> {
-  const password = options.password ?? "FarmHack-e2e-2026";
+  const password = options.password ?? "Vunata-e2e-2026";
   await page.goto("/signup");
   await waitForHydration(page);
   await page.getByLabel(/full name/i).fill(options.name ?? "E2E Farmer");

@@ -1,4 +1,4 @@
-# FarmHack AI homepage photography
+# Vunata homepage photography
 
 [Tomato farm hero](../public/images/tomato-farmer.png) · Generated with the built-in OpenAI image generation tool.
 
@@ -20,7 +20,7 @@ Use case: photorealistic-natural. A single original editorial close-up photograp
 
 ## Farmer partnerships
 
-[Maize field visit](../public/images/maize-field-visit.png) · Created with the built-in OpenAI image generation tool. The scene illustrates the kind of field collaboration FarmHack AI is seeking. The people shown are fictional.
+[Maize field visit](../public/images/maize-field-visit.png) · Created with the built-in OpenAI image generation tool. The scene illustrates the kind of field collaboration Vunata is seeking. The people shown are fictional.
 
 ### Original prompt
 

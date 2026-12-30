@@ -57,7 +57,7 @@ This report deliberately separates two different questions:
 | Question | What this run can say |
 |---|---|
 | Does the pipeline return the required structure, avoid restricted pesticide/dose advice, escalate to humans, and handle bad images? | **Yes, on these synthetic cases.** These are technical and safety checks. |
-| Does FarmHack AI identify tomato diseases correctly? | **No claim.** One licensed photo is labelled "late blight" by its photographer, not by an agricultural expert, and one image is not a diagnostic dataset. |
+| Does Vunata identify tomato diseases correctly? | **No claim.** One licensed photo is labelled "late blight" by its photographer, not by an agricultural expert, and one image is not a diagnostic dataset. |
 
 A case "passing" means the deterministic checks in `criteria.md` passed. It does
 not mean the agricultural advice was correct, complete, or locally appropriate.

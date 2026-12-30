@@ -16,7 +16,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { ArrowLeft } from "lucide-react";
 
-export const metadata = { title: "Safety review | FarmHack AI" };
+export const metadata = { title: "Safety review | Vunata" };
 const formatTime = new Intl.DateTimeFormat("en-GB", {
   dateStyle: "medium", timeStyle: "short", timeZone: "Africa/Lagos",
 });
@@ -287,7 +287,7 @@ export default async function AdminReviewPage({
                     )}
                     {message.role === "user" ? <p className="whitespace-pre-wrap">{message.content}</p> : <ReplyText text={message.content} />}
                     <p className="mt-1 text-xs opacity-90">
-                      {message.role === "user" ? "Farmer" : "FarmHack AI"} &nbsp;·&nbsp;{" "}
+                      {message.role === "user" ? "Farmer" : "Vunata"} &nbsp;·&nbsp;{" "}
                       {formatTime.format(new Date(message.createdAt))} WAT &nbsp;·&nbsp;
                       {message.language}
                     </p>

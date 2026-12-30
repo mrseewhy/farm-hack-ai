@@ -1,4 +1,4 @@
-# FarmHack AI: Product Improvement Roadmap
+# Vunata: Product Improvement Roadmap
 
 **Context:** No agricultural expert or validated agricultural dataset is currently available. The goal is a reliable, testable AI decision-support prototype, not a claim of verified disease-diagnosis accuracy.
 
@@ -74,7 +74,7 @@
 - [x] **37. Record a demonstration video / storyboard.** The browser tooling cannot record video, so the agreed deliverable is a screenshot storyboard: thirteen ordered screenshots from the live deployment plus narration in [`docs/storyboard/`](./docs/storyboard/README.md). No video file is committed.
 - [x] **38. Rewrite the GitHub README.** `README.md` now covers the problem, features, stack, architecture, AI/safety, evaluation, environment, operations, privacy, limitations, and the verified live deployment.
 - [x] **39. Document future validation requirements.** `docs/validation-plan.md` (required reviews, pilot protocol, measurement, and gates).
-- [x] **40. Verify the live deployment end to end.** Signup, login, Yoruba chat, guided intake, text and photo assessments with citations, history, Hausa switch, safety refusal, and admin dashboard/review/guidance were exercised on <https://farm-hack-ai.vercel.app/> with production Neon Postgres, Cloudinary, and Gemini. Production had 8 migrations, 12 tables, and 5 published guidance articles; the image-assessment timeout found during this check was fixed and re-verified live.
+- [x] **40. Verify the live deployment end to end.** Signup, login, Yoruba chat, guided intake, text and photo assessments with citations, history, Hausa switch, safety refusal, and admin dashboard/review/guidance were exercised on <https://www.vunata.com.ng/> with production Neon Postgres, Cloudinary, and Gemini. Production had 8 migrations, 12 tables, and 5 published guidance articles; the image-assessment timeout found during this check was fixed and re-verified live.
 
 **Phase end result:** Met with a screenshot storyboard; no video file was produced.
 

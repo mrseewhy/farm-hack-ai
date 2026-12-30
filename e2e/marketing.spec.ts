@@ -28,12 +28,12 @@ for (const width of [320, 1280]) {
         await expect(page.locator("main header p")).toBeVisible();
       }
       await expect(page.locator('a[href^="/login"], a[href^="/signup"]')).toHaveCount(0);
-      const actions = page.getByRole("link", { name: "Ask FarmHack AI" });
+      const actions = page.getByRole("link", { name: "Ask Vunata" });
       await expect(actions.first()).toBeVisible();
       for (const action of await actions.all()) await expect(action).toHaveAttribute("href", "/chat");
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
     }
-    await page.getByRole("link", { name: "Ask FarmHack AI" }).first().click();
+    await page.getByRole("link", { name: "Ask Vunata" }).first().click();
     await expect(page).toHaveURL(/\/chat$/);
     await expect(page.locator("main h1")).toBeVisible();
   });
@@ -45,8 +45,8 @@ test("partner enquiry, FAQ links and privacy header", async ({ page }) => {
   await expect(page).toHaveURL("/contact?topic=pilot");
   await expect(page.getByRole("heading", { name: "Discuss a pilot" })).toBeVisible();
   await page.goto("/faqs");
-  await page.getByText("Can I use FarmHack AI offline?").click();
-  await page.getByRole("link", { name: /add FarmHack AI/ }).click();
+  await page.getByText("Can I use Vunata offline?").click();
+  await page.getByRole("link", { name: /add Vunata/ }).click();
   await expect(page).toHaveURL("/how-it-works#install");
   await expect(page.locator("#install")).toBeInViewport();
   await page.getByRole("link", { name: "Privacy Policy" }).click();
@@ -137,15 +137,15 @@ for (const width of [320, 1280]) {
       await expect(banner.locator('a[href^="/login"], a[href^="/signup"]')).toHaveCount(0);
       await expect(page.locator("main#main")).toBeVisible();
       const footer = page.getByRole("contentinfo");
-      await expect(footer).toHaveText(`© ${new Date().getFullYear()} FarmHack AI`);
+      await expect(footer).toHaveText(`© ${new Date().getFullYear()} Vunata`);
       expect(await copyrightStyle()).toEqual(homeStyle);
       if (path === "/chat") {
         await expect(footer).toBeInViewport();
         await expect(page.locator('main a[href="/privacy"]')).toHaveCount(0);
         await expect(page.locator("main")).not.toContainText(/preliminary AI guidance|IP address/i);
-        await expect(banner.getByRole("link", { name: "Ask FarmHack AI" })).toHaveCount(0);
+        await expect(banner.getByRole("link", { name: "Ask Vunata" })).toHaveCount(0);
       } else {
-        await expect(banner.getByRole("link", { name: "Ask FarmHack AI" })).toHaveAttribute("href", "/chat");
+        await expect(banner.getByRole("link", { name: "Ask Vunata" })).toHaveAttribute("href", "/chat");
       }
       if (width === 320) await banner.getByRole("button", { name: "Open menu" }).click();
       const nav = banner.getByRole("navigation", { name: width === 320 ? "Mobile" : "Main" });
@@ -212,7 +212,7 @@ test("a sample leads to the worked example without sending a guest question", as
   await page.getByRole("link", { name: /Sample question/ }).click();
   await expect(page).toHaveURL("/how-it-works");
   await expect(page.getByText(/Sample question from a tomato grower/)).toBeVisible();
-  await page.getByRole("banner").getByRole("link", { name: "Ask FarmHack AI" }).click();
+  await page.getByRole("banner").getByRole("link", { name: "Ask Vunata" }).click();
   await page.getByRole("button", { name: "Privacy Policy" }).click();
   await expect(page.getByText(/We store the IP address with the question/)).toBeVisible();
   await page.keyboard.press("Escape");

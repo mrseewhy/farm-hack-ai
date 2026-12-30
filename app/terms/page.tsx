@@ -3,23 +3,23 @@ import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { PageHeader, Site } from "@/components/marketing/site";
 
-const description = "How to use FarmHack AI, what to expect from crop assessments and how to get help.";
+const description = "How to use Vunata, what to expect from crop assessments and how to get help.";
 
 export const metadata = {
-  title: "Terms of Use | FarmHack AI",
+  title: "Terms of Use | Vunata",
   description,
 };
 
 const sections = [
   {
     id: "use",
-    title: "Using FarmHack AI",
-    body: "These terms apply when you use FarmHack AI as a guest or with an account. You can describe changes in your crops, share a photo and ask about possible causes. Use the service for crop questions and only share material you have permission to use.",
+    title: "Using Vunata",
+    body: "These terms apply when you use Vunata as a guest or with an account. You can describe changes in your crops, share a photo and ask about possible causes. Use the service for crop questions and only share material you have permission to use.",
   },
   {
     id: "decisions",
     title: "Making decisions about your crops",
-    body: "FarmHack AI gives preliminary guidance based on the details you provide. Similar symptoms can have different causes, and an AI assessment can be wrong. Check important decisions with a local agricultural adviser or extension worker, especially before buying a treatment, applying chemicals or removing plants.",
+    body: "Vunata gives preliminary guidance based on the details you provide. Similar symptoms can have different causes, and an AI assessment can be wrong. Check important decisions with a local agricultural adviser or extension worker, especially before buying a treatment, applying chemicals or removing plants.",
   },
   {
     id: "accounts",
@@ -57,7 +57,7 @@ export default function TermsPage() {
           Read the Privacy Policy <ArrowRight className="size-4" aria-hidden />
         </Link>
         <Link className="inline-flex min-h-11 items-center gap-2 hover:underline" href="/contact">
-          Contact FarmHack AI <ArrowRight className="size-4" aria-hidden />
+          Contact Vunata <ArrowRight className="size-4" aria-hidden />
         </Link>
       </Policy>
     </Site>

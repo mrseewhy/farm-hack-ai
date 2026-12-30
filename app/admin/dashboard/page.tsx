@@ -12,7 +12,7 @@ import {
   getAdminOverview, getReviewQueue, getAiTelemetrySummary, type AiTelemetrySummary,
 } from "@/lib/data/actions";
 
-export const metadata = { title: "Admin dashboard | FarmHack AI" };
+export const metadata = { title: "Admin dashboard | Vunata" };
 
 const metrics = [
   { key: "farmers", label: "Farmers", icon: Users },
@@ -188,7 +188,7 @@ export default async function AdminDashboard({ searchParams }: PageProps<"/admin
   return (
     <AdminShell title="Dashboard" subtitle="Follow up on enquiries, review flagged replies and monitor service activity.">
       <div className="space-y-6">
-        <section aria-label="FarmHack activity" className={panel}>
+        <section aria-label="Vunata activity" className={panel}>
           {overview.status === "rejected" ? <Unavailable section="activity totals" /> : (
             <dl className="grid grid-cols-2 gap-y-4 py-4 md:grid-cols-4 md:divide-x">
               {metrics.map(({ key, label, icon: Icon }) => (

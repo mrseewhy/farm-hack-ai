@@ -10,7 +10,7 @@ export function Footer({ role, compact = false }: { role?: string | null; compac
       <div className="mx-auto max-w-7xl px-5 sm:px-8">
         {!compact && <FooterLinks role={role} />}
         <div className="relative flex items-center justify-center border-t pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] text-sm text-muted-foreground">
-          <p className="flex min-h-11 items-center">© {new Date().getFullYear()} FarmHack AI</p>
+          <p className="flex min-h-11 items-center">© {new Date().getFullYear()} Vunata</p>
           {!compact && (
             <a href="#top" className="absolute right-0 inline-flex min-h-11 min-w-11 items-center justify-center gap-2 hover:text-primary">
               <span className="max-sm:sr-only">Back to top</span> <ArrowUp className="size-4" aria-hidden />
@@ -38,7 +38,7 @@ function FooterLinks({ role }: { role?: string | null }) {
       <section>
         <h2>Crop support</h2>
         <Link href="/chat" className="gap-2 font-semibold text-primary">
-          Ask FarmHack AI <ArrowUpRight className="size-4" aria-hidden />
+          Ask Vunata <ArrowUpRight className="size-4" aria-hidden />
         </Link>
         {isStaff(role) && <Link href="/admin/dashboard">Dashboard</Link>}
         {role && <Link href="/profile">My profile</Link>}

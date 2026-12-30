@@ -1,4 +1,4 @@
-# FarmHack AI delivery checklist
+# Vunata delivery checklist
 
 Based on the [19 December project review](farmhack-project-review-2026-12-19.md) at `050f6ef`. Section numbers refer to that report. This is the active queue. Earlier task lists and the November UX review record previous work.
 

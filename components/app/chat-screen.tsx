@@ -695,7 +695,7 @@ export function ChatScreen({
                 <div className="mb-5 flex flex-wrap items-center justify-between gap-2 border-b pb-4">
                   <span className="inline-flex items-center gap-2 font-heading text-lg font-semibold">
                     <Image src="/brand/icon-192.png" alt="" width={28} height={28} className="rounded-lg" />
-                    FarmHack AI
+                    Vunata
                   </span>
                   <span className={cn("rounded-lg px-2 py-1 text-xs font-semibold",
                     message.assessment.uncertainty.level === "low" ? "bg-muted text-foreground" : "bg-amber-100 text-amber-950 dark:bg-amber-950 dark:text-amber-100"

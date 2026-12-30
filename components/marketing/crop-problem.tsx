@@ -32,7 +32,7 @@ export function CropProblem() {
           </ol>
           <div className="mt-6 flex flex-wrap gap-x-7 border-t border-white/20 pt-4 font-semibold text-[#c9ed9f] [&_a]:inline-flex [&_a]:min-h-11 [&_a]:items-center [&_a]:gap-2 [&_a:hover]:underline">
             <Link href="/how-it-works#install"><Smartphone aria-hidden className="size-5" />Add to home screen</Link>
-            <Link href="/about">About FarmHack AI <ArrowRight aria-hidden className="size-4" /></Link>
+            <Link href="/about">About Vunata <ArrowRight aria-hidden className="size-4" /></Link>
           </div>
         </div>
       </div>

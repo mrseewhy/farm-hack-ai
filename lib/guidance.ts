@@ -1,7 +1,7 @@
 /**
  * Guidance provenance policy.
  *
- * FarmHack AI has no qualified agricultural expert on the team, so curated
+ * Vunata has no qualified agricultural expert on the team, so curated
  * guidance is normally *source-backed*: paraphrased from a cited public
  * reference. That is materially weaker than *expert-reviewed* content, and the
  * two must never be conflated — neither in the admin UI, nor in the AI prompt,

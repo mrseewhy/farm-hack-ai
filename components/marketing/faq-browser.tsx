@@ -32,8 +32,8 @@ export function FAQBrowser({ whatsappUrl, limit }: { whatsappUrl?: string; limit
           answer: "Yes. Use the language selector beside the message box to choose English, Yoruba, Hausa or Igbo. You can also save your preferred language in Profile & settings. If a term is unfamiliar, describe what you see in your own words.",
         },
         {
-          title: "Can I use FarmHack AI offline?",
-          answer: <>You need an internet connection to send a question or get a reply. You can <Link href="/how-it-works#install">add FarmHack AI to your home screen</Link> to open it quickly when you’re back online.</>,
+          title: "Can I use Vunata offline?",
+          answer: <>You need an internet connection to send a question or get a reply. You can <Link href="/how-it-works#install">add Vunata to your home screen</Link> to open it quickly when you’re back online.</>,
         },
         ...(whatsappUrl ? [{
           title: "Can I continue my website chat on WhatsApp?",
@@ -91,7 +91,7 @@ export function FAQBrowser({ whatsappUrl, limit }: { whatsappUrl?: string; limit
         },
         {
           title: "What happens to my messages and photos?",
-          answer: <>FarmHack AI saves crop chats and sends descriptions and photos to Gemini for analysis. Cloudinary stores crop photos. Managers and administrators can review conversations for safety. Read our <Link href="/privacy">privacy notice</Link> for retention periods and data choices.</>,
+          answer: <>Vunata saves crop chats and sends descriptions and photos to Gemini for analysis. Cloudinary stores crop photos. Managers and administrators can review conversations for safety. Read our <Link href="/privacy">privacy notice</Link> for retention periods and data choices.</>,
         },
       ],
     },

@@ -1,6 +1,6 @@
-# FarmHack AI
+# Vunata
 
-FarmHack AI is a multilingual plant-guidance assistant for farmers and growers. A farmer describes a problem with **any food or garden plant** — tomato, pepper, maize, cassava, yam, beans, plantain, fruit trees, and others — in English, Yoruba, Hausa, or Igbo, optionally attaches a leaf photo, and receives a short, icon-led, cautious preliminary assessment: what to try now, observed signs, possible causes, questions to check, when to seek local help, and an explicit uncertainty level.
+Vunata is a multilingual plant-guidance assistant for farmers and growers. A farmer describes a problem with **any food or garden plant** — tomato, pepper, maize, cassava, yam, beans, plantain, fruit trees, and others — in English, Yoruba, Hausa, or Igbo, optionally attaches a leaf photo, and receives a short, icon-led, cautious preliminary assessment: what to try now, observed signs, possible causes, questions to check, when to seek local help, and an explicit uncertainty level.
 
 The project is deliberately framed as **preliminary AI guidance, not a confirmed diagnosis**. No agricultural expert or expert-labelled dataset was available, so the emphasis is on responsible AI engineering: structured outputs, multilanguage safety filtering, traceable public guidance, reproducible evaluation, and honest limitations.
 
@@ -8,7 +8,7 @@ The project is deliberately framed as **preliminary AI guidance, not a confirmed
 
 See the [prioritized delivery checklist](docs/review-tasks.md) for active work, acceptance criteria and verification evidence.
 
-FarmHack AI is moving from a working prototype to an independent Nigerian startup. The web app supports multi-crop questions, photos, saved conversations and feedback. Curated guidance currently covers tomatoes. The next step is to recruit partners for a paid pilot of professional case review and field follow-up. The admin safety queue is an internal tool. It does not provide consultations to growers.
+Vunata is moving from a working prototype to an independent Nigerian startup. The web app supports multi-crop questions, photos, saved conversations and feedback. Curated guidance currently covers tomatoes. The next step is to recruit partners for a paid pilot of professional case review and field follow-up. The admin safety queue is an internal tool. It does not provide consultations to growers.
 
 The public sample replies are written examples and do not use a guest question. The Contact form saves enquiries directly to the admin inbox at `/admin/enquiries` (migration 0011). Only partnership messages include group information. Admins and managers can filter messages, update their status and open a reply in their email app. No automatic email is sent. The daily retention job removes enquiries older than 365 days and clears temporary rate keys after the one-hour limit window. Optional WhatsApp and email links remain separate.
 
@@ -33,9 +33,9 @@ Run `npm run db:migrate` before starting this revision. Migration 0010 adds the 
 
 ## Live deployment
 
-The prototype is deployed at **<https://farm-hack-ai.vercel.app/>** (Vercel, production
-Neon Postgres, production Cloudinary, live Gemini). It was verified end to end on
-**2026-11-07**:
+The prototype is deployed at **<https://www.vunata.com.ng/>** (Vercel, production
+Neon Postgres, production Cloudinary, live Gemini). The November deployment was verified
+end to end at its original address, <https://farm-hack-ai.vercel.app/>, on **2026-11-07**:
 
 - Signup, login, language selection, chat, photo upload, text assessment, image
   assessment, conversation history, and the admin dashboard/review/guidance pages.
@@ -230,6 +230,8 @@ Recorded runs live in `evaluation/runs/`. Synthetic cases measure **technical** 
 ## Environment variables
 
 Never commit `.env`. Required unless noted.
+
+The product was renamed from FarmHack AI in December 2026. The `FARMHACK_*` variables, `farmhack-*` cookie and storage keys, `x-farmhack-*` headers and the `farmhackai/crops` Cloudinary folder keep their original names so existing deployments, saved preferences and photos continue to work.
 
 | Variable | Purpose | Required |
 | --- | --- | --- |

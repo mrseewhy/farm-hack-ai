@@ -76,7 +76,7 @@ export function AccountDirectory({data}: {data: Data}) {
   return (
     <AdminShell title={staff ? "Admins" : "Farmers"} subtitle={staff
       ? "Manage administrators and managers. Only administrators can change staff access."
-      : "Find a farmer, update their details or manage access to FarmHack AI."}>
+      : "Find a farmer, update their details or manage access to Vunata."}>
       <section className="min-w-0 rounded-3xl border bg-card shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-3 px-5 pt-6 sm:px-7">
           <h2 className="text-2xl font-semibold tracking-tight">{staff ? "Staff accounts" : "Farmer accounts"}</h2>

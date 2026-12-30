@@ -9,7 +9,7 @@ import { topics, pilotFields, type Topic } from "@/lib/enquiries";
 import { action, textLink } from "./inner-page";
 
 const prompts: Record<Topic, [string, string]> = {
-  general: ["Message the team", "What would you like to know about FarmHack AI?"],
+  general: ["Message the team", "What would you like to know about Vunata?"],
   support: ["Get help with the service", "What happened? Include your device and browser if you can."],
   pilot: ["Discuss a pilot", "Which crop problems would you like to address with your group?"],
   expertise: ["Offer your expertise", "Tell us about the crops, regions or languages you work with."],
@@ -58,7 +58,7 @@ export function Enquiry({ initialTopic }: { initialTopic?: string }) {
         <div className="py-6 text-center" role="status">
           <CircleCheck aria-hidden className="mx-auto mb-5 size-12 text-primary" />
           <h2 id="enquiry-title" className="text-3xl font-semibold tracking-tight">Message received</h2>
-          <p className="mx-auto mt-3 max-w-sm leading-relaxed text-muted-foreground">Thank you for contacting FarmHack AI. Our team can reply to the email address you provided.</p>
+          <p className="mx-auto mt-3 max-w-sm leading-relaxed text-muted-foreground">Thank you for contacting Vunata. Our team can reply to the email address you provided.</p>
           <button onClick={() => setStatus("")} className={`${textLink} mt-5`}>Send another message <ArrowRight className="size-4" aria-hidden /></button>
         </div>
       ) : (

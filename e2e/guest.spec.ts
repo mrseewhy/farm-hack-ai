@@ -70,7 +70,7 @@ test("signup automatically reopens the same private guest question and photo", a
   await page.locator("#account").getByRole("link", { name: "Create an account" }).click();
   await page.getByLabel(/full name/i).fill("E2E Guest");
   await page.getByLabel(/email address/i).fill(uniqueEmail("guest"));
-  await page.getByLabel(/^password$/i).fill("FarmHack-e2e-2026");
+  await page.getByLabel(/^password$/i).fill("Vunata-e2e-2026");
   await page.getByRole("checkbox").check();
   await page.getByRole("button", { name: "Create account" }).click();
   await expect(page).toHaveURL(new RegExp(`/chat/${id}$`));
@@ -144,14 +144,14 @@ test("a provider outage queues the guest prompt and keeps the next turn gated", 
 
 test("a returning farmer can sign in after one guest question and keep the reply", async ({ page, browser }) => {
   const email = uniqueEmail("returning");
-  const password = "FarmHack-e2e-2026";
+  const password = "Vunata-e2e-2026";
   const account = await browser.newPage();
   await signUp(account, { email, password });
   await account.close();
 
   await page.setExtraHTTPHeaders({ "x-forwarded-for": testIp() });
   await page.goto("/");
-  await page.getByRole("link", { name: "Ask FarmHack AI" }).first().click();
+  await page.getByRole("link", { name: "Ask Vunata" }).first().click();
   await expect(page).toHaveURL(/\/chat$/);
   await page.locator("textarea").fill("My pepper leaves turned yellow.");
   await page.getByRole("button", { name: /send message/i }).click();

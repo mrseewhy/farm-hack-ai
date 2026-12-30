@@ -72,7 +72,7 @@ function AdminNavigation({ name, admin, onNavigate }: { name: string; admin: boo
 
   return (
     <div className="flex min-h-full flex-col p-4 text-sm">
-      <p className="px-3 pt-2 pb-5 font-semibold text-primary">FarmHack AI / Admin</p>
+      <p className="px-3 pt-2 pb-5 font-semibold text-primary">Vunata / Admin</p>
       <nav aria-label="Admin navigation" className="flex-1 space-y-0.5 pb-4">
         {links.filter(item => admin || item.href !== "/admin/admins").map(({ label, href, icon: Icon }) => {
           return (

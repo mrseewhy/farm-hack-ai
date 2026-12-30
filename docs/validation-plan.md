@@ -1,6 +1,6 @@
 # Validation plan — from prototype to responsible field use
 
-FarmHack AI is a prototype. Nothing in this repository justifies using it as a diagnostic or treatment authority in the field. This document states what must be true before that changes, in the order the work should happen.
+Vunata is a prototype. Nothing in this repository justifies using it as a diagnostic or treatment authority in the field. This document states what must be true before that changes, in the order the work should happen.
 
 ## What the prototype does and does not demonstrate
 

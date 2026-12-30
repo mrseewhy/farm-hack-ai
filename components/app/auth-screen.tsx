@@ -223,7 +223,7 @@ export function AuthScreen({ mode, fromChat }: { mode: "login" | "signup"; fromC
         <span role="status" className="sr-only">{progress && t(progress, language)}</span>
       </form>
       <p className="mt-5 text-center text-sm leading-6 text-balance text-muted-foreground">
-        {t(signup ? "alreadyHaveAccount" : "newToFarmhack", language)}{" "}
+        {t(signup ? "alreadyHaveAccount" : "newToVunata", language)}{" "}
         <Link className="font-semibold text-primary underline-offset-4 hover:underline" href={switchHref}>
           {t(signup ? "signInLink" : "createAccountLink", language)}
         </Link>
