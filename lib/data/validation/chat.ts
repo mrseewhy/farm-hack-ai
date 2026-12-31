@@ -39,17 +39,6 @@ export const createMessageSchema = z.object({
 export type CreateMessageInput = z.infer<typeof createMessageSchema>;
 
 /**
- * Schema for associating Cloudinary images with a message.
- */
-export const createMessageImageSchema = z.object({
-  messageId: z.number().int().positive(),
-  cloudinaryPublicId: z.string().min(1),
-  secureUrl: z.string().url(),
-});
-
-export type CreateMessageImageInput = z.infer<typeof createMessageImageSchema>;
-
-/**
  * Schema for conversation list query params.
  */
 export const conversationListSchema = z.object({

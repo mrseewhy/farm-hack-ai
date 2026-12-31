@@ -1,0 +1,1 @@
+ALTER TABLE "message_images" ALTER COLUMN "secure_url" DROP NOT NULL;

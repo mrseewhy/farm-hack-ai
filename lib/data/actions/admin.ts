@@ -39,6 +39,7 @@ import {
   getTableColumns,
 } from "drizzle-orm";
 import { assignCase, readCases, reviewCases, reviewerCase, reviewStaff } from "@/lib/data/review-cases";
+import { upToAssigned } from "@/lib/data/photo-access";
 import { saveReport } from "@/lib/data/answer-reports";
 import { saveReview } from "@/lib/data/safety-reviews";
 import { saveCaseUpdate } from "@/lib/data/case-updates";
@@ -465,18 +466,17 @@ export async function getAdminConversation(conversationId: number) {
   const conversationMessages = await db
     .select()
     .from(messages)
-    .where(and(eq(messages.conversationId, conversationId), own ? sql`${messages.id} <= (
-      select max(greatest(a.message_id, a.assistant_message_id)) from assessments a where ${inArray(sql`a.id`, own)})` : undefined))
+    .where(and(eq(messages.conversationId, conversationId), own ? upToAssigned(own) : undefined))
     .orderBy(messages.createdAt);
 
   // Batched image query instead of one query per message (N+1).
   const imagesByMessage = new Map<
     number,
-    Array<typeof messageImages.$inferSelect>
+    Array<{ id: number }>
   >();
   if (conversationMessages.length > 0) {
     const imageRows = await db
-      .select()
+      .select({ id: messageImages.id, messageId: messageImages.messageId })
       .from(messageImages)
       .where(
         inArray(
@@ -488,7 +488,7 @@ export async function getAdminConversation(conversationId: number) {
 
     for (const image of imageRows) {
       const list = imagesByMessage.get(image.messageId) ?? [];
-      list.push(image);
+      list.push({ id: image.id });
       imagesByMessage.set(image.messageId, list);
     }
   }

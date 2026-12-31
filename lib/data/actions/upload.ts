@@ -14,7 +14,7 @@ const MAX_IMAGES_PER_CONVERSATION = 5;
 
 /**
  * Upload a crop photo to Cloudinary.
- * Returns { success, publicId, secureUrl, conversationId } or { error }.
+ * Returns { success, conversationId, imageId } or { error }.
  */
 export async function uploadCropImage(formData: FormData, messageId: number) {
   "use server";

@@ -111,13 +111,13 @@ test("a photo deletion failure retains references and can be retried", async ({
   const refs = async () =>
     (
       await db.query(
-        "select secure_url from message_images join messages on messages.id=message_images.message_id where messages.conversation_id=$1",
+        "select cloudinary_public_id from message_images join messages on messages.id=message_images.message_id where messages.conversation_id=$1",
         [id]
       )
     ).rows;
-  const [{ secure_url }] = await refs();
-  expect(secure_url).toMatch(/^\/e2e-uploads\/[a-f0-9-]+\.jpg$/);
-  const file = "public" + secure_url;
+  const [{ cloudinary_public_id }] = await refs();
+  expect(cloudinary_public_id).toMatch(/^e2e\/[a-f0-9-]+\.jpg$/);
+  const file = cloudinary_public_id.replace("e2e/", ".e2e-uploads/");
   page.on("dialog", (dialog) => dialog.accept());
   const remove = page.getByRole("button", { name: /delete conversation/i });
   await rename(file, file + ".backup");

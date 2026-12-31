@@ -135,7 +135,8 @@ export async function exportMyData() {
           crop: message.crop,
           language: message.language,
           createdAt: message.createdAt,
-          images: ownedImages.filter((image) => image.messageId === message.id),
+          images: ownedImages.filter((image) => image.messageId === message.id)
+            .map(({ id, createdAt }) => ({ id, createdAt, link: `${process.env.BETTER_AUTH_URL ?? ""}/api/photos/${id}`, note: "Opens while you are signed in" })),
         })),
       assessments: ownedAssessments.filter(
         (assessment) => assessment.conversationId === conversation.id

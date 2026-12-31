@@ -67,7 +67,8 @@ export const messageImages = pgTable("message_images", {
     .notNull()
     .references(() => messages.id, { onDelete: "cascade" }),
   cloudinaryPublicId: text("cloudinary_public_id").notNull(),
-  secureUrl: text("secure_url").notNull(),
+  // The open address of a photo stored before photos were private, else null.
+  secureUrl: text("secure_url"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 }, (table) => [
   index("message_images_message_id_idx").on(table.messageId),

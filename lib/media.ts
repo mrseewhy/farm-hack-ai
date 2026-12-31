@@ -1,4 +1,4 @@
-import { mkdir, unlink, writeFile } from "node:fs/promises";
+import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { v2 as cloudinary } from "cloudinary";
@@ -6,12 +6,14 @@ import { cleanPhoto } from "@/lib/clean-photo";
 import { isE2eMode } from "@/lib/e2e";
 
 /**
- * Cloudinary access with a local-only E2E fallback.
+ * Crop photo storage.
  *
- * Production always stores crop photos in Cloudinary. Playwright cannot depend
- * on a Cloudinary account or network, so E2E_MODE (development only, see
- * `lib/e2e.ts`) writes the uploaded bytes to `public/e2e-uploads`. Deletion
- * handles both backends, which is also what the retention worker needs.
+ * Photos are stored in Cloudinary as "authenticated" files, so their address
+ * opens nothing without a signature. Only this server signs, for one minute at
+ * a time, and only after `lib/data/photo-access.ts` has allowed the viewer.
+ *
+ * Playwright cannot depend on a Cloudinary account, so E2E_MODE (development
+ * only, see `lib/e2e.ts`) keeps the files in `.e2e-uploads`, outside `public`.
  */
 
 cloudinary.config({
@@ -21,61 +23,73 @@ cloudinary.config({
 });
 
 const E2E_PUBLIC_ID_PREFIX = "e2e/";
+const LINK_SECONDS = 60;
+const READ_TIMEOUT_MS = 10_000;
 
-export type StoredImage = {
-  publicId: string;
-  secureUrl: string;
-};
+const localFile = (publicId: string) =>
+  path.join(process.cwd(), ".e2e-uploads", path.basename(publicId.slice(E2E_PUBLIC_ID_PREFIX.length)));
 
-/** Cleans the photo first, so no caller can send the original to storage. */
-export async function storeCropImage(original: Buffer): Promise<StoredImage> {
+/** Cleans the photo first, so no caller can send the original to storage. Returns its storage id. */
+export async function storeCropImage(original: Buffer): Promise<string> {
   const buffer = await cleanPhoto(original);
   if (isE2eMode()) {
-    const filename = `${randomUUID()}.jpg`;
-    const directory = path.join(process.cwd(), "public", "e2e-uploads");
-    await mkdir(directory, { recursive: true });
-    await writeFile(path.join(directory, filename), buffer);
-    return {
-      publicId: `${E2E_PUBLIC_ID_PREFIX}${filename}`,
-      secureUrl: `/e2e-uploads/${filename}`,
-    };
+    const publicId = `${E2E_PUBLIC_ID_PREFIX}${randomUUID()}.jpg`;
+    await mkdir(path.dirname(localFile(publicId)), { recursive: true });
+    await writeFile(localFile(publicId), buffer);
+    return publicId;
   }
 
-  return new Promise<StoredImage>((resolve, reject) => {
+  return new Promise<string>((resolve, reject) => {
     cloudinary.uploader
       .upload_stream(
         {
           resource_type: "image",
+          type: "authenticated",
           folder: "farmhackai/crops",
           allowed_formats: ["jpg"],
         },
         (error, result) => {
           if (error) reject(error);
           else if (!result) reject(new Error("Upload returned no result"));
-          else {
-            resolve({
-              publicId: result.public_id,
-              secureUrl: result.secure_url,
-            });
-          }
+          else resolve(result.public_id);
         }
       )
       .end(buffer);
   });
 }
 
-/** Best-effort deletion used by farmer deletion, E2E cleanup, and retention. */
+/** A link to one private photo that stops working after a minute. It must never leave the server. */
+export function privatePhotoLink(publicId: string, seconds = LINK_SECONDS): string {
+  return cloudinary.utils.private_download_url(publicId, "jpg", {
+    resource_type: "image",
+    type: "authenticated",
+    expires_at: Math.floor(Date.now() / 1000) + seconds,
+  });
+}
+
+export type StoredPhoto = {
+  publicId: string;
+  /** The open address of a photo stored before photos were private. */
+  publicUrl: string | null;
+};
+
+export async function readStoredPhoto({ publicId, publicUrl }: StoredPhoto): Promise<Buffer> {
+  if (publicId.startsWith(E2E_PUBLIC_ID_PREFIX)) {
+    if (!isE2eMode()) throw new Error("Local photos exist only in test mode");
+    return readFile(localFile(publicId));
+  }
+  const response = await fetch(publicUrl ?? privatePhotoLink(publicId), {
+    cache: "no-store", signal: AbortSignal.timeout(READ_TIMEOUT_MS),
+  });
+  if (!response.ok) throw new Error(`Photo storage replied ${response.status}`);
+  return Buffer.from(await response.arrayBuffer());
+}
+
+/** Used by farmer deletion, account deletion, E2E cleanup and retention. */
 export async function deleteStoredImage(publicId: string): Promise<void> {
   if (publicId.startsWith(E2E_PUBLIC_ID_PREFIX)) {
-    const filename = publicId.slice(E2E_PUBLIC_ID_PREFIX.length);
-    const filePath = path.join(
-      process.cwd(),
-      "public",
-      "e2e-uploads",
-      path.basename(filename)
-    );
     try {
-      await unlink(filePath);
+      await unlink(localFile(publicId));
     } catch (error) {
       const code = (error as { code?: string }).code;
       if (code !== "ENOENT") throw error;
@@ -83,8 +97,12 @@ export async function deleteStoredImage(publicId: string): Promise<void> {
     return;
   }
 
-  const response = await cloudinary.uploader.destroy(publicId, { invalidate: true });
-  if (!["ok", "not found"].includes(response?.result)) {
-    throw new Error("Photo deletion was not confirmed");
+  // Older photos were stored as public files, so remove the id from both.
+  // `invalidate` also clears copies kept by the delivery network.
+  for (const type of ["authenticated", "upload"]) {
+    const response = await cloudinary.uploader.destroy(publicId, { type, invalidate: true });
+    if (!["ok", "not found"].includes(response?.result)) {
+      throw new Error("Photo deletion was not confirmed");
+    }
   }
 }

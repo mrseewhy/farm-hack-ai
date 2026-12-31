@@ -182,6 +182,8 @@ test("an expert approves guidance from their own account before a colleague publ
   await expect(cardOn(colleague)).toContainText(`${name} approved this revision`);
   await cardOn(colleague).getByRole("button", { name: "Publish" }).click();
   await colleague.getByRole("dialog").getByRole("button", { name: "Publish", exact: true }).click();
+  // "Reviewed by" shows from approval on, so wait for publishing itself.
+  await expect(colleague.getByRole("dialog")).toBeHidden();
   await expect(cardOn(colleague)).toContainText(`Reviewed by ${name}`);
   await expertPage.reload();
   await expect(work).toContainText("Nothing is waiting for you.");

@@ -15,7 +15,7 @@ export async function storePhoto(file: File, conversationId: number, messageId: 
   try {
     // The browser-supplied MIME type is only a hint. Storage decodes the photo
     // and keeps a clean copy, so a renamed file never gets there.
-    const uploadResult = await storeCropImage(Buffer.from(await file.arrayBuffer()));
+    const publicId = await storeCropImage(Buffer.from(await file.arrayBuffer()));
 
     // Bind the verified upload to the message. Ownership was already checked
     // above, so no remote file is left behind by a failed access check.
@@ -24,8 +24,7 @@ export async function storePhoto(file: File, conversationId: number, messageId: 
       imageId = await db.transaction(async tx => {
         const [image] = await tx.insert(messageImages).values({
           messageId,
-          cloudinaryPublicId: uploadResult.publicId,
-          secureUrl: uploadResult.secureUrl,
+          cloudinaryPublicId: publicId,
         }).returning();
         if (owner) await recordActivity(tx, owner, "photo", conversationId);
         return image.id;
@@ -34,7 +33,7 @@ export async function storePhoto(file: File, conversationId: number, messageId: 
       // The file is already stored; if binding it to the database fails,
       // delete it so it cannot become an orphan.
       try {
-        await deleteStoredImage(uploadResult.publicId);
+        await deleteStoredImage(publicId);
       } catch {
         console.error(
           "Failed to delete orphaned uploaded image",
@@ -46,8 +45,6 @@ export async function storePhoto(file: File, conversationId: number, messageId: 
 
     return {
       success: true,
-      publicId: uploadResult.publicId,
-      secureUrl: uploadResult.secureUrl,
       conversationId,
       imageId,
     };

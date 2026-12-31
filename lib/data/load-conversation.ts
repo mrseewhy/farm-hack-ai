@@ -48,11 +48,11 @@ export async function loadConversation(ownerId: string, conversationId: number) 
   // One batched image query instead of one query per message (N+1).
   const imagesByMessage = new Map<
     number,
-    Array<typeof messageImages.$inferSelect>
+    Array<{ id: number }>
   >();
   if (conversationMessages.length > 0) {
     const imageRows = await db
-      .select()
+      .select({ id: messageImages.id, messageId: messageImages.messageId })
       .from(messageImages)
       .where(
         inArray(
@@ -64,7 +64,7 @@ export async function loadConversation(ownerId: string, conversationId: number) 
 
     for (const image of imageRows) {
       const list = imagesByMessage.get(image.messageId) ?? [];
-      list.push(image);
+      list.push({ id: image.id });
       imagesByMessage.set(image.messageId, list);
     }
   }

@@ -42,8 +42,6 @@ function ReplyText({ text }: { text: string }) {
 
 type Image = {
   id: number;
-  cloudinaryPublicId: string;
-  secureUrl: string;
 };
 
 type AssessmentRecord = NonNullable<Awaited<ReturnType<typeof getAdminConversation>>>["assessments"][number];
@@ -555,7 +553,8 @@ export default async function AdminReviewPage({
                         {message.images.map((img) => (
                           <Image
                             key={img.id}
-                            src={img.secureUrl}
+                            src={`/api/photos/${img.id}`}
+                            unoptimized
                             alt="Crop photo attached to message"
                             width={128}
                             height={96}

@@ -126,7 +126,7 @@ also passed. Hosted CI and live provider delivery were outside this run.
   assessments, reload persistence, farmer admin-route denial, data export, the
   admin dashboard, and a persisted human safety review. `E2E_MODE=1` replaces
   the model with a deterministic fixture and stores uploads under
-  `public/e2e-uploads`; `lib/e2e.ts` refuses that mode outside development. The
+  `.e2e-uploads`; `lib/e2e.ts` refuses that mode outside development. The
   suite needs a real (preferably local) PostgreSQL database:
   `DATABASE_URL=postgresql://… BETTER_AUTH_SECRET=… npm run test:e2e`
   (see `.env.e2e.local`, git-ignored, for a local example).
@@ -153,6 +153,13 @@ also passed. Hosted CI and live provider delivery were outside this run.
 - **Clean photos before storage.** Every photo is decoded and saved as a new JPEG before
   it goes to Cloudinary, so its location, device and time details are left behind
   (`lib/clean-photo.ts`). Damaged files and photos over 64 megapixels are refused.
+- **Private photos.** Photos are stored in Cloudinary as authenticated files, so an
+  address alone opens nothing. Browsers load them from `/api/photos/[id]`, which checks
+  on every view that the person is the farmer, the guest who asked, staff with two-step
+  sign-in, or the reviewer assigned to that case (`lib/data/photo-access.ts`). Pages,
+  exports and the AI request never contain a storage address. `npm run photos:secure`
+  counts photos stored before this change, and `-- --apply` makes them private and
+  clean. `npm run photos:verify` checks the real storage account with a made-up photo.
 - **Pre-model image optimisation.** Uploaded photos are fetched with a timeout,
   signature-checked, auto-rotated, checked for minimum size and sane aspect
   ratio, downscaled to a 1280 px long edge, and re-encoded as JPEG at quality 82

@@ -6,7 +6,7 @@ import { answerCrop, expectCleanPhoto, sendSymptom, signUp, taggedPhoto, uniqueE
  * Farmer chat journeys.
  *
  * E2E_MODE replaces the Gemini call with a deterministic assessment fixture and
- * stores uploads under `public/e2e-uploads`, so these tests exercise the real
+ * stores uploads under `.e2e-uploads`, so these tests exercise the real
  * server actions, database writes, image validation, and UI rendering without
  * spending provider quota or needing a Cloudinary account.
  */
@@ -200,10 +200,8 @@ test("large phone photos fit the upload envelope and invalid files keep the draf
   // Verify the exact bytes received by the local storage adapter instead.
   const cropPhoto = page.getByRole("img", { name: "Crop photo", exact: true });
   const src = await cropPhoto.getAttribute("src");
-  const url = new URL(src!, page.url());
-  const asset = url.searchParams.get("url") ?? url.pathname;
-  expect(asset).toMatch(/^\/e2e-uploads\/[a-f0-9-]+\.jpg$/);
-  const stored = await (await page.request.get(asset)).body();
+  expect(src).toMatch(/^\/api\/photos\/\d+$/);
+  const stored = await (await page.request.get(src!)).body();
   expect(stored.length).toBeLessThanOrEqual(4 * 1024 * 1024);
   const metadata = await sharp(stored).metadata();
   expect(metadata.format).toBe("jpeg");
@@ -232,8 +230,7 @@ test("a photo's location never reaches storage, and a damaged photo keeps the dr
   await send.click();
   await expect(page.getByText(/test crop photo was attached/i)).toBeVisible();
   const src = await page.getByRole("img", { name: "Crop photo", exact: true }).getAttribute("src");
-  const url = new URL(src!, page.url());
-  await expectCleanPhoto(page, url.searchParams.get("url") ?? url.pathname);
+  await expectCleanPhoto(page, src!);
   expect(await page.content()).not.toContain("secret-farm-location");
 });
 

@@ -3,8 +3,8 @@
  *
  * Kept dependency-free and separate from `next.config.ts` so the policy can be
  * unit-tested. The policy is deliberately origin-locked: scripts and styles
- * come from this app, images from this app and Cloudinary (crop photos), and
- * frames are refused.
+ * come from this app, images from this app only (crop photos come through
+ * `/api/photos`), and frames are refused.
  *
  * Known trade-off: Next.js injects inline bootstrap scripts, and the theme
  * initialiser in `app/layout.tsx` is inline, so `script-src` allows
@@ -24,11 +24,11 @@ export function contentSecurityPolicy(isDev: boolean): string {
     `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""}`,
     // Tailwind and component styles are injected as inline style tags.
     "style-src 'self' 'unsafe-inline'",
-    "img-src 'self' data: blob: https://res.cloudinary.com",
+    "img-src 'self' data: blob:",
     "font-src 'self' data:",
     // Dev needs the websocket for hot reload; production stays same-origin.
     `connect-src 'self'${isDev ? " ws: wss:" : ""}`,
-    "media-src 'self' https://res.cloudinary.com",
+    "media-src 'self'",
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",

@@ -51,13 +51,22 @@ test("signup automatically reopens the same private guest question and photo", a
   );
   expect(saved.rows[0].content).toBe(question);
   const id = saved.rows[0].conversation_id;
-  const photos = await db.query("select i.secure_url from message_images i join messages m on m.id=i.message_id where m.conversation_id=$1", [id]);
-  await expectCleanPhoto(page, photos.rows[0].secure_url);
+  const photos = await db.query("select i.id, i.secure_url from message_images i join messages m on m.id=i.message_id where m.conversation_id=$1", [id]);
+  expect(photos.rows[0].secure_url).toBeNull();
+  const photo = `/api/photos/${photos.rows[0].id}`;
+  await expectCleanPhoto(page, photo);
   const other = await browser.newPage({ extraHTTPHeaders: { "x-forwarded-for": ip } });
   await other.goto("/chat");
   await expect(other.getByRole("heading", { level: 1, name: /sign in or create an account/i })).toBeVisible();
   await expect(other.locator("textarea")).toHaveCount(0);
   expect(await other.content()).not.toContain(question);
+  // Sharing a network is not enough, and an old receipt stops working.
+  expect((await other.request.get(photo)).status()).toBe(404);
+  const age = (sign: string) => db.query(`update conversations set created_at = created_at ${sign} interval '25 hours' where id = $1`, [id]);
+  await age("-");
+  expect((await page.request.get(photo)).status()).toBe(404);
+  await age("+");
+  expect((await page.request.get(photo)).status()).toBe(200);
   await other.goto(`/chat/${id}`);
   await expect(other).toHaveURL(/\/login$/);
   await other.close();

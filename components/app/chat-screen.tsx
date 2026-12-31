@@ -69,8 +69,6 @@ export type Message = {
   createdAt: Date;
   images: Array<{
     id: number;
-    cloudinaryPublicId: string;
-    secureUrl: string;
   }>;
   withdrawn?: boolean;
   /** What staff wrote in place of withdrawn advice. */
@@ -500,7 +498,7 @@ export function ChatScreen({
 
       // Upload image if present. The upload and its binding to the message
       // happen server-side; the caller never supplies Cloudinary IDs directly.
-      let imageUrl: string | null = null;
+      let imageId: number | null = null;
       if (photo) {
         setProgress("uploading");
         const formData = new FormData();
@@ -535,7 +533,7 @@ export function ChatScreen({
           // message would otherwise be assessed against empty evidence.
           return;
         } else {
-          imageUrl = uploadResult.secureUrl;
+          imageId = uploadResult.imageId;
         }
       }
 
@@ -548,7 +546,7 @@ export function ChatScreen({
         language,
         status: "sent",
         createdAt: new Date(),
-        images: imageUrl ? [{ id: -1, cloudinaryPublicId: "", secureUrl: imageUrl }] : [],
+        images: imageId ? [{ id: imageId }] : [],
       };
 
       setMessages((prev) => [...prev, newMessage]);
@@ -702,7 +700,8 @@ export function ChatScreen({
                 {message.images.map((img) => (
                   <Image
                     key={img.id}
-                    src={img.secureUrl}
+                    src={`/api/photos/${img.id}`}
+                    unoptimized
                     alt={t("cropPhoto", language)}
                     width={128}
                     height={96}

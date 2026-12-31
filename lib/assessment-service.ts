@@ -35,6 +35,7 @@ import {
   isJobExhausted,
   nextRetryAt,
 } from "@/lib/jobs";
+import { readStoredPhoto } from "@/lib/media";
 
 /**
  * Shared assessment pipeline.
@@ -312,10 +313,15 @@ async function runReservedAssessment(
   plant: string
 ): Promise<AssessmentRunResult> {
   const attachedImages = await db
-    .select({ secureUrl: messageImages.secureUrl })
+    .select({ publicId: messageImages.cloudinaryPublicId, publicUrl: messageImages.secureUrl })
     .from(messageImages)
     .where(eq(messageImages.messageId, input.messageId));
-  const images = attachedImages.map((img) => ({ secureUrl: img.secureUrl }));
+  // Read here, so no address for a private photo is passed on. An unreadable
+  // photo stays in the list and is counted as one that could not be examined.
+  const images = await Promise.all(attachedImages.map(async (img) => ({
+    secureUrl: await readStoredPhoto(img)
+      .then((bytes) => `data:image/jpeg;base64,${bytes.toString("base64")}`, () => "data:,"),
+  })));
 
   const priorTurns = await db
     .select({

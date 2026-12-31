@@ -8,16 +8,9 @@ const nextConfig: NextConfig = {
   // option only affects development; production builds ignore it.
   allowedDevOrigins: ["127.0.0.1", "localhost"],
   images: {
-    // Crop photos are stored on Cloudinary. next/image will only optimize
-    // remote URLs explicitly listed here, which keeps the optimizer from being
-    // used as an open image proxy.
-    remotePatterns: [
-      {
-        protocol: "https",
-        hostname: "res.cloudinary.com",
-        pathname: "/**",
-      },
-    ],
+    // Only our own artwork is resized. Crop photos are private and must not be
+    // copied into the shared image cache.
+    localPatterns: [{ pathname: "/brand/**" }, { pathname: "/images/**" }, { pathname: "/_next/static/**" }],
   },
   async headers() {
     // CSP, HSTS, framing, referrer, and permissions policy. See

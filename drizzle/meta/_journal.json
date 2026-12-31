@@ -162,6 +162,13 @@
       "when": 1798714324669,
       "tag": "0022_staff_access",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1798727695439,
+      "tag": "0023_private_photos",
+      "breakpoints": true
     }
   ]
 }

@@ -6,7 +6,7 @@ import { Writable } from "node:stream";
 import { v2 as cloudinary } from "cloudinary";
 import sharp from "sharp";
 import { cleanPhoto, PHOTO_MAX_PIXELS, UnreadablePhotoError } from "@/lib/clean-photo";
-import { storeCropImage } from "@/lib/media";
+import { deleteStoredImage, privatePhotoLink, storeCropImage } from "@/lib/media";
 
 // GitHub runs these with E2E_MODE on, which would write to a local folder instead.
 delete process.env.E2E_MODE;
@@ -34,7 +34,11 @@ test("storage receives no location, device, owner or time, whatever the size or 
   const sent = [];
   t.mock.method(cloudinary.uploader, "upload_stream", (options, done) => new Writable({
     write(chunk, _encoding, next) { sent.push(chunk); next(); },
-    final(next) { next(); done(undefined, { public_id: "id", secure_url: "https://example.com/id.jpg" }); },
+    final(next) {
+      next();
+      assert.equal(options.type, "authenticated");
+      done(undefined, { public_id: "id", secure_url: "https://example.com/id.jpg" });
+    },
   }));
   for (const [width, height] of [[160, 120], [4000, 3000]]) {
     for (const type of ["jpeg", "png", "webp"]) {
@@ -43,7 +47,8 @@ test("storage receives no location, device, owner or time, whatever the size or 
       const before = await sharp(original).metadata();
       assert.ok(before.exif.includes("SECRET-PHONE") && before.xmp.includes("SECRET-XMP") && original.includes("SECRET-TRAILER"));
       sent.length = 0;
-      await storeCropImage(original);
+      // Only the storage id comes back, never an address.
+      assert.equal(await storeCropImage(original), "id");
       const stored = Buffer.concat(sent);
       await assertClean(stored);
       const after = await sharp(stored).metadata();
@@ -102,4 +107,27 @@ test("a real leaf photo keeps its detail, and harmless extra bytes are accepted"
   // See-through areas turn white, not black.
   const clear = await sharp({ create: { width: 200, height: 200, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } }).png().toBuffer();
   assert.ok((await sharp(await cleanPhoto(clear)).raw().toBuffer())[0] > 250);
+});
+
+test("photo links are signed, expire within a minute, and deletion covers both kinds of file", async (t) => {
+  const before = { ...cloudinary.config() };
+  t.after(() => cloudinary.config(before));
+  cloudinary.config({ cloud_name: "test", api_key: "key", api_secret: "SECRET" });
+  const link = new URL(privatePhotoLink("farmhackai/crops/a"));
+  assert.equal(link.searchParams.get("type"), "authenticated");
+  const life = Number(link.searchParams.get("expires_at")) - Date.now() / 1000;
+  assert.ok(life > 50 && life <= 60, `${life} seconds`);
+  assert.ok(link.searchParams.get("signature") && !link.href.includes("SECRET"));
+
+  const calls = [];
+  let results = {};
+  t.mock.method(cloudinary.uploader, "destroy", async (id, options) => {
+    calls.push([id, options.type, options.invalidate]);
+    return { result: results[options.type] ?? "not found" };
+  });
+  results = { authenticated: "ok" };
+  await deleteStoredImage("a");
+  assert.deepEqual(calls, [["a", "authenticated", true], ["a", "upload", true]]);
+  results = { upload: "error" };
+  await assert.rejects(deleteStoredImage("a"), /not confirmed/);
 });

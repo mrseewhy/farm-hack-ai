@@ -4,7 +4,7 @@ import { defineConfig, devices } from "@playwright/test";
  * End-to-end suite.
  *
  * The app runs against a real PostgreSQL database but in local `E2E_MODE`:
- * image uploads are written under `public/e2e-uploads` and the assessment is a
+ * image uploads are written under `.e2e-uploads` and the assessment is a
  * deterministic fixture instead of a Gemini call. `lib/e2e.ts` refuses to
  * activate outside development, so this cannot fabricate an assessment in a
  * production build.

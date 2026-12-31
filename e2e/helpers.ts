@@ -174,10 +174,10 @@ export async function taggedPhoto() {
 }
 
 /** The stored file holds the picture, upright, and nothing else. */
-export async function expectCleanPhoto(page: Page, asset: string) {
+export async function expectCleanPhoto(page: Page, address: string) {
   const { default: sharp } = await import("sharp");
-  expect(asset).toMatch(/^\/e2e-uploads\/[a-f0-9-]+\.jpg$/);
-  const stored = await (await page.request.get(asset)).body();
+  expect(address).toMatch(/^\/api\/photos\/\d+$/);
+  const stored = await (await page.request.get(address)).body();
   const { width, height, exif, orientation } = await sharp(stored).metadata();
   expect({ width, height, exif, orientation }).toEqual({ width: 600, height: 800, exif: undefined, orientation: undefined });
   expect(stored.includes("SECRET-PHONE")).toBe(false);
