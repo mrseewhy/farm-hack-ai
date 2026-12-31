@@ -294,6 +294,8 @@ Run those commands from a linked Vercel project with permission to read its prod
 
 **Migration 0018** adds review assignments and marks answers where the farmer said the problem is spreading. Answers already saved are not checked for spread. Apply it before deploying the code that uses it. The previous version keeps working with it.
 
+**Migration 0020** adds the contact agreement, follow-up entries and withdrawal receipts. Existing rows are left unchanged. Apply it before deploying the code that uses it. The previous version keeps working with it.
+
 **Migration 0019** adds the correction a farmer sees in place of withdrawn advice. Existing decisions are left unchanged. Apply it before deploying the code that uses it. The previous version keeps working with it.
 
 **Migration 0014** gives each message its own crop and tidies existing crop names. Apply it before deploying the code that uses it. The previous version keeps working with it.
@@ -337,13 +339,17 @@ Each answer keeps the exact revisions given to the AI (`assessment_sources`), an
 
 | Priority | Reasons | Due |
 | --- | --- | --- |
-| Urgent | A farmer says it could be harmful, the crop got worse or the problem is spreading | 24 hours |
-| High | High uncertainty, another concern, advice that did not help, or a request to restore withdrawn advice | 3 days |
+| Urgent | A farmer says it could be harmful, the crop got worse or the problem is spreading, or has not confirmed a withdrawal | 24 hours |
+| High | High uncertainty, another concern, advice that did not help, a request to restore withdrawn advice, or an unfinished follow-up | 3 days |
 | Routine | Medium uncertainty, or the one in ten low-uncertainty answers that are sampled | 7 days |
 
 Each reason has its own clock and the earliest due time counts. An overdue case moves up one level and appears in the backup's Mine list. "Needs follow-up" restarts the clock. The daily health check sends a `reviews_overdue` alert with counts only, if an alert channel is configured.
 
 **Decisions and corrections.** `lib/data/safety-reviews.ts` applies the rules. Marking advice unsafe withdraws it, and staff can add a correction that the farmer or guest sees in its place. Private notes are a separate field and never leave the staff pages. A decision made from an out-of-date page is refused. Restoring withdrawn advice takes two people: one asks and a different one approves. The app does not check the wording of a correction, so reviewers must not give pesticide products or amounts.
+
+**Follow-up and closure.** Withdrawing advice no longer closes a case. It stays in the queue until staff close it (`lib/data/case-updates.ts`). The farmer or guest is asked to confirm that they read the notice, and staff can see whether the chat was opened or confirmed. After a report or a withdrawal they can also agree to a call or WhatsApp message. Staff see the number on the review page, and the app refuses to log a contact attempt without that agreement. The app does not place calls or send messages.
+
+Each entry records the contact result, the visit decision, the next check (up to 30 days ahead) and a private note. A failed contact is assigned to whoever tried, and the case cannot be left without a reviewer. Closing needs a decision on the advice and on the visit. If the farmer agreed to contact, it also needs a confirmed notice, a successful contact or three failed attempts. A newer withdrawal or a new number reopens the case. Closing it, or the farmer stopping contact, deletes the number. Three attempts and 30 days are proposals in `lib/triage.ts`.
 
 Retrieval is plant-scoped: an assessment receives only guidance matching the selected plant, and an unspecified plant receives no curated reference block rather than tomato advice. The farmer view no longer renders source links; provenance stays available to admins.
 
@@ -351,6 +357,7 @@ Retrieval is plant-scoped: an assessment receives only guidance matching the sel
 
 - **Account data.** Email, hashed password (managed by Better Auth), and the preferred language are stored for the account's lifetime.
 - **Conversations, messages, photos, and assessments.** Stored so a farmer can revisit their history. A farmer can delete a conversation; deletion cascades to its messages, assessments, and follow-ups, and server-side code deletes the associated Cloudinary media before removing database rows. If photo deletion fails, the conversation stays available so the owner can retry.
+- **Contact numbers.** A farmer or guest may give a phone number for one answer. Managers and administrators can see it. It is never sent to the AI or written to the audit log. It is deleted when the farmer stops contact, staff close the case or the chat is deleted.
 - **AI telemetry.** `ai_events` records model, prompt version, validation outcome, latency, and safety flags for monitoring. These rows carry no image data and are not used for diagnosis.
 - **Admin access.** Admin actions are recorded in `admin_audit_events`. Admins can view conversations only through the audited review flow.
 - **Enforcement.** The daily retention worker deletes conversations past their configured retention window (media first, then rows) plus expired telemetry, alerts, and error records, in bounded batches, and writes an audit row per run.

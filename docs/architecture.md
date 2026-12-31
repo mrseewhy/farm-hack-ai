@@ -81,6 +81,8 @@ erDiagram
   messages ||--o{ follow_ups : "feedback on"
   assessments ||--o{ answer_reports : "concern about"
   assessments ||--o| review_assignments : "reviewed by"
+  assessments ||--o| contact_permissions : "contact agreed"
+  assessments ||--o{ case_updates : "followed up by"
   assessments ||--o{ assessment_sources : "informed by"
   knowledge_articles ||--o{ assessment_sources : "exact revision"
 ```
@@ -98,6 +100,8 @@ erDiagram
 - `assessment_usage` — atomic per-user reservations with short leases. The daily cleanup removes expired records independently of chat deletion.
 - `assessment_jobs` — retry-later queue with attempts, availability, and dead-letter state.
 - `answer_reports` — growers' concerns about one answer, from the report action or a "did not help" reply. A unique index keeps one of each per answer.
+- `contact_permissions` — the number a farmer agreed to be reached on for one answer. Deleted when they stop contact or the case closes.
+- `case_updates` — append-only follow-up entries. One without a next check closes the case.
 - `review_assignments` — the reviewer and backup for a case. Suspended or former staff are ignored when cases are read.
 - `safety_reviews` — human decisions on flagged or reported assessments. `seen_report_id` is the newest report staff had been shown, so a later one reopens the case. `notes` are for staff only. `correction` is shown to the farmer and used in later prompts in place of withdrawn advice, and only an `unsafe` decision can hold one. After `reinstate_requested`, a different person must approve before the advice returns.
 - `error_events` — bounded server errors from `onRequestError` (no bodies, cookies, query strings, or raw stacks).

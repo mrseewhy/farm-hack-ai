@@ -7,14 +7,16 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { t } from "@/lib/i18n";
 import type { Language } from "@/lib/preferences";
+import { ContactPermission } from "@/components/app/contact-permission";
 import { reportAnswer } from "@/lib/data/actions/report";
 import { reportReasons } from "@/lib/data/validation/report";
 
 const reasonLabel = { harmful: "reportHarmful", worse: "reportWorse", wrong: "reportWrong", unclear: "reportUnclear" } as const;
 
 /** Lets a grower raise a concern about one answer. Every field is optional. */
-export function ReportAnswer({ messageId, reported, language }: {
-  messageId: number; reported: boolean; language: Language;
+export function ReportAnswer({ messageId, reported, withdrawn, permission, language }: {
+  messageId: number; reported: boolean; withdrawn: boolean; language: Language;
+  permission: { method: "call" | "whatsapp"; ending: string } | null;
 }) {
   const [open, setOpen] = useState(false);
   const [sent, setSent] = useState(false);
@@ -22,19 +24,25 @@ export function ReportAnswer({ messageId, reported, language }: {
   const [failed, setFailed] = useState(false);
   const thanks = useRef<HTMLParagraphElement>(null);
   const id = `report-${messageId}`;
+  const contact = <ContactPermission messageId={messageId} saved={permission} language={language} />;
 
   // The form disappears once sent, so move keyboard focus to the result.
   useEffect(() => { if (sent) thanks.current?.focus(); }, [sent]);
 
   if (reported || sent) {
     return (
-      <p ref={thanks} role="status" tabIndex={-1} className="mt-3 text-sm text-muted-foreground outline-none">
-        {t("reportSent", language)}
-      </p>
+      <>
+        <p ref={thanks} role="status" tabIndex={-1} className="mt-3 text-sm text-muted-foreground outline-none">
+          {t("reportSent", language)}
+        </p>
+        {contact}
+      </>
     );
   }
 
   return (
+    <>
+    {withdrawn && contact}
     <div className="mt-3">
       <Button type="button" size="sm" variant="ghost" aria-expanded={open} aria-controls={id}
         className="h-auto min-h-11 whitespace-normal rounded-xl px-3 font-semibold text-muted-foreground"
@@ -76,5 +84,6 @@ export function ReportAnswer({ messageId, reported, language }: {
         </form>
       )}
     </div>
+    </>
   );
 }

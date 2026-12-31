@@ -7,6 +7,8 @@ export {
   assessmentSources,
   answerReports,
   reviewAssignments,
+  contactPermissions,
+  caseUpdates,
   adminAuditEvents,
   aiEvents,
   assessmentJobs,

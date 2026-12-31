@@ -1,11 +1,9 @@
 "use server";
 
-import { headers } from "next/headers";
-import { auth } from "@/lib/auth";
 import { db } from "@/lib/data/dal";
 import { recordActivity } from "@/lib/data/activity";
 import { saveReport } from "@/lib/data/answer-reports";
-import { guestReceipt } from "@/lib/data/guest";
+import { currentOwner } from "@/lib/data/owner";
 import { reportSchema, type ReportInput } from "@/lib/data/validation/report";
 
 /**
@@ -16,8 +14,7 @@ import { reportSchema, type ReportInput } from "@/lib/data/validation/report";
 export async function reportAnswer(input: ReportInput): Promise<{ ok: boolean }> {
   const parsed = reportSchema.safeParse(input);
   if (!parsed.success) return { ok: false };
-  const session = await auth.api.getSession({ headers: await headers() });
-  const owner = session?.user.id ?? (await guestReceipt())?.owner;
+  const owner = await currentOwner();
   if (!owner) return { ok: false };
 
   const saved = await db.transaction(async (tx) => {

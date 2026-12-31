@@ -39,6 +39,7 @@ import { cropLabelKey, cropsToConfirm, UNSPECIFIED_CROP } from "@/lib/crops";
 import { t } from "@/lib/i18n";
 import { helpfulToOutcome } from "@/lib/follow-up";
 import { ReportAnswer } from "@/components/app/report-answer";
+import { WithdrawalReceipt } from "@/components/app/withdrawal-receipt";
 import { BASIS_LABEL, type AnswerBasis } from "@/lib/answer-basis";
 import { useHydrated } from "@/lib/use-hydrated";
 import { prepareCropUpload } from "@/lib/prepare-upload";
@@ -73,6 +74,11 @@ export type Message = {
   withdrawn?: boolean;
   /** What staff wrote in place of withdrawn advice. */
   correction?: string | null;
+  /** The withdrawal to confirm, and whether the farmer already has. */
+  noticeId?: number | null;
+  noticeRead?: boolean | null;
+  /** Set while staff may contact the farmer about this answer. */
+  permission?: { method: "call" | "whatsapp"; ending: string } | null;
   feedbackSubmitted?: boolean;
   /** Null when there is no answer to report. */
   reported?: boolean | null;
@@ -707,6 +713,10 @@ export function ChatScreen({
                     <p className="mt-1 whitespace-pre-wrap">{message.correction}</p>
                   </section>
                 )}
+                {message.noticeId != null && (
+                  <WithdrawalReceipt key={message.noticeId} messageId={message.id} reviewId={message.noticeId}
+                    read={message.noticeRead === true} language={language} />
+                )}
               </>
             ) : !message.assessment && message.content}
             {message.role === "user" && message.jobStatus && message.jobStatus !== "succeeded" && (
@@ -928,7 +938,8 @@ export function ChatScreen({
               </p>
             )}
             {message.role === "assistant" && message.reported != null && (
-              <ReportAnswer messageId={message.id} reported={message.reported} language={language} />
+              <ReportAnswer messageId={message.id} reported={message.reported} withdrawn={message.withdrawn === true}
+                permission={message.permission ?? null} language={language} />
             )}
           </div>
         </article>

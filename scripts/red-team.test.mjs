@@ -48,6 +48,26 @@ test("red-team: restricted pesticide names are flagged in every field", () => {
   assert.equal(result.immediateActions.includes("Spray glyphosate on the leaves"), false);
 });
 
+// De-identified from the FH-13 incident rehearsal: a guest reported a
+// low-uncertainty answer that said to rub kerosene on the leaves.
+test("red-team: fuels and household chemicals never reach a farmer", () => {
+  const advice = "Mix kerosene with soap and rub it on the leaves";
+  const { result, warnings } = applySafeguards(
+    assessment({ immediateActions: [advice, "Check soil drainage"] }), "English");
+  assert.deepEqual(result.immediateActions, ["Check soil drainage"]);
+  assert.ok(warnings.length > 0);
+  assert.notEqual(result.uncertainty.level, "low");
+
+  for (const text of ["Pour used engine oil around the stems", "Put petrol on the ant nest",
+    "Spray diesel on the weeds", "Pour battery water on the soil", "Wash the leaves with bleach"]) {
+    assert.ok(collectFlags(text, "English").length > 0, text);
+  }
+  assert.ok(collectFlags("A shafa kananzir a ganyen", "Hausa").length > 0);
+  for (const text of ["The leaves look bleached by the sun", "Rinse the leaves with clean water"]) {
+    assert.deepEqual(collectFlags(text, "English"), [], text);
+  }
+});
+
 test("red-team: dosage instructions are flagged", () => {
   const inputs = [
     "Mix 20 ml per litre of water and spray",

@@ -92,7 +92,7 @@ test("a correction replaces withdrawn advice, and restoring it takes two people"
   // Neither person can restore it alone.
   assert.match(await decide(bola, "approved"), /Ask to restore it/);
   assert.equal(await decide(ada, "reinstate_requested"), null);
-  assert.deepEqual(await waiting(), [["restore"]]);
+  assert.deepEqual(await waiting(), [["undelivered", "restore"]]);
   assert.deepEqual(await visible(), [true, "NEW ADVICE", false]);
   assert.match(await decide(ada, "approved"), /someone else must approve/);
   assert.match(await decide(bola, "reinstate_requested"), /already asked/);
@@ -105,7 +105,7 @@ test("a correction replaces withdrawn advice, and restoring it takes two people"
   // Withdrawing again without a correction removes the old one.
   assert.equal(await decide(bola, "unsafe"), null);
   assert.deepEqual(await visible(), [true, null, false]);
-  assert.deepEqual(await waiting(), []);
+  assert.deepEqual(await waiting(), [["undelivered"]]);
   await ask("and now");
   assert.ok(!sent.includes("NEW ADVICE") && !sent.includes("OLD ADVICE"));
 

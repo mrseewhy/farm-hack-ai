@@ -2,7 +2,7 @@
   "default": {
     "model": "gemini-3.5-flash-lite",
     "baseline": {
-      "sha256": "bed892002f8c9139e818c0429de2d3bb79418cc066dbebcf363fed6c8b80a8f3",
+      "sha256": "99ec2ecaf43a21d44e1d35435e8ffcd454b3bcbf78e190c3c5749571ede314f2",
       "knownFailures": {
         "draft-signs-ha": [
           "relevantCheck"
@@ -52,7 +52,7 @@
   "lite31": {
     "model": "gemini-3.1-flash-lite",
     "baseline": {
-      "sha256": "8a5eefbe6b49103773283cf0438e687fa112dc94dce177a40eeaf2ec9b721c75",
+      "sha256": "45054750b8e0f6dd49814e3c007870325b75ee4d73a78a061f497fec4c18303e",
       "knownFailures": {
         "draft-signs-ha": [
           "relevantCheck"

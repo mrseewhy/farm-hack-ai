@@ -84,7 +84,7 @@ test("cases are ranked, timed, assigned and counted by one rule", { skip }, asyn
   await review(quiet, "needs_follow_up", 1);
   item = await find(quiet);
   assert.deepEqual([item.pending, item.overdue, hours(item.due_in)], [true, false, 23]);
-  await review(quiet, "unsafe");
+  await review(quiet, "approved");
   item = await find(quiet);
   assert.deepEqual([item.pending, item.due_in, item.reasons], [false, null, ["worse"]]);
   await report(quiet, "feedback");

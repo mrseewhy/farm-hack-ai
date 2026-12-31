@@ -65,10 +65,13 @@ test("a concern is saved once, by its owner, and reopens the case for staff", { 
   const first = await newest();
   await decide("approved", 0);
   assert.equal((await state()).pending, true);
+  await decide("approved", first);
+  assert.deepEqual(await state(), { pending: false, withdrawn: false });
+  // Withdrawn advice waits until staff finish following up.
   await decide("unsafe", first);
-  assert.deepEqual(await state(), { pending: false, withdrawn: true });
+  assert.deepEqual(await state(), { pending: true, withdrawn: true });
 
-  // Negative feedback on withdrawn advice reopens the case, not the advice.
+  // Negative feedback on withdrawn advice does not restore it.
   assert.equal((await report(owner, reply, "feedback")).created, true);
   assert.deepEqual(await state(), { pending: true, withdrawn: true });
   const { messages } = await loadConversation(owner, chat);

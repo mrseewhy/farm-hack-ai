@@ -13,15 +13,23 @@ export const DUE_HOURS = [24, 72, 168] as const;
 /** One in this many low-uncertainty answers gets a routine check. */
 export const SAMPLE_EVERY = 10;
 
+/** Failed attempts to reach a farmer before a case may close without them. Agree this with reviewers. */
+export const CONTACT_ATTEMPTS = 3;
+
+/** The furthest ahead a case may be put off. */
+export const MAX_CHECK_DAYS = 30;
+
 /** Why an answer is in the queue, and its priority as an index of PRIORITIES. */
 export const REASONS = {
   harmful: { priority: 0, label: "Farmer says it could be harmful" },
   worse: { priority: 0, label: "Farmer says the crop got worse" },
   spreading: { priority: 0, label: "Farmer says it is spreading" },
+  undelivered: { priority: 0, label: "Farmer has not confirmed the withdrawal" },
   high: { priority: 1, label: "High uncertainty" },
   concern: { priority: 1, label: "Farmer concern" },
   restore: { priority: 1, label: "Asked to restore withdrawn advice" },
   feedback: { priority: 1, label: "Advice did not help" },
+  follow_up: { priority: 1, label: "Follow-up not finished" },
   medium: { priority: 2, label: "Medium uncertainty" },
   sample: { priority: 2, label: "Low-uncertainty check" },
 } as const;

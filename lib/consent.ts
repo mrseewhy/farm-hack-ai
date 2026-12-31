@@ -6,7 +6,7 @@
  * value to Better Auth; the user-create hook rejects signups without it and
  * writes an append-only consent record.
  */
-export const CONSENT_POLICY_VERSION = "2026-12-18";
+export const CONSENT_POLICY_VERSION = "2026-12-31";
 
 export const DATA_PROCESSING_CONSENT = "data_processing";
 

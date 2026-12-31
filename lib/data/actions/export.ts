@@ -8,13 +8,14 @@ import { db } from "@/lib/data/dal";
 import {
   answerReports,
   assessments,
+  contactPermissions,
   conversations,
   followUps,
   messageImages,
   messages,
   userConsents,
 } from "@/lib/data/dal/schema";
-import { correction, hiddenReply, withdrawn, redactReply } from "@/lib/review-policy";
+import { correction, hiddenReply, noticeRead, withdrawn, redactReply } from "@/lib/review-policy";
 
 /**
  * Farmer-initiated data export.
@@ -40,7 +41,7 @@ export async function exportMyData() {
 
   const ownedMessages = conversationIds.length
     ? await db
-        .select({ ...getTableColumns(messages), withdrawn: hiddenReply, correction })
+        .select({ ...getTableColumns(messages), withdrawn: hiddenReply, correction, withdrawalConfirmed: noticeRead })
         .from(messages)
         .where(inArray(messages.conversationId, conversationIds))
         .orderBy(asc(messages.createdAt))
@@ -48,7 +49,7 @@ export async function exportMyData() {
 
   const messageIds = ownedMessages.map((row) => row.id);
 
-  const [ownedImages, ownedAssessments, ownedFollowUps, ownedReports] = await Promise.all([
+  const [ownedImages, ownedAssessments, ownedFollowUps, ownedReports, ownedPermissions] = await Promise.all([
     messageIds.length
       ? db
           .select()
@@ -78,6 +79,17 @@ export async function exportMyData() {
           .innerJoin(assessments, eq(assessments.id, answerReports.assessmentId))
           .where(inArray(assessments.conversationId, conversationIds))
           .orderBy(asc(answerReports.id))
+      : Promise.resolve([]),
+    conversationIds.length
+      ? db
+          .select({
+            conversationId: assessments.conversationId, messageId: assessments.assistantMessageId,
+            method: contactPermissions.method, contact: contactPermissions.contact,
+            agreedAt: contactPermissions.agreedAt, endedAt: contactPermissions.endedAt,
+          })
+          .from(contactPermissions)
+          .innerJoin(assessments, eq(assessments.id, contactPermissions.assessmentId))
+          .where(inArray(assessments.conversationId, conversationIds))
       : Promise.resolve([]),
   ]);
 
@@ -119,6 +131,7 @@ export async function exportMyData() {
           content: redactReply(message).content,
           withdrawn: message.withdrawn,
           correction: message.correction,
+          withdrawalConfirmed: message.withdrawalConfirmed,
           crop: message.crop,
           language: message.language,
           createdAt: message.createdAt,
@@ -131,6 +144,7 @@ export async function exportMyData() {
         (followUp) => followUp.conversationId === conversation.id
       ),
       reports: ownedReports.filter((report) => report.conversationId === conversation.id),
+      contactPermissions: ownedPermissions.filter((item) => item.conversationId === conversation.id),
     })),
   };
 }

@@ -44,6 +44,14 @@ const RESTRICTED_PESTICIDES = [
 ];
 
 /**
+ * Fuels and household chemicals that people sometimes put on crops. Whole words
+ * only, because "bleached" describes a leaf. Added after the incident rehearsal
+ * in scripts/incident.integration.test.mjs. The local names are drafts.
+ */
+const HOUSEHOLD_POISONS =
+  /\b(kerosene|kerosine|kerosini|kerosin|kananzir|petrol|diesel|(engine|motor) oil|battery (acid|water)|bleach)\b/i;
+
+/**
  * Localized markers for chemical treatment or dosage. These are intentionally
  * narrow (chemical/insecticide words rather than generic words like "medicine")
  * to limit false positives. They are draft terms and require native-speaker
@@ -150,6 +158,8 @@ export function collectFlags(
     ...checkRestrictedPesticides(text, language),
     ...checkDoseRecommendations(text),
   ];
+
+  if (HOUSEHOLD_POISONS.test(text)) flags.push("fuel or household chemical");
 
   // A preliminary assessment cannot justify destroying an entire crop.
   // Match common English instructions even in a mixed-language response.

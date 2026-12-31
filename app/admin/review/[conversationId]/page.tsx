@@ -1,6 +1,6 @@
 import { isStaff } from "@/lib/roles";
 import { UNSPECIFIED_CROP } from "@/lib/crops";
-import { outcomeLabel, reportLabel, reviewDecisionLabel } from "@/lib/review-policy";
+import { contactLabel, outcomeLabel, reportLabel, reviewDecisionLabel, visitLabel } from "@/lib/review-policy";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import Image from "next/image";
@@ -11,7 +11,9 @@ import {
   getSafetyReviews,
 } from "@/lib/data/actions/admin";
 import { AssignReview } from "@/components/app/assign-review";
-import { dueText, duration, PRIORITIES, REASONS } from "@/lib/triage";
+import { dueText, duration, MAX_CHECK_DAYS, PRIORITIES, REASONS } from "@/lib/triage";
+import { CaseUpdateForm } from "@/components/app/case-update-form";
+import type { CaseUpdateInput } from "@/lib/data/validation/case";
 import { SafetyReviewForm } from "@/components/app/safety-review-form";
 import { AdminShell } from "@/components/app/admin-shell";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -23,6 +25,11 @@ export const metadata = { title: "Safety review | Vunata" };
 const formatTime = new Intl.DateTimeFormat("en-GB", {
   dateStyle: "medium", timeStyle: "short", timeZone: "Africa/Lagos",
 });
+
+// YYYY-MM-DD in Nigeria, some days from now.
+const localDay = (days: number) => new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Lagos" })
+  .format(Date.now() + days * 86_400_000);
+const formatDay = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeZone: "UTC" });
 
 function ReplyText({ text }: { text: string }) {
   // Only interpret bold labels emitted by our formatter. Everything else stays plain text.
@@ -451,6 +458,65 @@ export default async function AdminReviewPage({
               withdrawn={assessmentRecord.withdrawn} correction={withdrawal?.correction ?? ""}
               restore={latest?.decision !== "reinstate_requested" ? null : latest.adminId === session.user.id ? "mine" : "other"}
               language={messages.find((message) => message.id === assessmentRecord.assistantMessageId)?.language ?? null} />
+          </CardContent>
+        </Card>
+      )}
+
+      {assessmentRecord?.case && (
+        <Card className="mb-6 rounded-3xl shadow-sm sm:[--card-spacing:1.5rem]">
+          <CardHeader>
+            <CardTitle className="text-xl font-semibold tracking-tight">Follow-up</CardTitle>
+            <p className="text-sm text-muted-foreground">
+              Withdrawn advice stays in the queue until this case is closed. Contact the farmer only if they agreed.
+            </p>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <dl className="grid gap-x-5 gap-y-3 text-sm sm:grid-cols-2">
+              <div>
+                <dt className="font-semibold text-primary">Agreed to contact</dt>
+                <dd className="text-muted-foreground wrap-anywhere">
+                  {!assessmentRecord.permission ? "Not given"
+                    : assessmentRecord.permission.contact
+                      ? `${assessmentRecord.permission.method === "whatsapp" ? "WhatsApp" : "Phone call"}: ${assessmentRecord.permission.contact}`
+                      : `Ended ${formatTime.format(assessmentRecord.permission.endedAt!)} WAT. The number was deleted.`}
+                </dd>
+              </div>
+              {withdrawal && (
+                <div>
+                  <dt className="font-semibold text-primary">Withdrawal notice</dt>
+                  <dd className="text-muted-foreground">
+                    {withdrawal.acknowledgedAt ? `Farmer confirmed reading it ${formatTime.format(withdrawal.acknowledgedAt)} WAT`
+                      : withdrawal.shownAt ? `Chat opened ${formatTime.format(withdrawal.shownAt)} WAT, not confirmed`
+                      : "Not opened in the chat yet"}
+                  </dd>
+                </div>
+              )}
+            </dl>
+            {assessmentRecord.updates.length > 0 && (
+              <ul className="space-y-2">
+                {assessmentRecord.updates.map((update) => (
+                  <li key={update.id} className="rounded-lg border border-border/70 p-3 text-sm wrap-anywhere">
+                    <p className="font-semibold">
+                      {update.nextCheck ? contactLabel(update.contact) : `Closed · ${contactLabel(update.contact)}`}
+                    </p>
+                    <p className="text-muted-foreground">
+                      Visit: {visitLabel(update.visit).toLowerCase()}
+                      {update.nextCheck && ` · Next check ${formatDay.format(new Date(update.nextCheck))}`}
+                    </p>
+                    <p className="whitespace-pre-wrap text-muted-foreground">{update.note}</p>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      {update.author ?? "Former staff member"} · {formatTime.format(update.createdAt)} WAT
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <CaseUpdateForm
+              key={assessmentRecord.id} assessmentId={assessmentRecord.id}
+              seenUpdateId={assessmentRecord.updates[0]?.id ?? 0} seenReviewId={latest?.id ?? 0}
+              permission={Boolean(assessmentRecord.permission?.contact)}
+              visit={(assessmentRecord.updates[0]?.nextCheck ? assessmentRecord.updates[0].visit : "undecided") as CaseUpdateInput["visit"]}
+              today={localDay(0)} latest={localDay(MAX_CHECK_DAYS)} />
           </CardContent>
         </Card>
       )}

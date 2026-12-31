@@ -18,6 +18,10 @@ const hoursOf = sql.join(DUE_HOURS.map(
  * open and restarts its clocks. Approved or unsafe closes it, until a report
  * arrives that staff had not seen. That never restores withdrawn advice. A
  * request to restore it waits here for a second person.
+ *
+ * A withdrawal, a farmer's permission to be contacted or an open follow-up also
+ * keeps a case here until staff close it. Their next check sets the due time,
+ * unless something newer than their last entry needs attention first.
  */
 export const reviewCases = sql`(
   select a.id, a.conversation_id, k.*,
@@ -29,6 +33,22 @@ export const reviewCases = sql`(
     select r.decision, r.seen_report_id, r.created_at from safety_reviews r
     where r.assessment_id = a.id order by r.id desc limit 1
   ) latest on true
+  left join lateral (
+    select r.id, r.created_at, r.acknowledged_at from safety_reviews r where r.decision = 'unsafe' and r.id = (
+      select max(d.id) from safety_reviews d where d.assessment_id = a.id and d.decision in ('unsafe', 'approved'))
+  ) taken on true
+  left join lateral (
+    select u.*, u.next_check is null as closed from case_updates u where u.assessment_id = a.id order by u.id desc limit 1
+  ) entry on true
+  left join contact_permissions agreed on agreed.assessment_id = a.id and agreed.contact is not null
+  cross join lateral (
+    select taken.id is not null and not coalesce(entry.closed and entry.seen_review_id >= taken.id, false) as open_withdrawal,
+      taken.acknowledged_at is not null or exists (select 1 from case_updates u
+        where u.assessment_id = a.id and u.contact = 'reached' and u.seen_review_id >= taken.id) as informed,
+      -- The end of the chosen day in Nigeria.
+      case when entry.seen_review_id >= coalesce(taken.id, 0) and entry.created_at >= coalesce(agreed.agreed_at, entry.created_at)
+        then (entry.next_check + 1)::timestamp at time zone 'Africa/Lagos' at time zone 'UTC' end as planned
+  ) track
   cross join lateral (
     select
       coalesce(bool_or(open), false) as pending,
@@ -36,27 +56,34 @@ export const reviewCases = sql`(
       coalesce(min(priority) filter (where open), min(priority))::int as priority,
       coalesce(array_agg(distinct reason) filter (where open), array_agg(distinct reason)) as reasons,
       (extract(epoch from (now() at time zone 'UTC') - min(raised) filter (where open)) / 60)::int as waiting,
-      floor(extract(epoch from min(clock + make_interval(hours => case priority ${hoursOf} end))
+      floor(extract(epoch from min(coalesce(planned, clock + make_interval(hours => case priority ${hoursOf} end)))
         filter (where open) - (now() at time zone 'UTC')) / 60)::int as due_in
     from (
       select reason, raised, case reason ${priorityOf} end as priority,
-        latest.decision is null or latest.decision = 'needs_follow_up' or reason = 'restore'
+        tracked or latest.decision is null or latest.decision = 'needs_follow_up' or reason = 'restore'
           or report > latest.seen_report_id as open,
-        case when latest.decision is null or report > latest.seen_report_id then raised else latest.created_at end as clock
+        case when tracked then track.planned end as planned,
+        case when tracked or latest.decision is null or report > latest.seen_report_id then raised else latest.created_at end as clock
       from (
-        select 'spreading' as reason, a.created_at as raised, 0 as report where a.spreading
+        select 'spreading' as reason, a.created_at as raised, 0 as report, false as tracked where a.spreading
         union all
-        select level, a.created_at, 0
+        select level, a.created_at, 0, false
           from (select a.structured_result::jsonb -> 'uncertainty' ->> 'level' as level) u where level in ('high', 'medium')
         union all
-        select 'sample', a.created_at, 0
+        select 'sample', a.created_at, 0, false
           where a.structured_result::jsonb -> 'uncertainty' ->> 'level' = 'low' and a.id % ${sql.raw(String(SAMPLE_EVERY))} = 0
         union all
         select case when p.source = 'feedback' then 'feedback'
-            when p.reason in ('harmful', 'worse') then p.reason else 'concern' end, p.created_at, p.id
+            when p.reason in ('harmful', 'worse') then p.reason else 'concern' end, p.created_at, p.id, false
           from answer_reports p where p.assessment_id = a.id
         union all
-        select 'restore', latest.created_at, 0 where latest.decision = 'reinstate_requested'
+        select 'restore', latest.created_at, 0, false where latest.decision = 'reinstate_requested'
+        union all
+        select 'undelivered', taken.created_at, 0, true where track.open_withdrawal and not track.informed
+        union all
+        select 'follow_up', greatest(taken.acknowledged_at, agreed.agreed_at, entry.created_at), 0, true
+          where (track.open_withdrawal or agreed.contact is not null or not entry.closed)
+            and not (track.open_withdrawal and not track.informed)
       ) causes
     ) timed
   ) k
@@ -126,6 +153,12 @@ export async function assignCase(
   if (!current) return "This answer does not need a review.";
   if (current.assignee !== was.assignee || current.backup !== was.backup) {
     return "Someone else changed this assignment. Check it and try again.";
+  }
+  if (!next.assignee) {
+    const { rows: [last] } = await tx.execute<{ failed: boolean }>(sql`
+      select contact = 'failed' and next_check is not null as failed from case_updates
+      where assessment_id = ${assessmentId} order by id desc limit 1`);
+    if (last?.failed) return "The last attempt to reach this farmer failed, so someone must keep this case.";
   }
   const people = [next.assignee, next.backup].filter((id) => id !== null);
   if (people.length) {

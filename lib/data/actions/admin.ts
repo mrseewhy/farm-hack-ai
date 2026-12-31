@@ -21,6 +21,8 @@ import {
   messageImages,
   followUps,
   safetyReviews,
+  caseUpdates,
+  contactPermissions,
 } from "@/lib/data/dal";
 import {
   desc,
@@ -38,6 +40,8 @@ import {
 import { assignCase, readCases, reviewCases, reviewStaff } from "@/lib/data/review-cases";
 import { saveReport } from "@/lib/data/answer-reports";
 import { saveReview } from "@/lib/data/safety-reviews";
+import { saveCaseUpdate } from "@/lib/data/case-updates";
+import { caseUpdateSchema, type CaseUpdateInput } from "@/lib/data/validation/case";
 import { reviewSchema, type ReviewInput } from "@/lib/data/validation/review";
 import { hiddenReply, withdrawn } from "@/lib/review-policy";
 import { z } from "zod";
@@ -363,6 +367,15 @@ export async function recordSafetyReview(input: ReviewInput): Promise<{ error?: 
   return error ? { error } : {};
 }
 
+/** Record contact, a visit decision and the next check, or close a case. Refusals are returned. */
+export async function recordCaseUpdate(input: CaseUpdateInput): Promise<{ error?: string }> {
+  const staff = await getCurrentStaff();
+  const parsed = caseUpdateSchema.safeParse(input);
+  if (!parsed.success) return { error: "Could not save this entry. Check the date and what happened." };
+  const error = await db.transaction((tx) => saveCaseUpdate(tx, staff.id, parsed.data));
+  return error ? { error } : {};
+}
+
 /** List human safety reviews for one assessment, newest first. */
 export async function getSafetyReviews(assessmentId: number) {
   await getCurrentStaff();
@@ -466,9 +479,15 @@ export async function getAdminConversation(conversationId: number) {
     .where(eq(assessments.conversationId, conversationId))
     .orderBy(asc(answerReports.id));
 
-  const [cases, staff, feedback] = await Promise.all([
+  const inChat = sql`(select a.id from assessments a where a.conversation_id = ${conversationId})`;
+  const [cases, staff, feedback, updates, permissions] = await Promise.all([
     readCases(sql`c.conversation_id = ${conversationId}`), reviewStaff(),
     db.select().from(followUps).where(eq(followUps.conversationId, conversationId)).orderBy(asc(followUps.id)),
+    db.select({
+      ...getTableColumns(caseUpdates),
+      author: sql<string | null>`(select u.name from "user" u where u.id = case_updates.admin_id)`,
+    }).from(caseUpdates).where(sql`${caseUpdates.assessmentId} in ${inChat}`).orderBy(desc(caseUpdates.id)),
+    db.select().from(contactPermissions).where(sql`${contactPermissions.assessmentId} in ${inChat}`),
   ]);
 
   // Log audit event for individual report access
@@ -486,6 +505,8 @@ export async function getAdminConversation(conversationId: number) {
       sources: sources.filter((source) => source.assessmentId === assessment.id),
       reports: reports.filter((report) => report.assessmentId === assessment.id),
       feedback: feedback.filter((item) => item.messageId === assessment.assistantMessageId),
+      updates: updates.filter((item) => item.assessmentId === assessment.id),
+      permission: permissions.find((item) => item.assessmentId === assessment.id) ?? null,
       case: cases.find((item) => item.id === assessment.id) ?? null,
     })),
     staff,

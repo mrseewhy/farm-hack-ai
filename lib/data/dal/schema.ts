@@ -1,4 +1,5 @@
 import {
+  date,
   pgTable,
   serial,
   text,
@@ -262,6 +263,10 @@ export const safetyReviews = pgTable("safety_reviews", {
   correction: text("correction"),
   // The newest report staff had been shown. A later one reopens the case.
   seenReportId: integer("seen_report_id").notNull().default(0),
+  // When the farmer's chat first showed this withdrawal, and when they confirmed
+  // reading it. The only columns that change after a decision is saved.
+  shownAt: timestamp("shown_at"),
+  acknowledgedAt: timestamp("acknowledged_at"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 }, (table) => [
   index("safety_reviews_assessment_id_idx").on(table.assessmentId),
@@ -298,6 +303,43 @@ export const reviewAssignments = pgTable("review_assignments", {
   assignedBy: text("assigned_by").notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });
+
+/**
+ * A farmer's permission to be phoned or messaged about one answer. The number
+ * is deleted when they withdraw permission or staff close the case. It is never
+ * sent to the AI or written to the audit log.
+ */
+export const contactPermissions = pgTable("contact_permissions", {
+  assessmentId: integer("assessment_id").primaryKey()
+    .references(() => assessments.id, { onDelete: "cascade" }),
+  method: text("method").notNull(), // call | whatsapp
+  contact: text("contact"),
+  agreedAt: timestamp("agreed_at").defaultNow().notNull(),
+  endedAt: timestamp("ended_at"),
+}, (table) => [
+  check("contact_permissions_ended_check", sql`(${table.contact} is null) = (${table.endedAt} is not null)`),
+]);
+
+/**
+ * What staff did after a decision: contact attempts, the visit decision and the
+ * next check. Append-only. An entry without a next check closes the case.
+ */
+export const caseUpdates = pgTable("case_updates", {
+  id: serial("id").primaryKey(),
+  assessmentId: integer("assessment_id").notNull()
+    .references(() => assessments.id, { onDelete: "cascade" }),
+  adminId: text("admin_id").notNull(),
+  // The newest decision at the time. A later withdrawal reopens the case.
+  seenReviewId: integer("seen_review_id").notNull(),
+  contact: text("contact").notNull(), // none | reached | failed
+  visit: text("visit").notNull(), // undecided | not_needed | planned | done
+  nextCheck: date("next_check"),
+  note: text("note").notNull(), // staff only
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+}, (table) => [
+  index("case_updates_assessment_id_idx").on(table.assessmentId),
+  check("case_updates_closed_check", sql`${table.nextCheck} is not null or ${table.visit} in ('not_needed', 'done')`),
+]);
 
 /**
  * Server error tracking captured by Next's `onRequestError` instrumentation.

@@ -1,6 +1,6 @@
 import { db, conversations, messages, messageImages, assessments, assessmentJobs } from "@/lib/data/dal";
 import { answerBasis } from "@/lib/answer-basis";
-import { approved, correction, hiddenReply, withdrawn, redactReply } from "@/lib/review-policy";
+import { approved, correction, noticeId, noticeRead, permission, hiddenReply, withdrawn, redactReply } from "@/lib/review-policy";
 import { getTableColumns, sql, eq, and, inArray } from "drizzle-orm";
 
 // Internal only. The caller must derive the owner from the session or guest receipt.
@@ -22,6 +22,9 @@ export async function loadConversation(ownerId: string, conversationId: number) 
       ...getTableColumns(messages),
       withdrawn: hiddenReply,
       correction,
+      noticeId,
+      noticeRead,
+      permission,
       feedbackSubmitted: sql<boolean>`exists (
         select 1 from follow_ups f where f.message_id = messages.id
           and f.conversation_id = messages.conversation_id
