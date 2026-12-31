@@ -32,6 +32,8 @@ test("signup automatically reopens the same private guest question and photo", a
   await guest(page, ip);
   await page.getByRole("button", { name: "Crop", exact: true }).click();
   await page.getByRole("button", { name: "Maize" }).click();
+  // The menu fades out, so its own Maize button can still be there for a moment.
+  await expect(page.getByRole("button", { name: "Maize" })).toHaveCount(1);
   await expect(page.getByRole("button", { name: "Maize" })).toBeVisible();
   await page.locator("input[type=file]").setInputFiles(await taggedPhoto());
   await page.locator("textarea").fill(question);
@@ -135,8 +137,14 @@ test("a provider outage queues the guest prompt and keeps the next turn gated", 
   await guest(page, ip);
   await page.locator("textarea").fill("e2e-force-provider-failure: brown spots");
   await page.getByRole("button", { name: /send message/i }).click();
-  await expect(page.getByText(/we’ll retry automatically/i)).toBeVisible();
-  await expect(page.getByRole("button", { name: /retry analysis/i })).toHaveCount(0);
+  // An honest time, when the chat closes, and a way to try again now.
+  await expect(page.getByText(/We’ll try again by about \d{1,2}:00 [ap]m( tomorrow)?\./)).toBeVisible();
+  await expect(page.getByText(/You can open this chat on this device until \d{1,2}:\d\d [ap]m( tomorrow)?\./)).toBeVisible();
+  const retry = page.getByRole("button", { name: /retry analysis/i });
+  await retry.click();
+  await expect(page.getByText("Please wait 15 seconds before retrying.")).toBeVisible();
+  await page.setViewportSize({ width: 320, height: 680 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
   await page.reload();
   await expect(page.getByRole("link", { name: "Sign in", exact: true })).toHaveAttribute("href", "/login?from=chat");
   const jobs = await db.query(
@@ -153,6 +161,44 @@ test("a provider outage queues the guest prompt and keeps the next turn gated", 
   await page.reload();
   await expect(page.getByRole("heading", { level: 1, name: /sign in or create an account/i })).toBeVisible();
   expect(await page.content()).not.toContain("e2e-force-provider-failure");
+});
+
+test("a guest gets the answer by pressing Retry, and cannot retry without limit", async ({ page, browser }) => {
+  const ip = testIp();
+  await guest(page, ip);
+  await page.locator("textarea").fill("e2e-force-provider-failure: curled leaves");
+  await page.getByRole("button", { name: /send message/i }).click();
+  const retry = page.getByRole("button", { name: /retry analysis/i });
+  const own = "(select message_id from guest_prompts where ip=$1)";
+  const cool = () => db.query(`update assessment_usage set attempted_at=null where message_id=${own}`, [ip]);
+  const attempts = async () => (await db.query(`select attempts from assessment_jobs where message_id=${own}`, [ip])).rows[0].attempts;
+
+  await expect(retry).toBeVisible();
+  await cool();
+  await retry.click();
+  await expect(page.getByText("We still couldn’t answer. Your question is saved.")).toBeVisible();
+  expect(await attempts()).toBe(1);
+
+  // Two are kept for the worker. The database test covers an old page that still shows the button.
+  await db.query(`update assessment_jobs set attempts=3 where message_id=${own}`, [ip]);
+  await page.reload();
+  await expect(page.getByText(/We’ll try again by about/)).toBeVisible();
+  await expect(retry).toHaveCount(0);
+
+  // Someone else on the same network sees none of it.
+  const other = await (await browser.newContext()).newPage();
+  await other.setExtraHTTPHeaders({ "x-forwarded-for": ip });
+  await other.goto("/chat");
+  await expect(other.getByRole("heading", { level: 1, name: /sign in or create an account/i })).toBeVisible();
+  expect(await other.content()).not.toContain("curled leaves");
+  await other.context().close();
+
+  await db.query(`update messages set content='curled leaves' where id=${own}`, [ip]);
+  await db.query(`update assessment_jobs set attempts=1 where message_id=${own}`, [ip]);
+  await cool();
+  await page.reload();
+  await retry.click();
+  await expect(page.getByText(/observed signs/i).first()).toBeVisible({ timeout: 60_000 });
 });
 
 test("a returning farmer can sign in after one guest question and keep the reply", async ({ page, browser }) => {

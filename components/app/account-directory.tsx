@@ -6,6 +6,7 @@ import { useRef, useState, type FormEvent } from "react";
 import { ArrowLeft, ArrowRight, Ban, Check, Copy, History, KeyRound, Link2, Pencil, Search, Trash2, UserPlus, Users, X } from "lucide-react";
 import { manageAccount } from "@/lib/data/actions/accounts";
 import type { readAccounts, Invited, Member } from "@/lib/data/accounts";
+import { useHydrated } from "@/lib/use-hydrated";
 import { AdminShell } from "./admin-shell";
 import { AccountAvatar } from "./account-avatar";
 import { field } from "./account-panel";
@@ -26,6 +27,8 @@ export function AccountDirectory({data}: {data: Data}) {
   const path = "/admin/" + directory;
   const list = (n:number) => path + "?" + new URLSearchParams({q,status,page:String(n)});
   const router = useRouter();
+  // A tap before the page is ready would do nothing, so the buttons wait.
+  const hydrated = useHydrated();
   const modal = useRef<HTMLDialogElement>(null);
   const [member, setMember] = useState<Member | Invited>();
   const [command, setCommand] = useState<Command>("invite");
@@ -83,7 +86,7 @@ export function AccountDirectory({data}: {data: Data}) {
       <section className="min-w-0 rounded-3xl border bg-card shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-3 px-5 pt-6 sm:px-7">
           <h2 className="text-2xl font-semibold tracking-tight">{staff ? "Staff accounts" : "Farmer accounts"}</h2>
-          <button className={primary} onClick={()=>show("invite")}><UserPlus aria-hidden className="size-4" />{labels.invite}</button>
+          <button className={primary} disabled={!hydrated} onClick={()=>show("invite")}><UserPlus aria-hidden className="size-4" />{labels.invite}</button>
         </div>
         <form key={list(page)} action={path} method="get" className="grid gap-3 border-b px-5 py-6 sm:grid-cols-[minmax(0,1fr)_10rem_auto] sm:px-7">
           <label className="relative flex min-w-0 items-center">
@@ -108,8 +111,8 @@ export function AccountDirectory({data}: {data: Data}) {
                   <p>{row.recovery && row.state === "waiting" ? "Waiting to reset their sign-in" : invitationStates[row.state]}{row.state === "waiting" && ` · Link works until ${date.format(new Date(row.expires))}`}</p>
                 </div>
                 <div className="flex flex-wrap items-center gap-x-4">
-                  <button className={actionLink} onClick={()=>show("renew",row)}><Link2 className="size-4" />New link</button>
-                  <button className="inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-destructive hover:underline" onClick={()=>show("cancel",row)}><X className="size-4" />Cancel</button>
+                  <button className={actionLink} disabled={!hydrated} onClick={()=>show("renew",row)}><Link2 className="size-4" />New link</button>
+                  <button className="inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-destructive hover:underline" disabled={!hydrated} onClick={()=>show("cancel",row)}><X className="size-4" />Cancel</button>
                 </div>
               </li>
             ))}
@@ -143,12 +146,12 @@ export function AccountDirectory({data}: {data: Data}) {
                   <History className="size-4" />View activity
                 </Link>}
                 {row.id === me ? <Link href="/profile" className={actionLink}>My profile</Link> : <>
-                  <button className={actionLink} onClick={()=>show("edit",row)}><Pencil className="size-4" />Edit</button>
-                  <button className={actionLink} onClick={()=>show(row.banned?"unban":"ban",row)}>
+                  <button className={actionLink} disabled={!hydrated} onClick={()=>show("edit",row)}><Pencil className="size-4" />Edit</button>
+                  <button className={actionLink} disabled={!hydrated} onClick={()=>show(row.banned?"unban":"ban",row)}>
                     <Ban className="size-4" />{row.banned?"Unban":"Ban"}
                   </button>
-                  {staff && !row.banned && <button className={actionLink} onClick={()=>show("recover",row)}><KeyRound className="size-4" />Reset sign-in</button>}
-                  <button className="inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-destructive hover:underline" onClick={()=>show("delete",row)}><Trash2 className="size-4" />Delete</button>
+                  {staff && !row.banned && <button className={actionLink} disabled={!hydrated} onClick={()=>show("recover",row)}><KeyRound className="size-4" />Reset sign-in</button>}
+                  <button className="inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-destructive hover:underline" disabled={!hydrated} onClick={()=>show("delete",row)}><Trash2 className="size-4" />Delete</button>
                 </>}
               </div>
             </li>

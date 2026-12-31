@@ -65,7 +65,7 @@ test("a provider failure keeps the message and offers a retry", async ({ page })
   await page.getByRole("button", { name: /send message/i }).click();
 
   await expect(
-    page.getByText(/your message is saved and will be retried/i)
+    page.getByText(/We’ll try again by about \d{1,2}:00 [ap]m/)
   ).toBeVisible({ timeout: 60_000 });
   await expect(page.getByRole("button", { name: /retry analysis/i })).toBeVisible();
   await page.reload();
@@ -101,6 +101,8 @@ test("empty chat fits the screen and supports a photo-only turn", async ({
     expect(await main.evaluate((el) => el.scrollHeight <= el.clientHeight)).toBe(true);
     await expect(main.getByRole("button", { name: "Photo tips" })).toBeInViewport({ ratio: 1 });
   }
+  // Choosing a file skips the disabled check, so wait until the page is ready.
+  await expect(page.locator("textarea")).toBeEnabled();
   await page
     .locator("input[type=file]")
     .setInputFiles(path.join("e2e", "fixtures", "leaf.png"));

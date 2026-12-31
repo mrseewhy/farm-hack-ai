@@ -46,7 +46,7 @@ Pause without waiting for proof if:
 
 **Resume only when** the cause is known and fixed, a second person has checked it, affected farmers have been dealt with, and the incident record is written. Write what was fixed and who checked it.
 
-After resuming, waiting questions are answered at the next daily retry. A signed-in farmer can press **Retry** sooner. A guest can open their chat for only 24 hours, so a long pause means some guests never see their answer.
+After resuming, waiting questions are answered from the next hourly retry, ten an hour. A farmer or guest can press **Retry analysis** sooner. Retries and alerts run only if `CRON_SECRET` is set in Vercel. A guest can open their chat for only 24 hours, so a long pause means some guests never see their answer.
 
 ## A. Advice may have caused harm
 

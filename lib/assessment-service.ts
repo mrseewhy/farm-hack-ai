@@ -28,12 +28,15 @@ import {
 import { buildGuidanceCitations, formatGuidanceContext, guidanceForDeployment, usableGuidanceArticles } from "@/lib/guidance";
 import { describesSpread } from "@/lib/triage";
 import { turnsForCrop, UNSPECIFIED_CROP } from "@/lib/crops";
-import { reserveUsage, releaseUsage } from "@/lib/assessment-usage";
+import { reserveUsage, releaseUsage, UsageUnavailable } from "@/lib/assessment-usage";
 import { aiEventToRow } from "@/lib/data/ai-event-row";
 import {
   ASSESSMENT_JOB_MAX_ATTEMPTS,
+  GUEST_ACCESS_HOURS,
   isJobExhausted,
+  MANUAL_ATTEMPTS,
   nextRetryAt,
+  RETRY_LANES,
 } from "@/lib/jobs";
 import { readStoredPhoto } from "@/lib/media";
 import { AnswersPaused, answersPaused, requireAnswersRunning } from "@/lib/data/answer-pause";
@@ -568,12 +571,8 @@ type ClaimedJob = {
   max_attempts: number;
 };
 
-/**
- * Claim due jobs atomically. `FOR UPDATE SKIP LOCKED` lets several cron
- * invocations run at once without doing the same assessment twice.
- */
-export async function claimAssessmentJobs(limit = 5): Promise<ClaimedJob[]> {
-  const safeLimit = Math.min(25, Math.max(1, Math.trunc(limit)));
+/** Close jobs that must not be tried again. */
+async function closeFinishedJobs() {
   // Interrupted final attempts must leave running state too.
   await db.execute(sql`
     update assessment_jobs set status = 'dead', completed_at = now(), updated_at = now(),
@@ -581,15 +580,34 @@ export async function claimAssessmentJobs(limit = 5): Promise<ClaimedJob[]> {
     where status = 'running' and updated_at < now() - interval '4 minutes'
       and attempts >= max_attempts
   `);
+  // Nobody can open a guest chat after its access ends, so do not pay for an answer.
+  await db.execute(sql`
+    update assessment_jobs j set status = 'dead', completed_at = now(), updated_at = now(),
+      last_error = 'Guest access ended'
+    from conversations c
+    where c.id = j.conversation_id and j.status = 'queued' and j.user_id like 'guest:%'
+      and c.created_at <= now() - make_interval(hours => ${GUEST_ACCESS_HOURS})
+  `);
+}
+
+/**
+ * Claim one job atomically. `FOR UPDATE SKIP LOCKED` lets several runs and a
+ * guest's own retry happen at once without doing the same assessment twice.
+ * With a conversation, take its waiting job now, even if it is not due yet.
+ */
+async function claimJob(conversationId?: number): Promise<ClaimedJob | undefined> {
+  const ready = conversationId === undefined
+    ? sql`(status = 'queued' AND available_at <= now())
+         OR (status = 'running' AND updated_at < now() - interval '4 minutes'
+             AND attempts < max_attempts)`
+    : sql`conversation_id = ${conversationId} AND status = 'queued' AND attempts < ${MANUAL_ATTEMPTS}`;
   const result = await db.execute(sql`
     WITH claimed AS (
       SELECT id
       FROM assessment_jobs
-      WHERE (status = 'queued' AND available_at <= now())
-         OR (status = 'running' AND updated_at < now() - interval '4 minutes'
-             AND attempts < max_attempts)
-      ORDER BY available_at ASC
-      LIMIT ${safeLimit}
+      WHERE ${ready}
+      ORDER BY available_at ASC, id ASC
+      LIMIT 1
       FOR UPDATE SKIP LOCKED
     )
     UPDATE assessment_jobs job
@@ -606,7 +624,60 @@ export async function claimAssessmentJobs(limit = 5): Promise<ClaimedJob[]> {
       job.max_attempts
   `);
 
-  return result.rows as unknown as ClaimedJob[];
+  return result.rows[0] as unknown as ClaimedJob | undefined;
+}
+
+type JobOutcome = "succeeded" | "retried" | "dead" | "paused" | "busy";
+
+/** Run one claimed job and record how it ended. */
+async function runClaimedJob(job: ClaimedJob): Promise<JobOutcome> {
+  const ownClaim = and(
+    eq(assessmentJobs.id, job.id),
+    eq(assessmentJobs.status, "running"),
+    eq(assessmentJobs.attempts, job.attempts)
+  );
+  const finish = (values: Partial<typeof assessmentJobs.$inferInsert>) =>
+    db.update(assessmentJobs).set({ ...values, updatedAt: new Date() }).where(ownClaim);
+  try {
+    await executeAssessment({
+      userId: job.user_id,
+      conversationId: job.conversation_id,
+      messageId: job.message_id,
+      language: job.language,
+      enqueueOnFailure: false,
+    });
+    await finish({ status: "succeeded", completedAt: new Date(), lastError: null });
+    return "succeeded";
+  } catch (error) {
+    // Neither of these reached the AI, so neither is a failed attempt.
+    if (error instanceof AnswersPaused) {
+      await finish({ status: "queued", attempts: job.attempts - 1, lastError: "paused" });
+      return "paused";
+    }
+    if (error instanceof UsageUnavailable && ["running", "cooldown"].includes(error.message)) {
+      await finish({ status: "queued", attempts: job.attempts - 1, availableAt: new Date(Date.now() + 60_000) });
+      return "busy";
+    }
+    const message = error instanceof ProviderFailure ? error.kind : "Assessment could not complete";
+    const exhausted = isJobExhausted(job.attempts, job.max_attempts);
+    await finish(exhausted
+      ? { status: "dead", lastError: message, completedAt: new Date() }
+      : { status: "queued", availableAt: nextRetryAt(new Date(), job.attempts), lastError: message });
+    console.error(
+      `Assessment retry job ${job.id} failed (attempt ${job.attempts}/${job.max_attempts}): ${message}`
+    );
+    return exhausted ? "dead" : "retried";
+  }
+}
+
+/**
+ * Try the waiting question in one chat now. The caller must already have proved
+ * who owns the chat. It uses the same attempts as the worker, so pressing Retry
+ * cannot add to the total number of AI calls.
+ */
+export async function retryNow(conversationId: number): Promise<JobOutcome> {
+  const job = await claimJob(conversationId);
+  return job ? runClaimedJob(job) : "busy";
 }
 
 export type JobProcessSummary = {
@@ -627,73 +698,24 @@ export async function processAssessmentJobs(
     retried: 0,
     dead: 0,
   };
+  await closeFinishedJobs();
 
-  // Claim only work we are about to start, leaving time for one slow turn.
-  while (summary.processed < Math.min(25, limit) && Date.now() < deadline) {
-    if (await answersPaused()) break;
-    const [job] = await claimAssessmentJobs(1);
-    if (!job) break;
-    const ownClaim = and(
-      eq(assessmentJobs.id, job.id),
-      eq(assessmentJobs.status, "running"),
-      eq(assessmentJobs.attempts, job.attempts)
-    );
-    summary.processed += 1;
-    try {
-      await executeAssessment({
-        userId: job.user_id,
-        conversationId: job.conversation_id,
-        messageId: job.message_id,
-        language: job.language,
-        enqueueOnFailure: false,
-      });
-
-      await db
-        .update(assessmentJobs)
-        .set({
-          status: "succeeded",
-          completedAt: new Date(),
-          updatedAt: new Date(),
-          lastError: null,
-        })
-        .where(ownClaim);
-      summary.succeeded += 1;
-    } catch (error) {
-      if (error instanceof AnswersPaused) {
-        // Paused after the claim. This was not a failed attempt.
-        await db.update(assessmentJobs)
-          .set({ status: "queued", attempts: job.attempts - 1, lastError: "paused", updatedAt: new Date() }).where(ownClaim);
-        break;
-      }
-      const message = error instanceof ProviderFailure ? error.kind : "Assessment could not complete";
-      if (isJobExhausted(job.attempts, job.max_attempts)) {
-        await db
-          .update(assessmentJobs)
-          .set({
-            status: "dead",
-            lastError: message,
-            updatedAt: new Date(),
-            completedAt: new Date(),
-          })
-          .where(ownClaim);
-        summary.dead += 1;
-      } else {
-        await db
-          .update(assessmentJobs)
-          .set({
-            status: "queued",
-            availableAt: nextRetryAt(new Date(), job.attempts),
-            lastError: message,
-            updatedAt: new Date(),
-          })
-          .where(ownClaim);
-        summary.retried += 1;
-      }
-      console.error(
-        `Assessment retry job ${job.id} failed (attempt ${job.attempts}/${job.max_attempts}): ${message}`
-      );
+  // A slow failure takes almost a minute. Several at a time let a full batch
+  // finish inside one run. Claim only work we are about to start.
+  let left = Math.min(25, limit);
+  const lane = async () => {
+    while (left > 0 && Date.now() < deadline) {
+      left -= 1;
+      if (await answersPaused()) return;
+      const job = await claimJob();
+      if (!job) return;
+      summary.processed += 1;
+      const outcome = await runClaimedJob(job);
+      if (outcome === "paused") return;
+      summary[outcome === "busy" ? "retried" : outcome] += 1;
     }
-  }
+  };
+  await Promise.all(Array.from({ length: RETRY_LANES }, lane));
 
   return summary;
 }

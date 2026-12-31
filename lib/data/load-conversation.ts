@@ -1,6 +1,7 @@
 import { db, conversations, messages, messageImages, assessments, assessmentJobs } from "@/lib/data/dal";
 import { answerBasis } from "@/lib/answer-basis";
 import { approved, correction, noticeId, noticeRead, permission, hiddenReply, withdrawn, redactReply } from "@/lib/review-policy";
+import { retryStatus } from "@/lib/data/retry-status";
 import { getTableColumns, sql, eq, and, inArray } from "drizzle-orm";
 
 // Internal only. The caller must derive the owner from the session or guest receipt.
@@ -69,9 +70,11 @@ export async function loadConversation(ownerId: string, conversationId: number) 
     }
   }
 
+  const retries = await retryStatus(conversationId);
   const messagesWithImages = conversationMessages.map((message) => ({
     ...redactReply(message),
     images: imagesByMessage.get(message.id) ?? [],
+    retry: retries.get(message.id) ?? null,
   }));
 
   const assessmentsList = await db

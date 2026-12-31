@@ -27,6 +27,7 @@ export default async function ChatPage() {
       <ChatScreen
         key={chat.id}
         guest="answered"
+        guestClosesAt={guest.closesAt}
         answersPaused={paused}
         initialLanguage={chat.language as Language}
         initialConversation={{ ...chat, userId: "", messages: chat.messages as Message[] }}

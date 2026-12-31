@@ -8,6 +8,7 @@
 // a scheduler, or a provider account.
 
 import test from "node:test";
+import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 
 import {
@@ -19,11 +20,15 @@ import {
 } from "../lib/cost.ts";
 import {
   ASSESSMENT_JOB_MAX_ATTEMPTS,
+  GUEST_ACCESS_HOURS,
   isJobExhausted,
   nextRetryAt,
+  nextTryBy,
+  RETRY_BATCH,
   retryDelayMs,
   safeJobError,
 } from "../lib/jobs.ts";
+import { lagosTime } from "../lib/clock.ts";
 import {
   ALERT_COOLDOWN_MINUTES,
   buildAlertWebhookPayload,
@@ -94,20 +99,61 @@ test("cost: tiny costs stay visible instead of rounding to $0.00", () => {
 });
 
 test("jobs: backoff grows, caps, and tolerates garbage attempt counts", () => {
-  assert.equal(retryDelayMs(1), 60_000);
-  assert.equal(retryDelayMs(2), 300_000);
+  assert.equal(retryDelayMs(1), 30 * 60_000);
+  assert.equal(retryDelayMs(2), 2 * 60 * 60_000);
   assert.equal(retryDelayMs(99), 6 * 60 * 60_000);
-  assert.equal(retryDelayMs(0), 60_000);
+  assert.equal(retryDelayMs(0), 30 * 60_000);
 });
 
 test("jobs: retry timing and exhaustion follow the configured maximum", () => {
   const now = new Date("2026-11-07T10:00:00.000Z");
-  assert.equal(
-    nextRetryAt(now, 1).toISOString(),
-    "2026-11-07T10:01:00.000Z"
-  );
+  assert.equal(nextRetryAt(now, 1).toISOString(), "2026-11-07T10:30:00.000Z");
   assert.equal(isJobExhausted(ASSESSMENT_JOB_MAX_ATTEMPTS, ASSESSMENT_JOB_MAX_ATTEMPTS), true);
   assert.equal(isJobExhausted(1, ASSESSMENT_JOB_MAX_ATTEMPTS), false);
+});
+
+test("jobs: the worker runs every hour, and never more than once a day per schedule", () => {
+  const { crons } = JSON.parse(readFileSync(new URL("../vercel.json", import.meta.url), "utf8"));
+  const runs = crons.filter(({ path }) => path === "/api/cron/retry-assessments").map(({ schedule }) => schedule);
+  assert.deepEqual(runs, Array.from({ length: 24 }, (_, hour) => `0 ${hour} * * *`));
+  for (const { schedule } of crons) assert.match(schedule, /^\d+ \d+ \* \* \*$/);
+});
+
+test("jobs: every attempt fits in a guest's access, at any minute the host picks", () => {
+  const hour = 60 * 60_000;
+  const start = Date.parse("2026-11-07T10:00:00.000Z");
+  for (let round = 0; round < 2000; round += 1) {
+    // One run in each hour. Half the rounds use only the first and last minute.
+    const minute = round % 2 ? Math.random : () => (Math.random() < 0.5 ? 0 : 59.9 / 60);
+    const runs = Array.from({ length: 40 }, (_, h) => start + (h + minute()) * hour);
+    const asked = start + Math.random() * hour;
+    let due = asked;
+    for (let attempt = 1; attempt <= ASSESSMENT_JOB_MAX_ATTEMPTS; attempt += 1) {
+      const run = runs.find((time) => time >= due);
+      assert.ok(run <= nextTryBy(new Date(due), new Date(asked), 0).getTime(), "later than the time shown");
+      if (attempt === 1) assert.ok(run - asked <= 2 * hour);
+      assert.ok(run - asked < GUEST_ACCESS_HOURS * hour);
+      due = nextRetryAt(new Date(run), attempt).getTime();
+    }
+  }
+});
+
+test("jobs: a full batch ahead adds an hour to the time shown", () => {
+  const now = new Date("2026-11-07T10:20:00.000Z");
+  const by = (ahead) => nextTryBy(now, now, ahead).toISOString().slice(11, 16);
+  assert.deepEqual([0, RETRY_BATCH - 1, RETRY_BATCH, 2 * RETRY_BATCH].map(by), ["12:00", "12:00", "13:00", "14:00"]);
+  assert.equal(nextTryBy(new Date("2026-11-07T14:10:00.000Z"), now, 0).toISOString().slice(11, 16), "16:00");
+  assert.equal(nextTryBy(new Date("2026-11-07T01:00:00.000Z"), now, 0).toISOString().slice(11, 16), "12:00");
+});
+
+test("clock: times are shown in Nigeria, and say when they are tomorrow", () => {
+  const show = (time, now = "2026-11-07T10:00:00Z") => lagosTime(new Date(time), "tomorrow", new Date(now));
+  assert.equal(show("2026-11-07T10:05:00Z"), "11:05 am");
+  assert.equal(show("2026-11-07T11:00:00Z"), "12:00 pm");
+  assert.equal(show("2026-11-07T12:30:00Z"), "1:30 pm");
+  assert.equal(show("2026-11-07T23:00:00Z"), "12:00 am tomorrow");
+  assert.equal(show("2026-11-08T09:59:00Z"), "10:59 am tomorrow");
+  assert.equal(show("2026-11-08T09:59:00Z", "2026-11-07T23:30:00Z"), "10:59 am");
 });
 
 test("jobs: provider errors are bounded before storage", () => {

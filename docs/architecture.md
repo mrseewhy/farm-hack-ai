@@ -131,7 +131,7 @@ Deletions cascade: removing a conversation removes its messages, assessments, an
 
 | Concern | Implementation |
 | --- | --- |
-| Scheduled retries | `/api/cron/retry-assessments` claims `assessment_jobs` with `FOR UPDATE SKIP LOCKED` and uses bounded backoff; exhausted jobs become dead and raise an alert. |
+| Scheduled retries | `/api/cron/retry-assessments` runs hourly, claims `assessment_jobs` with `FOR UPDATE SKIP LOCKED`, works on three at a time and uses backoff that fits a guest's 24 hours; exhausted jobs become dead and raise an alert. |
 | Alerting | `/api/cron/health` evaluates error rate, p95 latency, quota failures, degraded rate, server-error spikes, queue depth and stalled jobs over one-hour and 25-hour windows, with a 30-minute per-alert cooldown, then delivers to a webhook and/or email. |
 | Error tracking | `instrumentation.ts` records a bounded message, route shape, digest, and stack hash. No request body or cookie is stored. |
 | Cost/percentiles | `ai_events` carries provider tokens and estimated micro-USD; the admin summary computes p50/p95 and cost per assessment in SQL. |

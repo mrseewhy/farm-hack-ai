@@ -17,6 +17,7 @@ import { guidanceChanges, publicationWarnings } from "@/lib/guidance";
 import { t } from "@/lib/i18n";
 import { safeErrorMessage } from "@/lib/errors";
 import { AdminShell } from "@/components/app/admin-shell";
+import { useHydrated } from "@/lib/use-hydrated";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -138,7 +139,10 @@ function Changes({ before, after }: { before: Article; after: Article }) {
 
 export function GuidanceLibrary({ articles, people }: { articles: Article[]; people: Array<{ id: string; name: string; role: string }> }) {
   const [error, setError] = useState("");
-  const [saving, setSaving] = useState(false);
+  const [busy, setSaving] = useState(false);
+  // A tap before the page is ready would do nothing, so the buttons wait.
+  const hydrated = useHydrated();
+  const saving = busy || !hydrated;
   const entries = groupRevisions(articles);
 
   // Each dialog keeps the revisions it was opened with. If someone else changes

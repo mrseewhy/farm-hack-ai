@@ -57,7 +57,7 @@ export function AnswerPause({ pause, admin }: {
         <h2 className="flex items-center gap-2 text-xl font-semibold text-destructive"><CirclePause aria-hidden className="size-5" /> AI answers are paused</h2>
         <p className="mt-1 text-sm text-muted-foreground">{pause.by} · {pause.at}</p>
         <p className="mt-2 text-sm leading-6 break-words whitespace-pre-wrap">{pause.reason}</p>
-        <p className="mt-2 text-sm leading-6">Questions already sent are kept. They are answered after you resume, starting with the next daily retry.</p>
+        <p className="mt-2 text-sm leading-6">Questions already sent are kept. They are answered after you resume, starting with the next hourly retry.</p>
       </div>
       {admin ? form : <p className="text-sm font-semibold">Only an administrator can resume answers.</p>}
     </section>

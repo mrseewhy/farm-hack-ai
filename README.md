@@ -190,19 +190,29 @@ also passed. Hosted CI and live provider delivery were outside this run.
 
 | Route | Schedule | Purpose |
 | --- | --- | --- |
-| `/api/cron/retry-assessments` | daily at 02:00 UTC | Retry queued assessments (10 per run) |
+| `/api/cron/retry-assessments` | every hour (24 daily entries) | Retry queued assessments (10 per run, 3 at a time) |
 | `/api/cron/retention` | daily at 03:00 UTC | Enforce retention |
 | `/api/cron/health` | daily at 04:00 UTC | Evaluate thresholds and deliver alerts |
 
 All three require `Authorization: Bearer $CRON_SECRET`; without the secret they
 return 503 rather than exposing destructive work. Vercel sends that header when
-`CRON_SECRET` is set on the project. These are daily schedules because Vercel's
-Hobby plan rejects any cron expression that runs more than once per day; Hobby
-also fires a job anywhere within its scheduled hour, in UTC. Each retry invocation claims one job at a time and stops starting new work after
-195 seconds or ten jobs. A backlog can take several daily runs to drain. The
-worker recovers interrupted claims after four minutes. Farmers can reopen a
-queued message and retry manually. A scheduler with more frequent invocations
-can use the same protected endpoints.
+`CRON_SECRET` is set on the project. **Without it nothing is retried, expired data
+is not deleted and no alert is sent.** The app then shows no retry time.
+
+Vercel's Hobby plan rejects a schedule that runs more than once a day, but allows
+100 per project, so there is one retry entry for each hour. Hobby starts each at any
+minute of its hour, never retries a missed run, and may deliver one twice, which the
+row locks make safe.
+
+**Response window.** The first automatic try starts within two hours. Every further
+ten waiting questions add an hour. A question gets five tries (then 30 minutes, 2, 4
+and 6 hours apart), all inside the 24 hours a guest can open their chat. If the AI is
+down longer than about 12 hours, a question can run out of tries. A guest may press
+**Retry analysis** for up to three of the five. Jobs for closed guest chats are not run.
+
+**Budget.** 24 short runs a day. Each wakes the database for about five minutes, or
+roughly 15 of the 100 compute hours Neon's free plan gives a project each month
+(0.25 CU, checked 31 December 2026). An interrupted claim recovers after four minutes.
 
 ## Architecture
 

@@ -13,7 +13,8 @@ import { guestCookie, guestOwner, guestReceipt } from "@/lib/data/guest";
 import { savePrompt } from "@/lib/data/prompt";
 import { answersPaused } from "@/lib/data/answer-pause";
 import { storePhoto } from "@/lib/data/store-photo";
-import { executeAssessment } from "@/lib/assessment-service";
+import { GUEST_ACCESS_HOURS } from "@/lib/jobs";
+import { executeAssessment, retryNow } from "@/lib/assessment-service";
 
 export async function askGuest(form: FormData) {
   const request = await headers();
@@ -67,7 +68,7 @@ export async function askGuest(form: FormData) {
 
   (await cookies()).set(guestCookie, token, {
     httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production",
-    path: "/", maxAge: 24 * 60 * 60,
+    path: "/", maxAge: GUEST_ACCESS_HOURS * 60 * 60,
   });
   // Use the same safeguards, guidance, media, review and retry queue as a farmer.
   try {
@@ -76,4 +77,12 @@ export async function askGuest(form: FormData) {
     console.error("Guest assessment could not finish");
   }
   redirect("/chat", RedirectType.replace);
+}
+
+/** Try this browser's own waiting question again. The private receipt decides which chat. */
+export async function retryGuest(): Promise<"done" | "failed" | "wait"> {
+  const receipt = await guestReceipt();
+  if (!receipt) return "done";
+  const outcome = await retryNow(receipt.id);
+  return outcome === "succeeded" || outcome === "paused" ? "done" : outcome === "busy" ? "wait" : "failed";
 }

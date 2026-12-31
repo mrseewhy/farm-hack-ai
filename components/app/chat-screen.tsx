@@ -56,7 +56,8 @@ import {
   recordFollowUp,
   getFollowUpReminders,
 } from "@/lib/data/actions";
-import { askGuest } from "@/lib/data/actions/guest";
+import { askGuest, retryGuest } from "@/lib/data/actions/guest";
+import { lagosTime } from "@/lib/clock";
 import { cn } from "@/lib/utils";
 
 export type Message = {
@@ -82,6 +83,7 @@ export type Message = {
   /** Null when there is no answer to report. */
   reported?: boolean | null;
   jobStatus?: string | null;
+  retry?: { nextTryAt: Date | null; canTryNow: boolean } | null;
   assessment?: {
     observedSigns: string[];
     possibleCauses: string[];
@@ -154,6 +156,7 @@ type Reminder = {
 export function ChatScreen({
   guest,
   guestRetentionDays,
+  guestClosesAt,
   name = "",
   initialLanguage,
   conversationId,
@@ -166,6 +169,7 @@ export function ChatScreen({
   answersPaused?: boolean;
   name?: string;
   guestRetentionDays?: number;
+  guestClosesAt?: Date;
   guest?: "ready" | "answered" | "used" | "unavailable";
   initialLanguage: Language | null | undefined;
   conversationId?: number;
@@ -599,6 +603,22 @@ export function ChatScreen({
     }
   }
 
+  async function retryAsGuest() {
+    setSending(true);
+    setProgress("analyzing");
+    setError(null);
+    try {
+      const result = await retryGuest();
+      if (result !== "done") setError(t(result === "wait" ? "retryLater" : "retryFailed", language));
+      router.refresh();
+    } catch {
+      setError(t("retryFailed", language));
+    } finally {
+      setSending(false);
+      setProgress("");
+    }
+  }
+
   async function handleDeleteConversation(id: number) {
     if (!window.confirm(t("deleteConfirm", language))) return;
     try {
@@ -744,15 +764,19 @@ export function ChatScreen({
             ) : !message.assessment && message.content}
             {message.role === "user" && message.jobStatus && message.jobStatus !== "succeeded" && (
               <div role="status" className="mt-2 border-t border-current/25 pt-2">
-                <p>{t(message.jobStatus === "queued" ? (guest ? "guestQueued" : "assessmentQueued") :
+                <p>{t(message.jobStatus === "queued" ? (message.retry?.nextTryAt ? "queuedUntil" : "queuedWaiting") :
                   message.jobStatus === "cooldown" ? "retryLater" :
                   message.jobStatus === "running" ? "analyzing" :
                   message.jobStatus === "policy" ? "policyNeeded" :
-                  message.jobStatus === "limited" ? "limitReached" : "errorAssessmentFailed", language)}</p>
-                {!guest && message.jobStatus !== "running" && (
+                  message.jobStatus === "limited" ? "limitReached" : guest ? "guestFailed" : "errorAssessmentFailed", language)
+                  .replace("{time}", message.retry?.nextTryAt ? lagosTime(message.retry.nextTryAt, t("tomorrow", language)) : "")}</p>
+                {guest && message.jobStatus === "queued" && guestClosesAt && (
+                  <p className="mt-2">{t("guestOpenUntil", language).replace("{time}", lagosTime(guestClosesAt, t("tomorrow", language)))}</p>
+                )}
+                {(guest ? message.jobStatus === "queued" && message.retry?.canTryNow : message.jobStatus !== "running") && (
                   <Button size="sm" variant="secondary" className="mt-2"
-                    onClick={() => assessMessage(message.conversationId, message.id)}
-                    disabled={sending}>
+                    onClick={() => guest ? retryAsGuest() : assessMessage(message.conversationId, message.id)}
+                    disabled={!hydrated || sending}>
                     <RefreshCw className="size-3.5" />{t("retry", language)}
                   </Button>
                 )}
