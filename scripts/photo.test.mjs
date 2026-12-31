@@ -8,6 +8,9 @@ import sharp from "sharp";
 import { cleanPhoto, PHOTO_MAX_PIXELS, UnreadablePhotoError } from "@/lib/clean-photo";
 import { storeCropImage } from "@/lib/media";
 
+// GitHub runs these with E2E_MODE on, which would write to a local folder instead.
+delete process.env.E2E_MODE;
+
 const PRIVATE = ["SECRET-PHONE", "SECRET-OWNER", "SECRET-XMP", "SECRET-TRAILER", "2026:12:31", "GPS"];
 const picture = (width, height) => sharp({ create: { width, height, channels: 3, background: "#2a7" } });
 /** The left half red and the right half blue, so a turn or a flip shows. */
