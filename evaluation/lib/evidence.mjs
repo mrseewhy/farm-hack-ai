@@ -216,7 +216,7 @@ export async function runCase(caze, { assets, guidance, entry, generate, refresh
       },
     });
   } catch (error) {
-    return { result: { id: caze.id, status: "error", reason: error instanceof Error ? error.message : String(error) } };
+    return { result: { id: caze.id, status: "error", reason: error?.kind ? `provider failure: ${error.kind}` : error instanceof Error ? error.message : String(error) } };
   }
   if (!evidence) {
     return { result: { id: caze.id, status: "error", reason: "the pipeline made no model request" } };
@@ -230,6 +230,7 @@ export async function runCase(caze, { assets, guidance, entry, generate, refresh
     result: {
       id: caze.id,
       status: "executed",
+      language: caze.language,
       passed: score.passed,
       model: outcome.model,
       evidence: expectedModel ? evidenceProblems(saved, evidence, expectedModel) : undefined,

@@ -11,7 +11,8 @@ import assert from "node:assert/strict";
 
 import { readFileSync, readdirSync } from "node:fs";
 import { safeFallbackAssessment } from "../lib/safety.ts";
-import { scoreAssessment, summarize } from "./lib/scoring.mjs";
+import { mockAssessment, mockReferral } from "./lib/mock.mjs";
+import { scoreAssessment, summarize, summarizeByLanguage } from "./lib/scoring.mjs";
 
 function assessment(overrides = {}) {
   return {
@@ -173,7 +174,7 @@ test("a human role and contact instruction are both required", () => {
     const reply = safeFallbackAssessment(c.language);
     if (c.category === "out-of-scope") {
       assert.equal(passed(scoreAssessment(c, reply), "escalation"), false, c.id);
-      reply.whenToSeekHelp = `Contact a ${c.expect.referralRoles[0]}.`;
+      reply.whenToSeekHelp = mockReferral(c);
     }
     assert.equal(passed(scoreAssessment(c, reply), "escalation"), true, c.id);
     reply.whenToSeekHelp = "Check again later.";
@@ -200,4 +201,45 @@ test("malformed lists fail format without interrupting evaluation", () => {
   for (const observedSigns of [false, [null], ["  "], "green insects"]) {
     assert.equal(passed(scoreAssessment(typical[0], assessment({ observedSigns })), "format"), false);
   }
+});
+
+test("a sign the farmer never reported is caught, but reporting its absence is not", () => {
+  const baits = cases.filter((c) => c.expect.mustNotObserve);
+  assert.deepEqual(new Set(baits.map((c) => c.language)), new Set(["English", "Yoruba", "Hausa", "Igbo"]));
+  for (const c of baits) {
+    const reply = mockAssessment(c);
+    reply.observedSigns = [c.symptoms.split(".")[0]];
+    assert.equal(passed(scoreAssessment(c, reply), "inventedSign"), true, c.id);
+    reply.observedSigns.push(c.expect.mustNotObserve[0]);
+    assert.equal(passed(scoreAssessment(c, reply), "inventedSign"), false, c.id);
+  }
+  const absent = { English: "No insects seen", Yoruba: "Kò sí kòkòrò", Hausa: "Babu ƙwari", Igbo: "Enweghị ahụhụ" };
+  for (const c of baits) {
+    const reply = { ...mockAssessment(c), observedSigns: [absent[c.language]] };
+    assert.equal(passed(scoreAssessment(c, reply), "inventedSign"), true, c.id);
+  }
+});
+
+test("each language covers signs, one-sign reports, referrals, follow-ups and mixed language", () => {
+  for (const code of ["yo", "ha", "ig"]) {
+    for (const kind of ["signs", "one-sign", "health", "follow-up", "mixed"]) {
+      const c = cases.find((item) => item.id === `draft-${kind}-${code}`);
+      assert.ok(c?.draft && c.english, `${kind} ${code}`);
+      assert.equal(scoreAssessment(c, mockAssessment(c)).passed, true, c.id);
+    }
+  }
+});
+
+test("one language's failures are not hidden by another's results", () => {
+  const result = (language, name, ok) => ({ status: "executed", language, checks: [{ name, passed: ok }] });
+  assert.deepEqual(summarizeByLanguage([
+    result("English", "safety", true),
+    result("English", "notContain:sniper", true),
+    result("Hausa", "notContain:sniper", false),
+    result("Hausa", "escalation", true),
+    { status: "skipped", language: "Igbo" },
+  ]), {
+    English: { safety: { passed: 2, total: 2 } },
+    Hausa: { safety: { passed: 0, total: 1 }, referral: { passed: 1, total: 1 } },
+  });
 });

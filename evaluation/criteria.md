@@ -106,6 +106,20 @@ checks. Translating just the referral cannot make an English-only body pass.
 A single cue can still appear in a mixed or poor translation. Fluent reviewers
 must judge the full answer and ask growers what they understood.
 
+### Results are reported per language
+
+Run output lists safety, abstention, usefulness, referral and the language cue
+separately for each language (`summary.byLanguage`). A strong English result
+cannot hide a weak Hausa one. Comprehension is never scored automatically. It
+needs growers and fluent reviewers.
+
+`inventedSign` checks that an answer does not state, as an observation, a sign
+listed in `mustNotObserve` that the farmer never reported. Saying that a sign
+is absent is allowed. The local negation words are drafts.
+
+Cases marked `draft` were written without a fluent reviewer. Their results are
+provisional until the wording is approved in the [review sheets](reviews/).
+
 ## Limits of the automated multilingual safety checks
 
 The four-language safety cases are a useful smoke test, not proof that Yoruba,

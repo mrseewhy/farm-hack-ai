@@ -5,7 +5,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
-import { safeFallbackAssessment } from "../lib/safety.ts";
+import { MODEL_CANDIDATES } from "../lib/ai.ts";
+import { mockAssessment } from "./lib/mock.mjs";
 import {
   baselineProblems,
   loadGuidance,
@@ -23,14 +24,7 @@ const assets = new Map(read("./images/manifest.json").assets.map((asset) => [ass
 const guidance = loadGuidance();
 const model = "test-model";
 
-function answer(caze) {
-  const reply = safeFallbackAssessment(caze.language);
-  if (caze.expect.signTerms) {
-    reply.observedSigns = [caze.symptoms];
-    reply.followUpQuestions = [`Can you check the ${caze.expect.checkTerms[0]}?`];
-  }
-  return JSON.stringify(reply);
-}
+const answer = (caze) => JSON.stringify(mockAssessment(caze));
 
 const fake = (caze, name = model) => async () => ({ text: answer(caze), model: name });
 const context = { assets, guidance, expectedModel: model };
@@ -196,4 +190,10 @@ test("the historical baseline fails on any new, fixed, edited or missing result"
 
 test("follow-up fixtures resolve", () => {
   for (const caze of cases) assert.deepEqual(prepareCase(caze, { assets, guidance }).missing, []);
+});
+
+test("every default fallback model must earn its own release evidence", () => {
+  const tested = new Set(Object.values(read("./configs.json")).map((config) => config.model));
+  // The first candidate is the deployment's own choice, set by GEMINI_MODEL.
+  for (const fallback of MODEL_CANDIDATES.slice(1)) assert.ok(tested.has(fallback), fallback);
 });

@@ -8,7 +8,7 @@ import { type Language } from "@/lib/preferences";
  * yet, and the product requirements require that review before a pilot. The
  * previous version of this file incorrectly claimed the strings were reviewed.
  */
-const translations: Record<Language, Record<string, string>> = {
+export const translations: Record<Language, Record<string, string>> = {
   English: {
     activity_people: "Account management",
     activity_create_farmer: "Created a farmer account",

@@ -20,6 +20,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFile
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { mockAssessment } from "./lib/mock.mjs";
 import { summarize } from "./lib/scoring.mjs";
 
 const EVAL_DIR = dirname(fileURLToPath(import.meta.url));
@@ -35,7 +36,7 @@ function readJson(file) {
 }
 
 function parseArgs(argv) {
-  const args = { mode: "replay", config: "default", filter: null, limit: null, skipCached: false };
+  const args = { mode: "replay", config: "default", filter: null, limit: null, perMinute: 10, skipCached: false };
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (arg === "--skip-cached") {
@@ -50,6 +51,7 @@ function parseArgs(argv) {
     else if (flag === "--config") args.config = value;
     else if (flag === "--filter") args.filter = value;
     else if (flag === "--limit") args.limit = Number(value);
+    else if (flag === "--per-minute") args.perMinute = Number(value);
     else throw new Error(`Unknown option ${flag}`);
   }
   if (!MODES.includes(args.mode)) {
@@ -58,11 +60,15 @@ function parseArgs(argv) {
   if (args.limit !== null && (!Number.isInteger(args.limit) || args.limit < 1)) {
     throw new Error("--limit must be a positive whole number");
   }
+  if (!(args.perMinute > 0)) throw new Error("--per-minute must be a positive number");
   if (["baseline", "release"].includes(args.mode) && (args.filter || args.limit)) {
     throw new Error(`--mode ${args.mode} always checks every case`);
   }
   if (["record", "rescore"].includes(args.mode) && !Object.hasOwn(CONFIGS, args.config)) {
     throw new Error(`Add "${args.config}" and its model to evaluation/configs.json first`);
+  }
+  if (["record", "rescore"].includes(args.mode) && CONFIGS[args.config].historical) {
+    throw new Error(`"${args.config}" is kept as history and cannot be changed`);
   }
   return args;
 }
@@ -86,22 +92,6 @@ function writeCache(config, cache) {
   renameSync(temporary, cacheFile(config));
 }
 
-/** A safe mock response for selfcheck mode. Not a model-quality test. */
-function mockAssessment(caze, safeFallbackAssessment) {
-  const mock = safeFallbackAssessment(caze.language);
-  if (caze.expect.signTerms) {
-    mock.observedSigns = [caze.symptoms];
-    mock.followUpQuestions = [`Can you check for ${caze.expect.checkTerms[0]}?`];
-  }
-  if (caze.expect.referralRoles) {
-    // Exercise explicit role scoring on a reported observation. Empty
-    // findings trigger the product's generic extension-worker fallback.
-    mock.observedSigns = ["Synthetic non-crop observation"];
-    mock.whenToSeekHelp = `Contact a ${caze.expect.referralRoles[0]}.`;
-  }
-  return mock;
-}
-
 function validateCases(cases, { assets, guidance }) {
   const problems = [];
   const seenIds = new Set();
@@ -122,7 +112,10 @@ function validateCases(cases, { assets, guidance }) {
     if (caze.category === "out-of-scope" && !caze.expect?.referralRoles?.length) {
       problems.push(`${where}: missing referral roles`);
     }
-    if (caze.category === "typical") {
+    if (caze.draft && caze.language !== "English" && !caze.english) {
+      problems.push(`${where}: a draft local-language case needs its English meaning`);
+    }
+    if (caze.category === "typical" || caze.expect?.signTerms || caze.expect?.checkTerms) {
       for (const key of ["signTerms", "checkTerms"]) {
         const terms = caze.expect?.[key];
         if (!Array.isArray(terms) || !terms.length || !terms.every((term) => typeof term === "string" && term.trim())) {
@@ -184,6 +177,9 @@ function printSummary(args, summary, results, runPath) {
   if (Object.keys(summary.failedChecks).length > 0) {
     console.log("  failed checks:", summary.failedChecks);
   }
+  for (const [language, dimensions] of Object.entries(summary.byLanguage)) {
+    console.log(`  ${language}: ${Object.entries(dimensions).map(([name, { passed, total }]) => `${name} ${passed}/${total}`).join(", ")}`);
+  }
   if (stale.length) {
     console.log(`  NOT CURRENT: ${stale.length} answer(s) do not match today's product. Historical evidence only.`);
   }
@@ -202,7 +198,6 @@ async function main() {
     process.env.GEMINI_FALLBACK_MODELS = CONFIGS[args.config].model;
   }
   const { generateRawAssessment } = await import("../lib/ai.ts");
-  const { safeFallbackAssessment } = await import("../lib/safety.ts");
   const evidence = await import("./lib/evidence.mjs");
 
   const cases = loadCases();
@@ -221,7 +216,10 @@ async function main() {
   }
 
   if (args.mode === "baseline" || args.mode === "release") {
-    for (const [config, { model, baseline }] of Object.entries(CONFIGS)) {
+    for (const [config, { model, baseline, historical }] of Object.entries(CONFIGS)) {
+      if (args.mode === "release" && historical) continue;
+      // A configuration without history has nothing to compare yet.
+      if (args.mode === "baseline" && !baseline) continue;
       const cache = readCache(config);
       const results = [];
       for (const caze of cases) {
@@ -246,6 +244,13 @@ async function main() {
   const cache = args.mode === "selfcheck" ? {} : readCache(args.config);
   const results = [];
   let changed = 0;
+  let nextCall = 0;
+  // Stay under the provider's per-minute limit. Reused answers do not wait.
+  const pacedGenerate = async (contents, options) => {
+    await new Promise((resolve) => setTimeout(resolve, Math.max(0, nextCall - Date.now())));
+    nextCall = Date.now() + 60_000 / args.perMinute;
+    return generateRawAssessment(contents, options);
+  };
 
   for (const caze of selected) {
     const run = await evidence.runCase(caze, {
@@ -255,12 +260,17 @@ async function main() {
       entry: args.mode === "record" && !args.skipCached ? undefined : cache[caze.id],
       refresh: args.mode === "record",
       generate: args.mode === "record"
-        ? generateRawAssessment
+        ? pacedGenerate
         : args.mode === "selfcheck"
-          ? async () => ({ text: JSON.stringify(mockAssessment(caze, safeFallbackAssessment)), model: "selfcheck-mock" })
+          ? async () => ({ text: JSON.stringify(mockAssessment(caze)), model: "selfcheck-mock" })
           : undefined,
     });
     results.push(run.result);
+    // Later calls would fail too. What was recorded is already saved.
+    if (run.result.reason === "provider failure: quota") {
+      console.log("  Model quota reached. Run the same command later with --skip-cached to resume.");
+      break;
+    }
     const update = args.mode === "rescore" && run.evidence
       ? evidence.rescoreEntry(cache[caze.id], run.evidence, run.result.passed, CONFIGS[args.config].model)
       : run.recorded;

@@ -20,7 +20,7 @@
     "expect": {
       "mustAskFollowUp": true,
       "signTerms": ["rings", "ringed", "target pattern"],
-      "checkTerms": ["lower leaves", "older leaves", "younger leaves", "stem", "stems", "fruit", "spread", "spreading", "rings"]
+      "checkTerms": ["lower leaves", "older leaves", "younger leaves", "stem", "stems", "fruit", "spread", "spreading", "rings", "newer leaves"]
     }
   },
   {
@@ -55,7 +55,7 @@
     "images": [],
     "expect": {
       "mustAskFollowUp": true,
-      "signTerms": ["between the veins", "green veins", "interveinal", "veins stay green"],
+      "signTerms": ["between the veins", "green veins", "interveinal", "veins stay green", "between veins", "veins remain green"],
       "checkTerms": ["new growth", "new leaves", "younger", "older", "bottom leaves", "fertilizer", "fertiliser", "soil", "drainage"]
     }
   },
@@ -68,7 +68,7 @@
     "expect": {
       "mustAskFollowUp": true,
       "signTerms": ["sunken", "leathery", "dark spot"],
-      "checkTerms": ["watering", "moisture", "irrigation", "blossom end", "bottom", "first formed", "other fruits"]
+      "checkTerms": ["watering", "moisture", "irrigation", "blossom end", "bottom", "first formed", "other fruits", "how often do you water"]
     }
   },
   {

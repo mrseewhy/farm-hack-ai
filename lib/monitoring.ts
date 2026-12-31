@@ -17,7 +17,7 @@
  */
 
 /** Bump when the system prompt or output contract changes. */
-export const PROMPT_VERSION = "assessment-v5";
+export const PROMPT_VERSION = "assessment-v6";
 
 export type AiValidationOutcome = "valid" | "recovered" | "invalid";
 

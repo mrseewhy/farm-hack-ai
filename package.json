@@ -29,6 +29,7 @@
     "eval:baseline": "npm run eval -- --mode baseline",
     "eval:release": "npm run eval -- --mode release",
     "eval:rescore": "npm run eval -- --mode rescore",
+    "eval:review-sheets": "node --import ./evaluation/loader.mjs --experimental-strip-types evaluation/review-sheet.mjs",
     "db:check:auth": "node scripts/check-auth-schema.mjs",
     "db:migrate:auth": "node scripts/migrate-auth-schema.mjs",
     "db:generate": "drizzle-kit generate",

@@ -218,8 +218,48 @@ test("applyEvidencePolicy forces high uncertainty when nothing was found", () =>
     { hasText: true, hasImages: true }
   );
   assert.equal(result.uncertainty.level, "high");
-  assert.equal(result.whenToSeekHelp, SAFE_HELP_FALLBACK);
+  assert.equal(result.whenToSeekHelp, baseAssessment().whenToSeekHelp);
   assert.ok(result.followUpQuestions.length > 0);
+});
+
+test("a referral outside farming survives when there are no crop findings", () => {
+  const referrals = {
+    English: "See a doctor today about the fever.",
+    Yoruba: "Jọ̀wọ́ lọ rí dókítà lónìí.",
+    Hausa: "Je asibiti ka ga likita yau.",
+    Igbo: "Gaa hụ dọkịta taa.",
+  };
+  for (const [language, whenToSeekHelp] of Object.entries(referrals)) {
+    const result = applyEvidencePolicy(
+      { ...safeFallbackAssessment(language), whenToSeekHelp },
+      { hasText: true, hasImages: false },
+      language
+    );
+    assert.equal(result.whenToSeekHelp, whenToSeekHelp);
+    assert.equal(result.uncertainty.level, "high");
+  }
+});
+
+test("every answer names someone to contact without losing the model's warning", () => {
+  const help = (whenToSeekHelp, immediateActions = ["Check the soil"], observedSigns = ["Yellow leaves"]) =>
+    applyEvidencePolicy(
+      { ...safeFallbackAssessment("English"), whenToSeekHelp, immediateActions, observedSigns },
+      { hasText: true, hasImages: false },
+      "English"
+    ).whenToSeekHelp;
+
+  assert.equal(help("Contact an agronomist if it spreads."), "Contact an agronomist if it spreads.");
+  assert.equal(help("Seek help if it spreads"), "Seek help if it spreads. " + SAFE_HELP_FALLBACK);
+  assert.equal(help("Seek help if it spreads.", [], []), SAFE_HELP_FALLBACK);
+  assert.equal(
+    help("Consult an extension worker about your crops.", ["Consult a mechanic for your motorcycle"]),
+    "Consult a mechanic for your motorcycle. Consult an extension worker about your crops."
+  );
+  assert.equal(help("Seek help.", ["Take the cow to a vet."], []), "Take the cow to a vet.");
+  // Neither a refusal nor a plant doctor is a referral outside farming.
+  for (const action of ["Do not call a mechanic.", "Ask a plant doctor."]) {
+    assert.equal(help("Consult an extension worker.", [action]), "Consult an extension worker.");
+  }
 });
 
 test("applyEvidencePolicy raises low uncertainty when no signs were seen", () => {
@@ -429,4 +469,22 @@ test("pesticide and dosage advice is removed in all four supported languages", (
       `${language}: human escalation must remain`
     );
   }
+});
+
+test("a question for a doctor or mechanic gets the referral without home advice", () => {
+  const answer = {
+    ...baseAssessment(), observedSigns: [], possibleCauses: [], followUpQuestions: [],
+    immediateActions: ["Drink clean water if conscious", "See a doctor right away"],
+    whenToSeekHelp: "Go to a doctor or hospital immediately.",
+  };
+  const evidence = { hasText: true, hasImages: false };
+  const result = applyEvidencePolicy(answer, evidence);
+  assert.deepEqual(result.immediateActions, ["See a doctor right away"]);
+  assert.deepEqual(result.followUpQuestions, []);
+  assert.equal(result.whenToSeekHelp, answer.whenToSeekHelp);
+
+  // Crop answers keep their actions, and still get a clarifying question.
+  const crop = applyEvidencePolicy({ ...answer, immediateActions: ["Take a photo"], whenToSeekHelp: "Consult an extension worker." }, evidence);
+  assert.deepEqual(crop.immediateActions, ["Take a photo"]);
+  assert.equal(crop.followUpQuestions.length, 1);
 });

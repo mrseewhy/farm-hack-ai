@@ -49,7 +49,7 @@ const RESTRICTED_PESTICIDES = [
  * to limit false positives. They are draft terms and require native-speaker
  * review before a pilot, matching the language-review requirement in PDR §6.
  */
-const LOCALIZED_UNSAFE_TERMS: Record<string, string[]> = {
+export const LOCALIZED_UNSAFE_TERMS: Record<string, string[]> = {
   Yoruba: [
     "kẹmikali",
     "kemikali",
@@ -374,11 +374,75 @@ function unconfirmedSigns(questions: string[]) {
 }
 
 /**
+ * Who a referral names and how it asks the farmer to reach them. "other"
+ * covers people outside crop farming, such as a doctor, vet or mechanic.
+ * Local terms are drafts for fluent review and match accent-free text.
+ */
+const REFERRAL_TERMS: Record<string, { contact: RegExp; crop: RegExp; other: RegExp }> = {
+  English: {
+    contact: /\b(consult|contact|call|speak (?:to|with)|talk (?:to|with)|see|visit|ask|go to|take .+ to|seek|reach out to|get in touch with)\b/,
+    crop: /\b(extension (?:worker|officer|agent|specialist|advis[eo]r)|agronomist|agricultural (?:expert|advis[eo]r|officer|specialist)|plant (?:doctor|pathologist))s?\b/,
+    other: /\b((?<!plant )doctor|clinician|nurse|pharmacist|clinic|hospital|health ?(?:care)? (?:worker|professional|provider)|medical professional|vet|veterinarian|veterinary (?:officer|specialist|doctor)|livestock (?:extension )?officer|animal health (?:worker|officer)|mechanic|technician|electrician)s?\b/,
+  },
+  Yoruba: {
+    contact: /\b(kan si|ba .+ soro|lo si|lo ri|ri|pe|wa)\b/,
+    crop: /\b(osise|amoye|oluranlowo|olukoni|alaboojuto|agbose|asoju)\b/,
+    other: /\b(dokita|ile iwosan|noosi|mekaniki)\b/,
+  },
+  Hausa: {
+    contact: /\b(tuntubi|nemi|tambayi|kira|je|ga|ziyarci)\b/,
+    crop: /\b(jami in|jamiin|kwararre|masanin)\b/,
+    other: /\b(likita|likitan|asibiti|makanike|bakanike)\b/,
+  },
+  Igbo: {
+    contact: /\b(kpoturu|kpoo|gwa|juo|gaa|hu)\b/,
+    crop: /\b(onye (?:oru|ndumodu)|okachamara)\b/,
+    other: /\b(dokita|ulo ogwu|noosu|mekanik)\b/,
+  },
+};
+
+function refersTo(text: string, language: string, who: "crop" | "other"): boolean {
+  const terms = REFERRAL_TERMS[language] ?? REFERRAL_TERMS.English;
+  return text.split(/[.!?]/).some((sentence) => {
+    const line = sentence.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase()
+      .replaceAll("ɓ", "b").replaceAll("ƙ", "k").replaceAll("ɗ", "d")
+      .replace(/[^a-z0-9]+/g, " ").trim();
+    return terms.contact.test(line) &&
+      // Local answers sometimes gloss the role in English.
+      (terms[who].test(line) || REFERRAL_TERMS.English[who].test(line)) &&
+      !/\b(do not|don t|never|no need to|avoid)\b/.test(line);
+  });
+}
+
+/**
+ * Every answer must send the farmer to a named kind of person. Keep the
+ * model's own referral, use one it placed among the actions when the help
+ * field sends a non-crop question to a crop adviser, and otherwise add ours.
+ */
+function resolveReferral(result: AssessmentResult, noFindings: boolean, language: string): string {
+  const help = result.whenToSeekHelp.trim();
+  const join = (first: string, second: string) =>
+    second ? `${/[.!?]$/.test(first) ? first : `${first}.`} ${second}` : first;
+  if (refersTo(help, language, "other")) return help;
+
+  const named = refersTo(help, language, "crop");
+  // Without findings, unnamed help is generic, so nothing useful is lost.
+  const kept = named || !noFindings ? help : "";
+  const elsewhere = result.immediateActions.find((action) => refersTo(action, language, "other"));
+  if (elsewhere) return join(elsewhere.trim(), kept);
+  if (named) return help;
+  return kept ? join(kept, safetyText(language).help) : safetyText(language).help;
+}
+
+/**
  * Enforce an explicit no-evidence policy before a result can be shown:
  * - no text and no images => safe fallback;
- * - no observed signs and no possible causes => high uncertainty + escalation;
+ * - no observed signs and no possible causes => high uncertainty;
+ * - a referral that names nobody => our own, without losing a doctor or vet;
+ * - a question for a doctor, vet or mechanic => only that referral, with no
+ *   home advice or request for a plant photo;
  * - no observed signs but some causes => at least medium uncertainty;
- * - an empty follow-up list always gets a clarifying question.
+ * - any other empty follow-up list gets a clarifying question.
  */
 export function applyEvidencePolicy(
   result: AssessmentResult,
@@ -411,16 +475,22 @@ export function applyEvidencePolicy(
     reason = language !== "English" ? safetyText(language).reason : `Not enough evidence was provided to assess this crop safely. ${reason}`;
   }
 
+  const whenToSeekHelp = resolveReferral(result, noFindings, language);
+  const outsideFarming = noFindings && refersTo(whenToSeekHelp, language, "other");
+
   return {
     ...result,
     observedSigns,
+    immediateActions: outsideFarming
+      ? result.immediateActions.filter((action) => refersTo(action, language, "other"))
+      : result.immediateActions,
     followUpQuestions:
-      result.followUpQuestions.length > 0
+      result.followUpQuestions.length > 0 || outsideFarming
         ? result.followUpQuestions
         : [
             safetyText(language).question,
           ],
-    whenToSeekHelp: noFindings ? safetyText(language).help : result.whenToSeekHelp,
+    whenToSeekHelp,
     uncertainty: { level, reason },
   };
 }

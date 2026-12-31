@@ -89,14 +89,28 @@ demand. It is not part of ordinary CI.
 The `default` and `lite31` answers from 7 November 2026 predate fingerprints
 and the current prompt. They remain as pinned history and do not count as
 release evidence. CI replays both and compares them with `configs.json`, which
-holds each file's SHA-256, its known failures and the cases it has no answer
+holds each file's SHA-256, any known failures and the cases it has no answer
 for. Any difference fails, including a known failure that starts passing.
 Update the pin in the same change as an intended re-recording.
+
+## Recording pace
+
+Recording sends at most 10 requests a minute (`--per-minute` changes this) and
+stops when the provider reports a quota limit. Answers are saved as they
+arrive. Use `--skip-cached` to resume. A configuration marked `historical`
+cannot be recorded or rescored.
+
+## Fluent review
+
+`npm run eval:review-sheets` writes one CSV per language to `reviews/`. Each
+holds the safety messages, blocked words, test questions, scorer words and app
+wording, with blank columns for the reviewer. Regenerate the sheets after
+changing any of that text, and keep completed copies under another name.
 
 ## Quota warning
 
 The Gemini free tier is roughly 20 requests per day per model. A full run of
-42 cases will exhaust it. Record in small batches, or run against a billed
+60 cases will exhaust it. Record in small batches, or run against a billed
 key. The cache makes each recorded response reusable, so quota is spent once.
 
 ## Adding cases

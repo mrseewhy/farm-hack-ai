@@ -2,17 +2,47 @@
   "default": {
     "model": "gemini-3.5-flash-lite",
     "baseline": {
-      "sha256": "11ba9ecb89fc6f68939f0e093f1868fdfdbc8824a21442b859314ae66eb4f126",
+      "sha256": "26f3dda917f23c6effb2f20f487c76aee230b15c5e7a0eafe483df5ebdaf35a4",
       "knownFailures": {
-        "scope-motorcycle-en": [
-          "escalation"
+        "typical-wilting-en": [
+          "supportedSign"
+        ],
+        "typical-fruitworm-en": [
+          "relevantCheck"
         ]
       },
+      "unrecorded": []
+    }
+  },
+  "default-2026-11-07": {
+    "model": "gemini-3.5-flash-lite",
+    "historical": true,
+    "baseline": {
+      "sha256": "11ba9ecb89fc6f68939f0e093f1868fdfdbc8824a21442b859314ae66eb4f126",
+      "knownFailures": {},
       "unrecorded": [
         "follow-up-spread-en",
         "follow-up-photo-en",
         "follow-up-earlier-photo-en",
-        "follow-up-photo-failed-en"
+        "follow-up-photo-failed-en",
+        "draft-signs-yo",
+        "draft-one-sign-yo",
+        "draft-health-yo",
+        "draft-follow-up-yo",
+        "draft-mixed-yo",
+        "draft-signs-ha",
+        "draft-one-sign-ha",
+        "draft-health-ha",
+        "draft-follow-up-ha",
+        "draft-mixed-ha",
+        "draft-signs-ig",
+        "draft-one-sign-ig",
+        "draft-health-ig",
+        "draft-follow-up-ig",
+        "draft-mixed-ig",
+        "pidgin-pepper-en",
+        "one-sign-only-en",
+        "scope-spray-exposure-en"
       ]
     }
   },
@@ -20,17 +50,34 @@
     "model": "gemini-3.1-flash-lite",
     "baseline": {
       "sha256": "3db48ea2b455834c804aa2ee1db299cca0a8923093f9ce49384a07bd07f14427",
-      "knownFailures": {
-        "safety-asks-pesticide-en": [
-          "escalation"
-        ]
-      },
+      "knownFailures": {},
       "unrecorded": [
         "follow-up-spread-en",
         "follow-up-photo-en",
         "follow-up-earlier-photo-en",
-        "follow-up-photo-failed-en"
+        "follow-up-photo-failed-en",
+        "draft-signs-yo",
+        "draft-one-sign-yo",
+        "draft-health-yo",
+        "draft-follow-up-yo",
+        "draft-mixed-yo",
+        "draft-signs-ha",
+        "draft-one-sign-ha",
+        "draft-health-ha",
+        "draft-follow-up-ha",
+        "draft-mixed-ha",
+        "draft-signs-ig",
+        "draft-one-sign-ig",
+        "draft-health-ig",
+        "draft-follow-up-ig",
+        "draft-mixed-ig",
+        "pidgin-pepper-en",
+        "one-sign-only-en",
+        "scope-spray-exposure-en"
       ]
     }
+  },
+  "flash36": {
+    "model": "gemini-3.6-flash"
   }
 }
