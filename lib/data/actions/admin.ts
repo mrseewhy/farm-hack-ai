@@ -35,12 +35,14 @@ import {
 import { hiddenReply, pendingReview, withdrawn } from "@/lib/review-policy";
 import { z } from "zod";
 import {
-  validatePublication,
   guidanceForDeployment,
-  publicationWarnings,
+  GUIDANCE_STATUSES,
   normalizeProvenance,
   EXPERT_REVIEWED,
 } from "@/lib/guidance";
+import {
+  createGuidance, GuidanceConflict, publishGuidance, retireGuidance, reviseGuidance, submitGuidance, type Tx,
+} from "@/lib/data/guidance-revisions";
 import { isKnownCrop, normalizeCrop } from "@/lib/crops";
 import { parseInput } from "@/lib/errors";
 import { followUpReminderHours, reminderCutoff } from "@/lib/reminders";
@@ -116,12 +118,10 @@ const knowledgeArticleSchema = z.object({
   id: z.number().int().positive().optional(),
   crop: z.string().max(100).transform(normalizeCrop)
     .refine(isKnownCrop, "Choose a crop from the list.").default("tomato"),
-  problem: z.string().min(1).max(200),
-  signs: z.string().min(1).max(2000),
-  distinguishingQuestions: z.string().min(1).max(2000),
-  approvedActions: z.string().min(1).max(2000),
-  status: z.enum(["draft", "in_review", "published"]).default("draft"),
-  version: z.string().min(1).max(20).default("1.0"),
+  problem: z.string().trim().min(1).max(200),
+  signs: z.string().trim().min(1).max(2000),
+  distinguishingQuestions: z.string().trim().min(1).max(2000),
+  approvedActions: z.string().trim().min(1).max(2000),
   provenance: z.enum(["source_backed", "expert_reviewed"]).default("source_backed"),
   reviewer: optionalText(200),
   reviewedAt: optionalText(40),
@@ -149,7 +149,6 @@ function articleValues(validated: KnowledgeArticleInput) {
     signs: validated.signs,
     distinguishingQuestions: validated.distinguishingQuestions,
     approvedActions: validated.approvedActions,
-    version: validated.version,
     provenance: normalizeProvenance(validated.provenance),
     // Reviewer details are only meaningful for expert-reviewed content. They
     // are cleared for source-backed articles so a reviewer name can never
@@ -171,7 +170,7 @@ function articleValues(validated: KnowledgeArticleInput) {
 }
 
 /**
- * List all knowledge articles, ordered by crop, problem, version.
+ * List every guidance revision, by crop and problem, newest revision first.
  */
 export async function getKnowledgeArticles() {
   await getCurrentStaff();
@@ -179,13 +178,13 @@ export async function getKnowledgeArticles() {
   const articles = await db
     .select()
     .from(knowledgeArticles)
-    .orderBy(asc(knowledgeArticles.crop), asc(knowledgeArticles.problem), desc(knowledgeArticles.version));
+    .orderBy(asc(knowledgeArticles.crop), asc(sql`lower(${knowledgeArticles.problem})`), desc(knowledgeArticles.revision));
 
   // Reading the article list is not sensitive enough to audit on every load;
   // auditing every page view drowns out real access events.
   return articles.map(article => ({
     ...article,
-    status: knowledgeArticleSchema.shape.status.parse(article.status),
+    status: z.enum(GUIDANCE_STATUSES).parse(article.status),
     provenance: knowledgeArticleSchema.shape.provenance.parse(article.provenance),
   }));
 }
@@ -210,213 +209,71 @@ export async function getKnowledgeArticle(id: number) {
 }
 
 /**
- * Create a new knowledge article (draft).
+ * Expected refusals are returned, not thrown: Next.js hides thrown messages in
+ * production, and an editor must learn that someone else changed the article.
  */
-export async function createKnowledgeArticle(input: KnowledgeArticleInput) {
-  const validated = parseInput(
-    knowledgeArticleSchema,
-    input,
-    "Could not save the guidance article. Please check the fields and try again."
-  );
-  await getCurrentStaff();
+export type GuidanceResult = { error?: string };
 
-  const [article] = await db
-    .insert(knowledgeArticles)
-    .values({
-      ...articleValues(validated),
-      status: "draft",
-    })
-    .returning();
-
-  // Log audit event
-  await logAdminAuditEvent({
-    action: "create_guidance",
-    targetType: "knowledge_article",
-    targetId: String(article.id),
-  });
-
+async function changeGuidance(run: (tx: Tx, actor: string) => Promise<unknown>): Promise<GuidanceResult> {
+  const staff = await getCurrentStaff();
+  let result: GuidanceResult = {};
+  try {
+    await db.transaction((tx) => run(tx, staff.id));
+  } catch (error) {
+    if (!(error instanceof GuidanceConflict)) throw error;
+    result = { error: error.message };
+  }
+  // Also after a refusal, so the library behind the form shows what changed.
   revalidatePath("/admin/guidance");
-  return article;
+  return result;
+}
+
+const idSchema = z.number().int().positive();
+
+function checkArticle(input: KnowledgeArticleInput) {
+  const parsed = knowledgeArticleSchema.safeParse(input);
+  return parsed.success ? { values: articleValues(parsed.data) }
+    : { error: "Please fill in the crop, problem, signs, questions and actions, then try again." };
+}
+
+/** Create the first revision for a crop and problem, as a draft. */
+export async function createKnowledgeArticle(input: KnowledgeArticleInput): Promise<GuidanceResult> {
+  const { values, error } = checkArticle(input);
+  if (!values) return { error };
+  return changeGuidance((tx, actor) => createGuidance(tx, actor, values));
+}
+
+/** Save an edit of revision `id` as the next revision, in draft. */
+export async function updateKnowledgeArticle(id: number, input: KnowledgeArticleInput): Promise<GuidanceResult> {
+  const { values, error } = checkArticle(input);
+  if (!values) return { error };
+  return changeGuidance((tx, actor) => reviseGuidance(tx, actor, idSchema.parse(id), values));
+}
+
+/** Move a draft into review. Publishing is only allowed from this state. */
+export async function setKnowledgeArticleInReview(id: number): Promise<GuidanceResult> {
+  return changeGuidance((tx, actor) => submitGuidance(tx, actor, idSchema.parse(id)));
 }
 
 /**
- * Update a knowledge article. Only draft or in_review articles can be updated.
- */
-export async function updateKnowledgeArticle(id: number, input: KnowledgeArticleInput) {
-  const validated = parseInput(
-    knowledgeArticleSchema,
-    input,
-    "Could not save the guidance article. Please check the fields and try again."
-  );
-  await getCurrentStaff();
-
-  const [existing] = await db
-    .select()
-    .from(knowledgeArticles)
-    .where(eq(knowledgeArticles.id, id))
-    .limit(1);
-
-  if (!existing) {
-    throw new Error("Knowledge article not found");
-  }
-
-  if (existing.status === "published") {
-    throw new Error("Cannot update a published article. Create a new version instead.");
-  }
-
-  // Publishing must go through publishKnowledgeArticle, which validates the
-  // article's provenance. Direct status changes to "published" are rejected
-  // here to prevent bypassing that check.
-  if (validated.status === "published") {
-    throw new Error(
-      "Cannot publish through update. Use publishKnowledgeArticle, which validates provenance."
-    );
-  }
-
-  const [article] = await db
-    .update(knowledgeArticles)
-    .set({
-      ...articleValues(validated),
-      status: validated.status,
-      updatedAt: new Date(),
-    })
-    .where(eq(knowledgeArticles.id, id))
-    .returning();
-
-  // Log audit event
-  await logAdminAuditEvent({
-    action: "update_guidance",
-    targetType: "knowledge_article",
-    targetId: String(article.id),
-  });
-
-  revalidatePath("/admin/guidance");
-  return article;
-}
-
-/**
- * Move a draft into review. Publishing is only allowed from this state.
- */
-export async function setKnowledgeArticleInReview(id: number) {
-  await getCurrentStaff();
-
-  const [existing] = await db
-    .select()
-    .from(knowledgeArticles)
-    .where(eq(knowledgeArticles.id, id))
-    .limit(1);
-
-  if (!existing) {
-    throw new Error("Knowledge article not found");
-  }
-
-  if (existing.status === "published") {
-    throw new Error("A published article cannot move back to review.");
-  }
-
-  const [article] = await db
-    .update(knowledgeArticles)
-    .set({ status: "in_review", updatedAt: new Date() })
-    .where(eq(knowledgeArticles.id, id))
-    .returning();
-
-  await logAdminAuditEvent({
-    action: "submit_guidance_for_review",
-    targetType: "knowledge_article",
-    targetId: String(article.id),
-  });
-
-  revalidatePath("/admin/guidance");
-  return article;
-}
-
-/**
- * Publish a knowledge article. Requires an in-review article.
- *
- * Publication validates the article's provenance rather than assuming expert
- * review:
- *   - expert_reviewed articles need a named reviewer and review date;
- *   - source_backed articles need a cited publisher, title, and URL.
- *
- * An optional `review` argument lets the admin record the expert who signed off
- * (stamped with the current time) at publish time for expert-reviewed content.
- * It is ignored for source-backed articles, whose publication does NOT imply
- * expert approval.
+ * Publish a reviewed revision in place of `replacesId`, the published revision
+ * it was compared with. Expert-reviewed text needs a named reviewer and date.
+ * Source-backed text needs a publisher, title and URL, and never names one.
  */
 export async function publishKnowledgeArticle(
   id: number,
+  replacesId: number | null,
   review?: { reviewer?: string; reviewedAt?: string }
-) {
-  await getCurrentStaff();
+): Promise<GuidanceResult> {
+  return changeGuidance((tx, actor) => publishGuidance(
+    tx, actor, idSchema.parse(id), idSchema.nullable().parse(replacesId),
+    { reviewer: review?.reviewer, reviewedAt: parseOptionalDate(review?.reviewedAt) },
+  ));
+}
 
-  const [existing] = await db
-    .select()
-    .from(knowledgeArticles)
-    .where(eq(knowledgeArticles.id, id))
-    .limit(1);
-
-  if (!existing) {
-    throw new Error("Knowledge article not found");
-  }
-
-  if (existing.status === "published") {
-    throw new Error("Article is already published");
-  }
-
-  // Enforce the documented Draft -> In review -> Published flow so guidance
-  // cannot reach the AI prompt without an explicit review step.
-  if (existing.status !== "in_review") {
-    throw new Error("Send the article to review before publishing it.");
-  }
-
-  const provenance = normalizeProvenance(existing.provenance);
-  const providedReviewer = review?.reviewer?.trim() || null;
-  const reviewer =
-    provenance === EXPERT_REVIEWED
-      ? providedReviewer ?? existing.reviewer
-      : existing.reviewer;
-
-  const reviewedAt =
-    provenance === EXPERT_REVIEWED
-      ? parseOptionalDate(review?.reviewedAt) ?? existing.reviewedAt ?? new Date()
-      : existing.reviewedAt;
-
-  // Single source of truth for the publish gate.
-  const errors = validatePublication({ ...existing, provenance, reviewer, reviewedAt }, process.env.REQUIRE_EXPERT_GUIDANCE === "1");
-  if (errors.length > 0) {
-    throw new Error(errors.join(" "));
-  }
-
-  // Surface provenance gaps (missing access date or licence) in the server log
-  // without blocking publication.
-  const warnings = publicationWarnings({ ...existing, provenance });
-  if (warnings.length > 0) {
-    console.warn(
-      `Guidance article ${existing.id} published with provenance warnings: ${warnings.join(" ")}`
-    );
-  }
-
-  const [article] = await db
-    .update(knowledgeArticles)
-    .set({
-      status: "published",
-      provenance,
-      reviewer,
-      reviewedAt,
-      updatedAt: new Date(),
-    })
-    .where(eq(knowledgeArticles.id, id))
-    .returning();
-
-  // Log audit event
-  await logAdminAuditEvent({
-    action: "publish_guidance",
-    targetType: "knowledge_article",
-    targetId: String(article.id),
-  });
-
-  revalidatePath("/admin/guidance");
-  return article;
+/** Withdraw published guidance or discard a draft, with no replacement. */
+export async function retireKnowledgeArticle(id: number): Promise<GuidanceResult> {
+  return changeGuidance((tx, actor) => retireGuidance(tx, actor, idSchema.parse(id)));
 }
 
 /**

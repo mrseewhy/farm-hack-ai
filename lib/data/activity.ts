@@ -7,7 +7,7 @@ export const categories = {
   chat: ["question", "photo", "feedback", "chat_removed", "guest_saved"],
   enquiries: ["enquiry_sent", "enquiry_status"],
   reviews: ["view_report", "record_safety_review"],
-  guidance: ["create_guidance", "update_guidance", "submit_guidance_for_review", "publish_guidance"],
+  guidance: ["create_guidance", "update_guidance", "submit_guidance_for_review", "publish_guidance", "retire_guidance"],
 } as const;
 export type ActivityCategory = keyof typeof categories;
 export type ActivityCode = typeof categories[ActivityCategory][number];

@@ -8,8 +8,9 @@ import {
   boolean,
   index,
   uniqueIndex,
+  check,
 } from "drizzle-orm/pg-core";
-import { relations } from "drizzle-orm";
+import { relations, sql } from "drizzle-orm";
 
 /**
  * Conversations table
@@ -368,6 +369,10 @@ export const assessmentsRelations = relations(assessments, ({ one }) => ({
  * The distinction is enforced by `lib/guidance.ts` and surfaced to the model in
  * the prompt, so source-backed guidance is never described as expert-reviewed.
  */
+/**
+ * Curated guidance. Each row is one saved revision and its text never changes:
+ * see `lib/data/guidance-revisions.ts`.
+ */
 export const knowledgeArticles = pgTable("knowledge_articles", {
   id: serial("id").primaryKey(),
   crop: text("crop").notNull().default("tomato"),
@@ -375,8 +380,9 @@ export const knowledgeArticles = pgTable("knowledge_articles", {
   signs: text("signs").notNull(), // observable signs
   distinguishingQuestions: text("distinguishing_questions").notNull(), // questions to ask farmer
   approvedActions: text("approved_actions").notNull(), // safe actions from the source or expert
-  status: text("status").notNull().default("draft"), // draft | in_review | published
-  version: text("version").notNull().default("1.0"),
+  status: text("status").notNull().default("draft"), // draft | in_review | published | superseded | retired
+  version: text("version").notNull().default("1.0"), // version of the imported source collection
+  revision: integer("revision").notNull().default(1), // 1, 2, 3… for each crop and problem
   provenance: text("provenance").notNull().default("source_backed"), // source_backed | expert_reviewed
   reviewer: text("reviewer"), // name of agricultural expert who reviewed (expert_reviewed only)
   reviewedAt: timestamp("reviewed_at"), // when an expert reviewed it
@@ -387,7 +393,15 @@ export const knowledgeArticles = pgTable("knowledge_articles", {
   sourceLicense: text("source_license"), // usage/attribution terms for the source
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
-});
+}, (table) => [
+  uniqueIndex("knowledge_articles_revision_unique").on(table.crop, sql`lower(${table.problem})`, table.revision),
+  uniqueIndex("knowledge_articles_one_published").on(table.crop, sql`lower(${table.problem})`)
+    .where(sql`${table.status} = 'published'`),
+  uniqueIndex("knowledge_articles_one_open").on(table.crop, sql`lower(${table.problem})`)
+    .where(sql`${table.status} in ('draft', 'in_review')`),
+  check("knowledge_articles_status_known",
+    sql`${table.status} in ('draft', 'in_review', 'published', 'superseded', 'retired')`),
+]);
 
 export const knowledgeArticlesRelations = relations(knowledgeArticles, ({}) => ({}));
 

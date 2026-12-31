@@ -68,24 +68,32 @@ export async function seedGuidance(client, { publish = false } = {}) {
   await client.query("SELECT pg_advisory_xact_lock(hashtextextended('farmhack:seed-guidance', 0))");
   const counts = { inserted: 0, promoted: 0, preserved: 0 };
   for (const a of prepared) {
-    const key = [a.crop, a.problem, a.version];
     const content = [
       a.signs, a.distinguishingQuestions, a.approvedActions, a.provenance,
       a.sourcePublisher, a.sourceTitle, a.sourceUrl, a.sourceLicense, a.sourceAccessedAt,
     ];
+    // Share the editor's lock, so setup and staff cannot race for a revision.
+    await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))",
+      [`guidance:${a.crop}:${a.problem.toLowerCase()}`]);
     const existing = await client.query(
-      `SELECT id FROM knowledge_articles
-       WHERE crop = $1 AND problem = $2 AND version = $3 FOR UPDATE`,
-      key
+      `SELECT id, version, revision, status FROM knowledge_articles
+       WHERE crop = $1 AND lower(problem) = lower($2) ORDER BY revision DESC`,
+      [a.crop, a.problem]
     );
-    if (existing.rowCount === 0) {
+    const isNew = existing.rowCount === 0;
+    // A later collection version becomes a draft for staff to compare. It never
+    // replaces published guidance or someone's open draft by itself.
+    const isUpdate = !isNew && !existing.rows.some((row) =>
+      row.version === a.version || row.status === "draft" || row.status === "in_review");
+    if (isNew || isUpdate) {
       await client.query(
         `INSERT INTO knowledge_articles
            (crop, problem, version, signs, distinguishing_questions, approved_actions,
             provenance, source_publisher, source_title, source_url, source_license,
-            source_accessed_at, status)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
-        [...key, ...content, publish ? "published" : "draft"]
+            source_accessed_at, status, revision)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
+        [a.crop, a.problem, a.version, ...content, publish && isNew ? "published" : "draft",
+          isNew ? 1 : existing.rows[0].revision + 1]
       );
       counts.inserted++;
       continue;

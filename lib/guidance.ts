@@ -271,3 +271,37 @@ export function guidanceForDeployment<T extends GuidanceArticle>(
     ? articles.filter(article => validatePublication(article, true).length === 0)
     : articles;
 }
+
+export const GUIDANCE_STATUSES = ["draft", "in_review", "published", "superseded", "retired"] as const;
+export type GuidanceStatus = (typeof GUIDANCE_STATUSES)[number];
+/** A revision still being worked on. */
+export const OPEN_STATUSES = ["draft", "in_review"] as const;
+
+const COMPARED = {
+  signs: "Signs",
+  distinguishingQuestions: "Distinguishing questions",
+  approvedActions: "Approved actions",
+  provenance: "Provenance",
+  reviewer: "Reviewer name",
+  reviewedAt: "Review date",
+  sourcePublisher: "Source publisher",
+  sourceTitle: "Source title",
+  sourceUrl: "Source URL",
+  sourceAccessedAt: "Source access date",
+  sourceLicense: "Source terms / licence",
+} as const;
+
+type Compared = keyof typeof COMPARED;
+export type GuidanceChange = { field: Compared; label: string; before: string; after: string };
+
+/** What differs between two revisions, in the order staff see the fields. */
+export function guidanceChanges(
+  before: Partial<Record<Compared, unknown>>, after: Partial<Record<Compared, unknown>>
+): GuidanceChange[] {
+  const text = (field: Compared, value: unknown) => field === "reviewedAt" || field === "sourceAccessedAt"
+    ? formatDate(value as Date | string | null) : clean(value).replace(/\r\n/g, "\n");
+  return (Object.keys(COMPARED) as Compared[]).flatMap((field) => {
+    const change = { field, label: COMPARED[field], before: text(field, before[field]), after: text(field, after[field]) };
+    return change.before === change.after ? [] : [change];
+  });
+}

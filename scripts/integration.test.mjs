@@ -437,6 +437,15 @@ test("guidance setup preserves editorial work and only promotes matching drafts"
     assert.ok(after.slice(4).every((a) => a.status === "published"));
     await seedGuidance(client);
     assert.deepEqual(await snapshot(), after);
+
+    // A newer collection version is offered as a draft, even with --publish.
+    // It leaves staff drafts alone and never replaces what is published.
+    await client.query("UPDATE knowledge_articles SET version = '0.9'");
+    const open = after.filter((a) => a.status === "draft" || a.status === "in_review").length;
+    assert.deepEqual(await seedGuidance(client, { publish: true }),
+      { inserted: inserted - open, promoted: 0, preserved: open });
+    const added = (await snapshot()).slice(inserted);
+    assert.ok(added.every((a) => a.status === "draft" && a.revision === 2));
   } finally {
     await client.query("ROLLBACK");
     client.release();

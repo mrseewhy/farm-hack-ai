@@ -63,6 +63,7 @@ export const translations: Record<Language, Record<string, string>> = {
     activity_update_guidance: "Edited a guidance article",
     activity_submit_guidance_for_review: "Submitted guidance for review",
     activity_publish_guidance: "Published guidance",
+    activity_retire_guidance: "Retired guidance",
     enquiryTitle: "Contact and pilot enquiries",
     enquiryPrivacy: "When you submit the Contact form, we store your name, email address, topic, message and any group details so managers and administrators can respond. We remove them during daily cleanup after 365 days. A temporary code based on your network address helps prevent spam. We keep enquiries separate from crop chats and do not send them to the AI.",
     guestInvitation: "Sign in or create an account to keep chatting.",

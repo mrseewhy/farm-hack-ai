@@ -89,7 +89,7 @@ erDiagram
 - `message_images` — Cloudinary `public_id` and secure URL, linked to a message.
 - `assessments` — structured result JSON, model, and the source/assistant message ids. A unique constraint allows one assessment per source message.
 - `follow_ups` — farmer outcome feedback (`outcome`, `helpful`, free-text observation).
-- `knowledge_articles` — guidance with provenance (`source_backed` / `expert_reviewed`) and source metadata.
+- `knowledge_articles` — one row per guidance revision, with provenance (`source_backed` / `expert_reviewed`) and source metadata. Saved text never changes. Unique indexes allow one published and one open revision for each crop and problem.
 - `ai_events` — privacy-conscious telemetry (no farmer text, prompts, model output, or image URLs), including token counts, estimated cost, and image byte savings.
 - `assessment_usage` — atomic per-user reservations with short leases. The daily cleanup removes expired records independently of chat deletion.
 - `assessment_jobs` — retry-later queue with attempts, availability, and dead-letter state.

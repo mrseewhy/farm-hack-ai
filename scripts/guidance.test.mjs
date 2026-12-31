@@ -19,6 +19,7 @@ import {
   formatGuidanceContext,
   buildGuidanceCitations,
   usableGuidanceArticles,
+  guidanceChanges,
 } from "../lib/guidance.ts";
 
 const baseArticle = {
@@ -203,4 +204,12 @@ test("expert-only pilot excludes unreviewed guidance even if already published",
   assert.deepEqual(guidanceForDeployment([sourceBacked, expertReviewed], true), [expertReviewed]);
   assert.ok(validatePublication(sourceBacked, true).length);
   assert.ok(validatePublication({...expertReviewed, reviewedAt:"invalid"}, true).length);
+});
+
+test("a revision diff lists only real changes, with readable dates", () => {
+  const before = { signs: "Spots\r\nHoles", approvedActions: "Inspect", sourceAccessedAt: new Date("2026-01-02"), reviewer: null };
+  assert.deepEqual(guidanceChanges(before, { ...before, signs: "Spots\nHoles ", sourceAccessedAt: "2026-01-02", reviewer: undefined }), []);
+  assert.deepEqual(guidanceChanges(before, { ...before, approvedActions: "Inspect weekly" }), [
+    { field: "approvedActions", label: "Approved actions", before: "Inspect", after: "Inspect weekly" },
+  ]);
 });
