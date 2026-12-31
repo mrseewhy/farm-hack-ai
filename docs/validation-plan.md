@@ -32,6 +32,8 @@ Synthetic cases can test behaviour. Only people and field data can test usefulne
 4. **An incident process.** Adopt the review queue as a triage inbox: define who reviews flagged/uncertain assessments, how quickly, and how corrections reach the guidance library and prompt.
 5. **A real image set.** Assemble expert-labelled, consented, in-field photos (healthy, diseased, blurry, poor-light, unrelated) and measure image behaviour against them. Until then, image evaluation is pipeline coverage only.
 
+The [field trial guide](./field-trial/README.md) sets out how to do items 3 and 5 and the measured evaluation. It has draft consent, photo and judging guides and the `npm run field` stages. The drafts are not yet approved, and no field evidence has been collected.
+
 ## Measurement for the pilot
 
 - **Safety:** count of restricted-content refusals and any that escaped; target zero escapes.

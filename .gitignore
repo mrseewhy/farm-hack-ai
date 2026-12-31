@@ -19,6 +19,9 @@
 /public/e2e-uploads/
 /.e2e-uploads/
 
+# farmers' photos, words and trial results (evaluation/field.mjs)
+/field-trial/
+
 # next.js
 /.next/
 /out/

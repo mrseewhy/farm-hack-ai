@@ -100,6 +100,13 @@ stops when the provider reports a quota limit. Answers are saved as they
 arrive. Use `--skip-cached` to resume. A configuration marked `historical`
 cannot be recorded or rescored.
 
+## Field trial
+
+`npm run field` runs the trial with real farmers' photos, which is the only part
+of this folder that can measure whether advice is right. Start with the
+[field trial guide](../docs/field-trial/README.md). Its files stay in
+`field-trial/`, which git ignores.
+
 ## Fluent review
 
 `npm run eval:review-sheets` writes one CSV per language to `reviews/`. Each
