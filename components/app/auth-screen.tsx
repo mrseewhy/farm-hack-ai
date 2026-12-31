@@ -8,6 +8,7 @@ import { isStaff } from "@/lib/roles";
 import { authClient } from "@/lib/auth-client";
 import { ArrowRight, LoaderCircle } from "lucide-react";
 import { AccountPanel, PasswordField, field, submitButton } from "./account-panel";
+import { PolicyCheckbox } from "./consent-choices";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -181,31 +182,7 @@ export function AuthScreen({ mode, fromChat }: { mode: "login" | "signup"; fromC
           </div>
           <PasswordField language={language} newPassword={signup} />
         </div>
-        {signup && (
-          <div className="flex items-start gap-3">
-            <input
-              id="consent"
-              name="consent"
-              type="checkbox"
-              required
-              className="mt-0.5 size-5 shrink-0 accent-primary"
-            />
-            <Label
-              htmlFor="consent"
-              className="block text-sm font-normal leading-5 text-pretty text-muted-foreground"
-            >
-              {t("consentAgree", language)}{" "}
-              <a
-                href="/privacy"
-                target="_blank"
-                rel="noreferrer"
-                className="font-medium text-primary underline underline-offset-4"
-              >
-                {t("consentReadNotice", language)}
-              </a>
-            </Label>
-          </div>
-        )}
+        {signup && <PolicyCheckbox language={language} />}
         {notice && (
           <p
             role="alert"

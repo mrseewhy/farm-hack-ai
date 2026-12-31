@@ -22,7 +22,7 @@ test("a correction replaces withdrawn advice, and restoring it takes two people"
     import("@/lib/data/validation/chat"), import("@/lib/data/load-conversation"), import("@/lib/data/safety-reviews"),
     import("@/lib/data/validation/review"), import("@/lib/data/review-cases"), import("drizzle-orm"),
   ]);
-  const owner = `correction-test-${process.pid}-${Date.now()}`;
+  const owner = `guest:correction-test-${process.pid}-${Date.now()}`;
   const [ada, bola] = [`${owner}-ada`, `${owner}-bola`];
   const realFetch = globalThis.fetch;
   let sent = "";

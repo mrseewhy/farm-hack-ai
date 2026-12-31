@@ -21,7 +21,7 @@ test("an answer keeps the exact revisions, model and evidence behind it", { skip
       import("@/lib/data/validation/chat"), import("@/lib/data/load-conversation"), import("@/lib/data/guidance-revisions"),
       import("@/lib/monitoring"), import("drizzle-orm"),
     ]);
-  const owner = `source-test-${process.pid}-${Date.now()}`;
+  const owner = `guest:source-test-${process.pid}-${Date.now()}`;
   const realFetch = globalThis.fetch;
   let blocked = false;
   let sent = "";

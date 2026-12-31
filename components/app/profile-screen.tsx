@@ -4,9 +4,10 @@ import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import {
   ArrowLeft, ArrowUpRight, CircleAlert, CircleCheck, Download,
-  History, Languages, LockKeyhole, ShieldCheck, type LucideIcon,
+  HandHeart, History, Languages, LockKeyhole, ShieldCheck, type LucideIcon,
 } from "lucide-react";
 import { AccountAvatar } from "./account-avatar";
+import { ProfileChoices } from "./profile-choices";
 import { AccountLayout, PasswordField, accountCard, field } from "./account-panel";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -17,6 +18,7 @@ import {
 import { authClient } from "@/lib/auth-client";
 import { exportMyData } from "@/lib/data/actions/export";
 import { t } from "@/lib/i18n";
+import type { Choice } from "@/lib/consent";
 
 type ProfileProps = {
   initialLanguage: Language | null | undefined;
@@ -24,6 +26,8 @@ type ProfileProps = {
   email: string;
   isAdmin: boolean;
   chatId: number | null;
+  /** Farmers only. */
+  consent: { accepted: boolean; choices: Choice[] } | null;
 };
 
 type Result = { error: boolean; message: string };
@@ -52,7 +56,7 @@ function SettingTitle({ icon: Icon, title }: { icon: LucideIcon; title: string }
 const settingButton = "h-auto min-h-11 w-full gap-2 rounded-[10px] px-5 py-2.5 font-semibold whitespace-normal sm:w-auto";
 const hint = "mt-2 text-sm leading-5 text-pretty text-muted-foreground";
 
-export function ProfileScreen({ initialLanguage, name, email, isAdmin, chatId }: ProfileProps) {
+export function ProfileScreen({ initialLanguage, name, email, isAdmin, chatId, consent }: ProfileProps) {
   const [language, setLanguage] = useState<Language>(initialLanguage ?? "English");
   useDocumentLanguage(language);
   const hydrated = useHydrated();
@@ -208,6 +212,13 @@ export function ProfileScreen({ initialLanguage, name, email, isAdmin, chatId }:
               <Notice result={passwordNotice} language={language} />
             </form>
           </section>
+
+          {consent && (
+            <section className="py-6 sm:py-8">
+              <SettingTitle icon={HandHeart} title={t("choicesTitle", language)} />
+              <ProfileChoices language={language} initial={consent.choices} policyAccepted={consent.accepted} />
+            </section>
+          )}
 
           <section className="pt-6 sm:pt-8">
             <SettingTitle icon={ShieldCheck} title={t("yourData", language)} />

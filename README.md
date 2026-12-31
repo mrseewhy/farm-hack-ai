@@ -294,6 +294,8 @@ Run those commands from a linked Vercel project with permission to read its prod
 
 **Migration 0018** adds review assignments and marks answers where the farmer said the problem is spreading. Answers already saved are not checked for spread. Apply it before deploying the code that uses it. The previous version keeps working with it.
 
+**Migration 0021** adds pending invitations. Existing rows are left unchanged. Apply it before deploying the code that uses it. The previous version keeps working with it. After deployment, farmers who have not accepted the current privacy policy are asked to before their next question.
+
 **Migration 0020** adds the contact agreement, follow-up entries and withdrawal receipts. Existing rows are left unchanged. Apply it before deploying the code that uses it. The previous version keeps working with it.
 
 **Migration 0019** adds the correction a farmer sees in place of withdrawn advice. Existing decisions are left unchanged. Apply it before deploying the code that uses it. The previous version keeps working with it.
@@ -306,11 +308,19 @@ Apply migrations 0012 and 0013 before deploying this version. Both depend on the
 | --- | --- | --- | --- |
 | Personal history in Profile & settings | Yes | Yes | Yes |
 | Dashboard, review queue, guidance, enquiries and AI health | No | Yes | Yes |
-| Create, edit, ban, reinstate and delete farmers in `/admin/farmers` | No | Yes | Yes |
+| Invite, edit, ban, reinstate and delete farmers in `/admin/farmers` | No | Yes | Yes |
 | Manage managers and admins in `/admin/admins` | No | No | Yes |
 | Search platform activity and select individual accounts | No | No | Yes |
 
-A staff member creating an account sees the initial password once. Share it privately and have the recipient change it in Profile & settings. No invitation email is sent. Changing a role or email signs the account out. Bans revoke sessions immediately and block sign-in until lifted. Staff cannot manage their own access. Deleting an account requires its email and removes the account, credentials, sessions, crop history and associated photos.
+**Invitations.** Staff add people by invitation (`lib/data/invitations.ts`). They see a link and a six-digit code once. The link can go by any channel. The code should be given separately, in person or on a call, once staff are sure who they are talking to. The invited person chooses their own password and accepts the privacy policy, and only then does the account exist. Staff never see the password.
+
+- A link works once, for 7 days. Five wrong codes lock it. New link replaces it, and Cancel deletes it.
+- It stops working if the person who sent it is banned, removed or loses the role needed.
+- Only hashes of the link and code are stored. Daily cleanup deletes invitations 30 days after they were last sent.
+- For someone who needs help, open the link on their phone, or sign out first and hand them yours. They need an email address to sign in, but do not need to open an email to join. Sign them out of a shared phone afterwards.
+- The 7-day and five-attempt limits are proposals.
+
+Changing a role or email signs the account out. Bans revoke sessions immediately and block sign-in until lifted. Staff cannot manage their own access. Deleting an account requires its email and removes the account, credentials, sessions, crop history and associated photos.
 
 Activity includes account events, crop actions, signed-in enquiries, reviews, guidance changes and staff account operations. The platform feed supports name and email search, exact account selection, activity categories and time periods. It uses West Africa Time. Personal feeds use the authenticated user ID. The feed keeps event codes, timestamps, role and references for 365 days, with daily cleanup. The separate operational audit records remain subject to their own policy. The activity migration imports supported historical staff audit events only.
 
@@ -361,7 +371,9 @@ Retrieval is plant-scoped: an assessment receives only guidance matching the sel
 - **AI telemetry.** `ai_events` records model, prompt version, validation outcome, latency, and safety flags for monitoring. These rows carry no image data and are not used for diagnosis.
 - **Admin access.** Admin actions are recorded in `admin_audit_events`. Admins can view conversations only through the audited review flow.
 - **Enforcement.** The daily retention worker deletes conversations past their configured retention window (media first, then rows) plus expired telemetry, alerts, and error records, in bounded batches, and writes an audit row per run.
-- **Consent.** Signup requires the current consent policy version, and an insert trigger records the new user ID and policy version atomically. The export includes the actual records. Missing consent history stays unknown. The published notice at `/privacy` uses the same enforced retention values.
+- **Consent.** Signup and invitations require the current policy version, and the record is saved in the same transaction as the account. The server refuses a farmer's question or photo until they have accepted the current version. Missing history stays unknown and is never filled in. A farmer can withdraw in Profile & settings: questions still waiting are cancelled, and saved chats can still be read, downloaded or deleted. Guests are covered by the guest notice instead.
+- **Optional choices.** Joining the field trial, letting staff study questions and photos, and email follow-up are three separate choices. Each is off until the farmer turns it on, and can be turned off in Profile & settings. Staff see them on the Farmers page. The app records these choices but does not select data by them, so check them before using anyone's data or contacting them. The export includes every record.
+- **Consent records.** The published notice at `/privacy` uses the same enforced retention values.
 - **Export.** Profile & settings downloads the farmer's own conversations, messages, images, assessments, and feedback as JSON.
 - The app does not request device location. A pilot enquiry may include a region and country supplied by the sender. Review deletion procedures and the privacy policy before a field pilot.
 

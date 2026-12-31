@@ -20,7 +20,7 @@ test("only the confirmed crop's guidance and history reach the model", { skip },
     import("@/lib/data/dal/db"), import("@/lib/auth"), import("@/lib/data/prompt"),
     import("@/lib/assessment-service"), import("@/lib/data/validation/chat"), import("drizzle-orm"),
   ]);
-  const owner = `crop-test-${process.pid}-${Date.now()}`;
+  const owner = `guest:crop-test-${process.pid}-${Date.now()}`;
   const problem = (crop) => `${owner} ${crop} problem`;
   const realFetch = globalThis.fetch;
   const sent = [];

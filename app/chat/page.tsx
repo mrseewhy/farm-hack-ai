@@ -3,6 +3,7 @@ import { retentionDaysFromEnv } from "@/lib/retention";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
+import { acceptedPolicy } from "@/lib/data/consents";
 import { getGuestChat } from "@/lib/data/guest";
 import type { Language } from "@/lib/preferences";
 import { ChatScreen, type Message } from "@/components/app/chat-screen";
@@ -13,7 +14,7 @@ export default async function ChatPage() {
   const session = await auth.api.getSession({ headers: await headers() });
   if (isStaff(session?.user.role)) redirect("/admin/dashboard");
   if (session?.user.role === "farmer") {
-    return <ChatScreen name={session.user.name} initialLanguage={session.user.preferredLanguage} />;
+    return <ChatScreen policyAccepted={await acceptedPolicy(session.user.id)} name={session.user.name} initialLanguage={session.user.preferredLanguage} />;
   }
   if (session) redirect("/login");
 

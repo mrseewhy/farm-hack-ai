@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import { db } from "@/lib/data/dal/db";
+import { hasAccepted } from "@/lib/data/consents";
 import { dailyAssessmentLimit } from "@/lib/rate-limit";
 
 export class UsageUnavailable extends Error {}
@@ -11,6 +12,11 @@ export async function reserveUsage(userId: string, messageId: number) {
     await tx.execute(
       sql`select pg_advisory_xact_lock(hashtextextended(${userId}, 0))`
     );
+    // The last check before the AI, so it also covers retries by the worker. A
+    // question asked under an earlier policy version may still be answered.
+    if (!userId.startsWith("guest:") && !await hasAccepted(tx, userId, "any")) {
+      throw new UsageUnavailable("policy");
+    }
     const result = await tx.execute(sql`
       insert into assessment_usage (user_id, message_id, attempted_at, lease_until)
       select ${userId}, ${messageId}, now(), now() + interval '3 minutes'

@@ -39,6 +39,7 @@ import { cropLabelKey, cropsToConfirm, UNSPECIFIED_CROP } from "@/lib/crops";
 import { t } from "@/lib/i18n";
 import { helpfulToOutcome } from "@/lib/follow-up";
 import { ReportAnswer } from "@/components/app/report-answer";
+import { AcceptPolicy } from "@/components/app/accept-policy";
 import { WithdrawalReceipt } from "@/components/app/withdrawal-receipt";
 import { BASIS_LABEL, type AnswerBasis } from "@/lib/answer-basis";
 import { useHydrated } from "@/lib/use-hydrated";
@@ -159,7 +160,10 @@ export function ChatScreen({
   initialLanguage,
   conversationId,
   initialConversation,
+  policyAccepted = true,
 }: {
+  /** False when this farmer has not accepted the current Privacy Policy. */
+  policyAccepted?: boolean;
   name?: string;
   guestRetentionDays?: number;
   guest?: "ready" | "answered" | "used" | "unavailable";
@@ -172,6 +176,7 @@ export function ChatScreen({
   const router = useRouter();
   const hydrated = useHydrated();
   const [guestBlocked, setGuestBlocked] = useState(false);
+  const [needsPolicy, setNeedsPolicy] = useState(!policyAccepted);
   const gated = guestBlocked || guest === "used" || guest === "unavailable";
   const [language, setLanguage] = useState<Language>(initialLanguage ?? "English");
   const [savedMessages, setMessages] = useState<Message[]>(initialConversation?.messages ?? []);
@@ -419,7 +424,7 @@ export function ChatScreen({
   }
 
   async function sendMessage(confirmedCrop?: string) {
-    if (gated || sending || (!draft.trim() && !uploadingFile)) return;
+    if (gated || needsPolicy || sending || (!draft.trim() && !uploadingFile)) return;
     if (guest === "answered") {
       saveFollowUp();
       router.push("/login?from=chat");
@@ -475,6 +480,11 @@ export function ChatScreen({
         content: draft.trim(),
         language,
       });
+      if ("policy" in result) {
+        // Keep the draft and photo while they read and accept.
+        setNeedsPolicy(true);
+        return;
+      }
       if ("limited" in result) {
         setError(t("promptLimit", language));
         return;
@@ -561,6 +571,7 @@ export function ChatScreen({
     try {
       const result = await runAssessment({conversationId: convId, messageId, language});
       if ("unavailable" in result) {
+        if (result.unavailable === "policy") setNeedsPolicy(true);
         setMessages(prev => prev.map(m => m.id === messageId
           ? {...m, jobStatus: result.unavailable} : m));
         return;
@@ -724,6 +735,7 @@ export function ChatScreen({
                 <p>{t(message.jobStatus === "queued" ? (guest ? "guestQueued" : "assessmentQueued") :
                   message.jobStatus === "cooldown" ? "retryLater" :
                   message.jobStatus === "running" ? "analyzing" :
+                  message.jobStatus === "policy" ? "policyNeeded" :
                   message.jobStatus === "limited" ? "limitReached" : "errorAssessmentFailed", language)}</p>
                 {!guest && message.jobStatus !== "running" && (
                   <Button size="sm" variant="secondary" className="mt-2"
@@ -955,7 +967,9 @@ export function ChatScreen({
   const heading = title && messages[0]?.content.startsWith(title.replace(/…$/, ""))
     ? messages[0].content : title || t("conversationTitle", language);
   const followUp = guest === "answered";
-  const composer = (
+  const composer = needsPolicy ? (
+    <AcceptPolicy language={language} onAccepted={() => setNeedsPolicy(false)} />
+  ) : (
     <div className={cn(
       "border bg-card p-3 shadow-[0_12px_40px_-14px_rgba(18,65,37,0.2)] focus-within:border-primary/70 focus-within:ring-2 focus-within:ring-primary/10",
       starting ? "rounded-3xl border-primary/20 sm:p-4" : "rounded-2xl",
@@ -1208,7 +1222,7 @@ export function ChatScreen({
                     plant={plant}
                     setPlant={setPlant}
                     addSymptom={addSymptom}
-                    disabled={!hydrated || sending}
+                    disabled={!hydrated || sending || needsPolicy}
                   />
                 </div>
               ) : gated ? (

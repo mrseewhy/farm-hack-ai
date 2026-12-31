@@ -1,23 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
-import { signUpAdmin, uniqueAdminEmail, uniqueEmail } from "./helpers";
+import { invite, join, signUpAdmin, uniqueAdminEmail, uniqueEmail } from "./helpers";
 
 const modal = (p: Page) => p.getByRole("dialog");
 const row = (p: Page, email: string) => p.locator("main li").filter({hasText:email});
-
-async function add(p: Page, name:string, email:string, role:"farmer"|"manager"|"admin") {
-  const button = role === "farmer" ? "Add farmer" : "Add staff member";
-  await p.getByRole("button",{name:button}).click();
-  const d = modal(p);
-  await d.getByLabel("Full name").fill(name);
-  await d.getByLabel("Email address").fill(email);
-  if (role !== "farmer") await d.getByLabel("Role").selectOption(role);
-  await d.getByRole("button",{name:button}).click();
-  await expect(d.getByText("Account created")).toBeVisible();
-  const password = await d.locator("code").innerText();
-  await d.getByRole("button",{name:"Done"}).click();
-  await expect(row(p,email)).toContainText(name);
-  return password;
-}
 
 async function login(p: Page, email:string,password:string) {
   await p.goto("/login");
@@ -44,15 +29,19 @@ test("staff management is admin-only, and bans stop both active and new sessions
   await signUpAdmin(page,{email:owner,name:"Team lead"});
   await page.getByRole("link",{name:"Admins",exact:true}).click();
   await expect(row(page,owner).getByRole("button")).toHaveCount(0);
-  const password=await add(page,"Farm manager",managerEmail,"manager");
+  const password="Manager-own-password", farmerPassword="Farmer-own-password";
   const manager=await browser.newPage();
-  await login(manager,managerEmail,password);
+  await join(manager,await invite(page,"Farm manager",managerEmail,"manager"),password);
   await expect(manager).toHaveURL("/admin/dashboard");
   await manager.goto("/admin/admins");
   await expect(manager).toHaveURL("/admin/dashboard");
   await manager.getByRole("link",{name:"Farmers",exact:true}).click();
   await expect(manager.locator("main")).not.toContainText(owner);
-  const farmerPassword=await add(manager,"Farm member",farmerEmail,"farmer");
+  const farmer=await browser.newPage();
+  await join(farmer,await invite(manager,"Farm member",farmerEmail),farmerPassword);
+  await expect(farmer).toHaveURL("/chat");
+  await page.reload();
+  await manager.reload();
   await row(manager,farmerEmail).getByRole("button",{name:"Edit"}).click();
   const d=modal(manager);
   await d.getByLabel("Full name").fill("Field member");
@@ -63,9 +52,6 @@ test("staff management is admin-only, and bans stop both active and new sessions
   await hiddenRole.evaluate(el=>(el as HTMLInputElement).value="farmer");
   await d.getByRole("button",{name:"Save changes"}).click();
   await expect(row(manager,farmerEmail)).toContainText("Field member");
-  const farmer=await browser.newPage();
-  await login(farmer,farmerEmail,farmerPassword);
-  await expect(farmer).toHaveURL("/chat");
   await toggleBan(manager,farmerEmail,true);
   await farmer.goto("/profile");
   await expect(farmer).toHaveURL("/login");

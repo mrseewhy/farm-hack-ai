@@ -67,6 +67,44 @@ export async function signUpAdmin(
   await page.waitForURL(/\/admin\/dashboard/, { timeout: 45_000 });
 }
 
+type Invitation = { link: string; code: string };
+
+/** Read the link and code shown once to staff. */
+export async function readInvitation(page: Page): Promise<Invitation> {
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("heading", { name: "Send the invitation" })).toBeVisible();
+  const [link, code] = await dialog.locator("code").allInnerTexts();
+  await dialog.getByRole("button", { name: "Done" }).click();
+  return { link, code };
+}
+
+/** Invite someone from the open Farmers or Admins page. */
+export async function invite(
+  page: Page, name: string, email: string, role: "farmer" | "manager" | "admin" = "farmer"
+): Promise<Invitation> {
+  const button = role === "farmer" ? "Invite farmer" : "Invite staff member";
+  await page.getByRole("button", { name: button }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Full name").fill(name);
+  await dialog.getByLabel("Email address").fill(email);
+  if (role !== "farmer") await dialog.getByLabel("Role").selectOption(role);
+  await dialog.getByRole("button", { name: button }).click();
+  const invitation = await readInvitation(page);
+  await expect(page.locator("main li").filter({ hasText: email })).toContainText("Waiting to join");
+  return invitation;
+}
+
+/** Use an invitation as the person who received it. */
+export async function join(page: Page, { link, code }: Invitation, password: string): Promise<void> {
+  await page.goto(link);
+  await waitForHydration(page);
+  await page.getByLabel("Six-digit code").fill(code);
+  await page.getByLabel("Choose a password").fill(password);
+  await page.getByRole("checkbox", { name: /I agree to the collection/ }).check();
+  await page.getByRole("button", { name: "Join" }).click();
+  await page.waitForURL(/\/(chat|admin\/dashboard)$/);
+}
+
 /** Answer the question shown when a message names a crop that was not chosen. */
 export async function answerCrop(page: Page, name: string): Promise<void> {
   await page.getByRole("group", { name: "Which plant is it?" })

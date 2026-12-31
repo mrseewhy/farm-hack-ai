@@ -107,7 +107,8 @@ erDiagram
 - `error_events` — bounded server errors from `onRequestError` (no bodies, cookies, query strings, or raw stacks).
 - `operational_alerts` — fired alerts, including delivery outcome.
 - `retention_runs` — audit trail for scheduled deletion.
-- `user_consents` — append-only consent records with policy version.
+- `user_consents` — consent records with policy version and source. `data_processing` is the privacy policy. `pilot`, `research` and `follow_up` are optional choices. A decision adds a row, and withdrawing fills in `revoked_at`.
+- `account_invitations` — people invited who have not joined. Holds hashes of the link and code. Deleted when they join or staff cancel.
 - `admin_audit_events` — staff actions on reports, guidance and enquiries.
 - `activity_events` — account actions, roles, times and references. Authentication and audit events use database triggers. Direct business operations record activity transactionally. Personal history is scoped to the current account.
 
@@ -133,7 +134,7 @@ Deletions cascade: removing a conversation removes its messages, assessments, an
 | Image handling | The model receives a downscaled JPEG (1280 px long edge, q82) after quality checks, not the original asset. |
 | Headers | CSP, HSTS, framing, referrer, permissions, and content-type policies are applied in `next.config.ts`. |
 | Retention | The daily retention worker deletes media before rows and audits each batch in `retention_runs`. |
-| Consent | Signup is rejected without the current policy version; the user insert trigger writes `user_consents` using the actual user ID. Farmers can export their data from Profile. |
+| Consent | Signup is rejected without the current policy version; the user insert trigger writes `user_consents` using the actual user ID. Questions, photos and AI requests check it again (`lib/data/consents.ts`) under the lock that a withdrawal takes. Farmers can export their data from Profile. |
 
 All scheduled routes require `Authorization: Bearer $CRON_SECRET` and return 503 when the secret is absent.
 

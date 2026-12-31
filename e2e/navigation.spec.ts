@@ -38,7 +38,7 @@ test("leaving a slow guidance request keeps the latest destination and its contr
   await visit(page, "Crop guidance");
   await expect(page.getByRole("heading", { name: "Reference library" })).toBeVisible();
   await visit(page, "Farmers");
-  await page.getByRole("button", { name: "Add farmer" }).click();
+  await page.getByRole("button", { name: "Invite farmer" }).click();
   await expect(page.getByRole("dialog").getByLabel("Full name")).toBeEditable();
   await expect(page).toHaveURL("/admin/farmers");
   expect(reads).not.toContain("POST");

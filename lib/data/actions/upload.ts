@@ -4,6 +4,7 @@ import { headers } from "next/headers";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/data/dal";
 import { conversations, messageImages, messages } from "@/lib/data/dal";
+import { hasAccepted } from "@/lib/data/consents";
 import { storePhoto } from "@/lib/data/store-photo";
 import { and, eq } from "drizzle-orm";
 
@@ -51,6 +52,10 @@ export async function uploadCropImage(formData: FormData, messageId: number) {
   }
 
   const user = session.user;
+
+  if (!await db.transaction((tx) => hasAccepted(tx, user.id))) {
+    return { error: "Accept the Privacy Policy before you send a photo." };
+  }
 
   // Verify conversation ownership
   const conversation = await db

@@ -2,6 +2,7 @@ import { isStaff } from "@/lib/roles";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
+import { acceptedPolicy } from "@/lib/data/consents";
 import { getConversation } from "@/lib/data/actions";
 import { ChatScreen } from "@/components/app/chat-screen";
 import type { Message } from "@/components/app/chat-screen";
@@ -32,6 +33,7 @@ export default async function SavedChatPage({
 
   return <ChatScreen
     key={conversationId}
+    policyAccepted={await acceptedPolicy(session.user.id)}
     name={session.user.name} initialLanguage={session.user.preferredLanguage}
     conversationId={conversationId}
     initialConversation={{ ...conversation, messages: conversation.messages as Message[] }}

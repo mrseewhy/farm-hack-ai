@@ -1,8 +1,6 @@
 "use server";
 
-import { randomBytes, randomUUID } from "node:crypto";
 import { headers } from "next/headers";
-import { hashPassword } from "better-auth/crypto";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { auth } from "@/lib/auth";
@@ -10,6 +8,7 @@ import { isStaff } from "@/lib/roles";
 import { deleteStoredImage } from "@/lib/media";
 import { db } from "@/lib/data/dal";
 import { activityEvents } from "@/lib/data/dal/schema";
+import { createInvitation, renewInvitation } from "@/lib/data/invitations";
 
 const details = z.object({
   name: z.string().trim().min(1).max(90).refine(v => ![...v].some(c => c.charCodeAt(0) < 32)),
@@ -18,7 +17,7 @@ const details = z.object({
 });
 const request = z.object({
   directory: z.enum(["farmers","admins"]),
-  action: z.enum(["create","edit","ban","unban","delete"]),
+  action: z.enum(["invite","renew","cancel","edit","ban","unban","delete"]),
   id: z.string().max(150).optional(),
   version: z.string().max(32).optional(),
   confirmation: z.string().max(254).optional(),
@@ -26,7 +25,7 @@ const request = z.object({
 const denied = { error:"You don’t have permission to change this account." };
 const stale = { error:"This account changed. Refresh the page and try again." };
 
-type Result = {error:string} | {success:true; password?:string};
+type Result = {error:string} | {success:true; invitation?:{token:string; code:string}};
 type Person = {id:string; email:string; role:string; banned:boolean; version:string};
 
 export async function manageAccount(form: FormData): Promise<Result> {
@@ -38,14 +37,12 @@ export async function manageAccount(form: FormData): Promise<Result> {
   const {action, directory, id, version, confirmation} = parsed.data;
   const staff = directory === "admins";
   if (staff && session.user.role !== "admin") return denied;
-  const values = action === "create" || action === "edit" ? details.safeParse(input).data : undefined;
-  if ((action === "create" || action === "edit") && !values) return {error:"Enter a valid name, email address and role."};
+  const values = action === "invite" || action === "edit" ? details.safeParse(input).data : undefined;
+  if ((action === "invite" || action === "edit") && !values) return {error:"Enter a valid name, email address and role."};
   if (values && isStaff(values.role) !== staff) return denied;
-  if (action !== "create" && (!id || id === session.user.id || !version)) return denied;
+  if (action !== "invite" && (!id || id === session.user.id || !version)) return denied;
 
   try {
-    const password = action === "create" ? randomBytes(18).toString("base64url") : undefined;
-    const hash = password ? await hashPassword(password) : null;
     return await db.transaction(async (tx): Promise<Result> => {
       // Serialize staff changes. Re-read both roles under lock so a stale
       // browser or a forged directory cannot turn farmer access into staff access.
@@ -56,16 +53,23 @@ export async function manageAccount(form: FormData): Promise<Result> {
           AND "userId"=${session.user.id} AND "expiresAt">now()) FOR UPDATE
       `)).rows;
       if (!actor || !isStaff(actor.role) || (staff && actor.role !== "admin")) return denied;
-      const target = action === "create" ? randomUUID() : id!;
-      if (action === "create" && values && hash) {
-        await tx.execute(sql`
-          INSERT INTO "user"(id,name,email,role,"preferredLanguage","emailVerified","createdAt","updatedAt")
-          VALUES (${target},${values.name},${values.email},${values.role},'English',false,now(),now())
-        `);
-        await tx.execute(sql`
-          INSERT INTO "account"(id,"accountId","providerId","userId",password,"createdAt","updatedAt")
-          VALUES (${randomUUID()},${target},'credential',${target},${hash},now(),now())
-        `);
+      let target = id!;
+      let invitation: {token:string; code:string} | undefined;
+      if (action === "invite" && values) {
+        const created = await createInvitation(tx, actor.id, values);
+        if ("error" in created) return {error:created.error!};
+        target = created.id;
+        invitation = {token:created.token, code:created.code};
+      } else if (action === "renew" || action === "cancel") {
+        const [waiting] = (await tx.execute<Person>(sql`
+          SELECT role,xmin::text AS version FROM account_invitations WHERE id=${target} FOR UPDATE
+        `)).rows;
+        if (!waiting || waiting.version !== version) return stale;
+        if (isStaff(waiting.role) !== staff) return denied;
+        if (action === "renew") {
+          const {token, code} = await renewInvitation(tx, actor.id, target);
+          invitation = {token, code};
+        } else await tx.execute(sql`DELETE FROM account_invitations WHERE id=${target}`);
       } else {
         const [member] = (await tx.execute<Person>(sql`
           SELECT id,email,role,banned,xmin::text AS version FROM "user" WHERE id=${target} FOR UPDATE
@@ -103,12 +107,12 @@ export async function manageAccount(form: FormData): Promise<Result> {
       }
       await tx.insert(activityEvents).values({
         userId:actor.id, role:actor.role, subjectId:target,
-        action:action + (staff ? "_staff" : "_farmer"),
+        action:action === "cancel" ? "cancel_invite" : (action === "renew" ? "invite" : action) + (staff ? "_staff" : "_farmer"),
       });
-      return {success:true,password};
+      return {success:true,invitation};
     });
   } catch (error) {
-    // Never log a query or its parameters here. It may include a credential hash.
+    // Never log a query or its parameters here. It may include an invitation secret.
     const cause = error instanceof Error ? error.cause : null;
     if (cause && typeof cause === "object" && "code" in cause && cause.code === "23505") {
       return {error:"That email is already registered."};

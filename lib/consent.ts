@@ -4,11 +4,19 @@
  * Bump CONSENT_POLICY_VERSION whenever the privacy notice changes in a way
  * that requires farmers to accept again. The signup form passes this exact
  * value to Better Auth; the user-create hook rejects signups without it and
- * writes an append-only consent record.
+ * writes an append-only consent record. Farmers who accepted an earlier version
+ * are asked again before their next question.
  */
-export const CONSENT_POLICY_VERSION = "2026-12-31";
+export const CONSENT_POLICY_VERSION = "2026-12-31.2";
+
+/** The date shown on the notice. */
+export const CONSENT_POLICY_DATE = "2026-12-31";
 
 export const DATA_PROCESSING_CONSENT = "data_processing";
+
+/** Optional choices. Each is off until the person turns it on, and none affects the others. */
+export const CHOICES = ["pilot", "research", "follow_up"] as const;
+export type Choice = (typeof CHOICES)[number];
 
 /**
  * Header the signup form sends alongside the Better Auth request.

@@ -42,7 +42,9 @@ export async function activityFeed(route: "profile" | "admin", filters: Filters)
     OR strpos(lower(u.email),lower(${query})) > 0)`);
   if (category) clauses.push(sql`e.action IN (${sql.join(categories[category].map(code => sql`${code}`), sql`, `)})`);
   const fields = platform ? sql`u.name, u.email, e.user_id AS actor,
-    coalesce(s.name, 'Former account · ' || right(e.subject_id, 8)) AS subject` : sql`null AS name, null AS email, null AS actor, null AS subject`;
+    coalesce(s.name,
+      CASE WHEN e.action IN ('invite_farmer','invite_staff','cancel_invite') THEN 'Invitation · ' ELSE 'Former account · ' END
+      || right(e.subject_id, 8)) AS subject` : sql`null AS name, null AS email, null AS actor, null AS subject`;
   const join = platform ? sql`LEFT JOIN "user" u ON e.user_id = u.id LEFT JOIN "user" s ON s.id = e.subject_id` : sql``;
   const result = await db.execute<Entry>(sql`
     SELECT e.id, e.action, e.role, e.target_id AS "targetId", e.created_at AS at, ${fields}

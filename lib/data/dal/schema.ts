@@ -228,9 +228,29 @@ export const assessmentJobs = pgTable("assessment_jobs", {
 ]);
 
 /**
- * Consent records. The auth user row stores the current preference, but this
- * append-only table is the auditable record of which policy version a person
- * accepted and when.
+ * People staff have invited who have not joined yet. The row is deleted when
+ * they join or staff cancel, so a used link matches nothing. The id becomes the
+ * account id. Only hashes of the link and code are kept.
+ */
+export const accountInvitations = pgTable("account_invitations", {
+  id: text("id").primaryKey(),
+  email: text("email").notNull().unique(),
+  name: text("name").notNull(),
+  role: text("role").notNull(),
+  tokenHash: text("token_hash").notNull().unique(),
+  codeHash: text("code_hash").notNull(),
+  attempts: integer("attempts").notNull().default(0),
+  invitedBy: text("invited_by").notNull(),
+  sentAt: timestamp("sent_at", { withTimezone: true }).defaultNow().notNull(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+}, (table) => [
+  check("account_invitations_role_check", sql`${table.role} in ('farmer', 'manager', 'admin')`),
+]);
+
+/**
+ * Consent records: which policy version a person accepted and when, and their
+ * optional choices (see `lib/consent.ts`). A new decision adds a row. Stopping
+ * only fills in `revoked_at`. No rows means the history is unknown.
  */
 export const userConsents = pgTable("user_consents", {
   id: serial("id").primaryKey(),
@@ -570,6 +590,7 @@ export const activityEvents = pgTable("activity_events", {
 ]);
 
 export const tables = {
+  accountInvitations,
   activityEvents,
   enquiries,
   conversations,

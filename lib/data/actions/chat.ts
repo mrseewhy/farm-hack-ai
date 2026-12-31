@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { db, conversations, messages, messageImages } from "@/lib/data/dal";
 import { loadConversation } from "@/lib/data/load-conversation";
+import { hasAccepted } from "@/lib/data/consents";
 import { savePrompt } from "@/lib/data/prompt";
 import { sql, eq, desc, and } from "drizzle-orm";
 import {
@@ -82,6 +83,7 @@ export async function createMessage(input: CreateMessageInput) {
 
   try {
     return await db.transaction(async tx => {
+      if (!await hasAccepted(tx, user.id)) return { policy: true } as const;
       const result = await savePrompt(tx, user.id, validated);
       await recordActivity(tx, user.id, "question", result.message.id);
       return result;
