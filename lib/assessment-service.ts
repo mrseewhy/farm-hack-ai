@@ -1,5 +1,5 @@
 import { answerBasis, type AnswerBasis, type AnswerDetails } from "@/lib/answer-basis";
-import { approved, hiddenReply, withdrawn } from "@/lib/review-policy";
+import { approved, correction, hiddenReply, withdrawn } from "@/lib/review-policy";
 import { db } from "@/lib/data/dal";
 import {
   assessments,
@@ -319,7 +319,8 @@ async function runReservedAssessment(
 
   const priorTurns = await db
     .select({
-      role: messages.role, content: messages.content,
+      // A correction takes the place of the advice it replaced.
+      role: messages.role, content: sql<string>`coalesce(${correction}, ${messages.content})`,
       language: messages.language, crop: messages.crop,
     })
     .from(messages)
@@ -328,7 +329,7 @@ async function runReservedAssessment(
         eq(messages.conversationId, input.conversationId),
         sql`${messages.id} < ${input.messageId}`,
         inArray(messages.crop, [plant, UNSPECIFIED_CROP]),
-        sql`not ${hiddenReply}`
+        sql`(not ${hiddenReply} or ${correction} is not null)`
       )
     )
     .orderBy(desc(messages.id))

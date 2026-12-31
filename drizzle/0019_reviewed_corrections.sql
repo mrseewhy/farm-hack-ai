@@ -1,0 +1,2 @@
+ALTER TABLE "safety_reviews" ADD COLUMN "correction" text;--> statement-breakpoint
+ALTER TABLE "safety_reviews" ADD CONSTRAINT "safety_reviews_correction_check" CHECK ("safety_reviews"."correction" is null or "safety_reviews"."decision" = 'unsafe');

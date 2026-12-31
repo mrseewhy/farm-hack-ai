@@ -71,6 +71,8 @@ export type Message = {
     secureUrl: string;
   }>;
   withdrawn?: boolean;
+  /** What staff wrote in place of withdrawn advice. */
+  correction?: string | null;
   feedbackSubmitted?: boolean;
   /** Null when there is no answer to report. */
   reported?: boolean | null;
@@ -695,9 +697,17 @@ export function ChatScreen({
                 cards below; the stored markdown summary would duplicate
                 the same advice verbatim. */}
             {message.withdrawn ? (
-              <p role="alert" className="font-medium text-destructive">
-                {safetyText(language).withheld}
-              </p>
+              <>
+                <p role="alert" className="font-medium text-destructive">
+                  {safetyText(language).withheld}
+                </p>
+                {message.correction && (
+                  <section className="mt-4 rounded-2xl border border-primary/25 bg-primary/5 p-4">
+                    <h3 className="font-heading font-semibold">{t("correctionTitle", language)}</h3>
+                    <p className="mt-1 whitespace-pre-wrap">{message.correction}</p>
+                  </section>
+                )}
+              </>
             ) : !message.assessment && message.content}
             {message.role === "user" && message.jobStatus && message.jobStatus !== "succeeded" && (
               <div role="status" className="mt-2 border-t border-current/25 pt-2">

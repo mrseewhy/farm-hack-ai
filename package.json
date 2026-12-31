@@ -20,7 +20,7 @@
     "test:ops": "node --import ./evaluation/loader.mjs --experimental-strip-types --test scripts/ops.test.mjs scripts/crops.test.mjs scripts/answer-basis.test.mjs scripts/triage.test.mjs",
     "test:redteam": "node --test --experimental-strip-types scripts/red-team.test.mjs",
     "test:eval": "node --import ./evaluation/loader.mjs --experimental-strip-types --test evaluation/scoring.test.mjs evaluation/evidence.test.mjs",
-    "test:integration": "node --env-file-if-exists=.env --import ./evaluation/loader.mjs --experimental-strip-types --test --test-concurrency=1 scripts/integration.test.mjs scripts/crops.integration.test.mjs scripts/guidance.integration.test.mjs scripts/sources.integration.test.mjs scripts/reports.integration.test.mjs scripts/triage.integration.test.mjs",
+    "test:integration": "node --env-file-if-exists=.env --import ./evaluation/loader.mjs --experimental-strip-types --test --test-concurrency=1 scripts/integration.test.mjs scripts/crops.integration.test.mjs scripts/guidance.integration.test.mjs scripts/sources.integration.test.mjs scripts/reports.integration.test.mjs scripts/triage.integration.test.mjs scripts/corrections.integration.test.mjs",
     "eval": "node --env-file-if-exists=.env --import ./evaluation/loader.mjs --experimental-strip-types evaluation/runner.mjs",
     "eval:validate": "npm run eval -- --mode validate",
     "eval:check": "npm run eval -- --mode selfcheck",

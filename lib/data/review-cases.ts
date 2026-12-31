@@ -16,7 +16,8 @@ const hoursOf = sql.join(DUE_HOURS.map(
  * Each reason has its own clock, and the earliest due time wins, so a new
  * report about harm cannot inherit a slower one. "Needs follow-up" keeps a case
  * open and restarts its clocks. Approved or unsafe closes it, until a report
- * arrives that staff had not seen. That never restores withdrawn advice.
+ * arrives that staff had not seen. That never restores withdrawn advice. A
+ * request to restore it waits here for a second person.
  */
 export const reviewCases = sql`(
   select a.id, a.conversation_id, k.*,
@@ -39,7 +40,8 @@ export const reviewCases = sql`(
         filter (where open) - (now() at time zone 'UTC')) / 60)::int as due_in
     from (
       select reason, raised, case reason ${priorityOf} end as priority,
-        latest.decision is null or latest.decision = 'needs_follow_up' or report > latest.seen_report_id as open,
+        latest.decision is null or latest.decision = 'needs_follow_up' or reason = 'restore'
+          or report > latest.seen_report_id as open,
         case when latest.decision is null or report > latest.seen_report_id then raised else latest.created_at end as clock
       from (
         select 'spreading' as reason, a.created_at as raised, 0 as report where a.spreading
@@ -53,6 +55,8 @@ export const reviewCases = sql`(
         select case when p.source = 'feedback' then 'feedback'
             when p.reason in ('harmful', 'worse') then p.reason else 'concern' end, p.created_at, p.id
           from answer_reports p where p.assessment_id = a.id
+        union all
+        select 'restore', latest.created_at, 0 where latest.decision = 'reinstate_requested'
       ) causes
     ) timed
   ) k

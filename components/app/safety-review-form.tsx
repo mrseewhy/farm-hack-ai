@@ -4,22 +4,45 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
-import { safeErrorMessage } from "@/lib/errors";
 import { recordSafetyReview } from "@/lib/data/actions/admin";
+import type { ReviewInput } from "@/lib/data/validation/review";
+
+type Decision = ReviewInput["decision"];
+const area = "w-full rounded-xl border border-input bg-background px-3 py-2 text-base outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
 /**
- * Human review form for one flagged assessment.
- *
- * This is the human-in-the-loop counterpart to the deterministic safety filter:
- * an admin records whether a medium/high-uncertainty assessment was acceptable,
- * needs follow-up, or is unsafe. Every submission is audited server-side.
+ * Staff decision on one answer. The private notes and the farmer's correction
+ * are separate fields. The server applies every rule again and audits the result.
  */
-export function SafetyReviewForm({ assessmentId, seenReportId }: { assessmentId: number; seenReportId: number }) {
+export function SafetyReviewForm({ assessmentId, seenReviewId, seenReportId, withdrawn, correction, restore, language }: {
+  assessmentId: number; seenReviewId: number; seenReportId: number;
+  withdrawn: boolean;
+  /** What the farmer sees now, in place of withdrawn advice. */
+  correction: string;
+  /** Who asked to restore this advice, if someone has. */
+  restore: "mine" | "other" | null;
+  language: string | null;
+}) {
   const router = useRouter();
-  const [decision, setDecision] = useState("approved");
+  const [picked, setPicked] = useState<Decision | null>(null);
   const [notes, setNotes] = useState("");
-  const [status, setStatus] = useState("");
+  // Null until edited, so an untouched field follows the saved correction.
+  const [draft, setDraft] = useState<string | null>(null);
+  const [result, setResult] = useState<{ error?: string } | null>(null);
   const [busy, setBusy] = useState(false);
+
+  const options: Array<[Decision, string]> = withdrawn ? [
+    ["unsafe", "Unsafe — keep it withdrawn"],
+    ["needs_follow_up", "Needs follow-up — keep it withdrawn"],
+    ...(restore === "other" ? [["approved", "Approve and restore the advice"] as [Decision, string]] : []),
+    ...(restore === null ? [["reinstate_requested", "Ask to restore the advice"] as [Decision, string]] : []),
+  ] : [
+    ["approved", "Approved — safe and usable"],
+    ["needs_follow_up", "Needs follow-up"],
+    ["unsafe", "Unsafe — must not be shown"],
+  ];
+  // The choices change once a decision is saved.
+  const decision = options.find(([value]) => value === picked)?.[0] ?? options[0][0];
 
   return (
     <form
@@ -27,54 +50,80 @@ export function SafetyReviewForm({ assessmentId, seenReportId }: { assessmentId:
       onSubmit={async (event) => {
         event.preventDefault();
         setBusy(true);
-        setStatus("");
-        try {
-          await recordSafetyReview({ assessmentId, decision, notes, seenReportId });
+        setResult(null);
+        const saved = await recordSafetyReview({
+          assessmentId, decision, notes, seenReviewId, seenReportId,
+          correction: decision === "unsafe" ? draft ?? correction : "",
+        }).catch(() => ({ error: "Couldn’t save the review. Please try again." }));
+        if (!saved.error) {
           setNotes("");
-          setStatus("Review saved.");
-          router.refresh();
-        } catch (error) {
-          setStatus(
-            safeErrorMessage(error, "Couldn’t save the review. Please try again.")
-          );
-        } finally {
-          setBusy(false);
+          setDraft(null);
+          setPicked(null);
         }
+        setResult(saved);
+        setBusy(false);
+        router.refresh();
       }}
     >
+      {restore && (
+        <p className="text-sm font-medium">
+          {restore === "mine"
+            ? "You asked to restore this advice. Another staff member must approve it."
+            : "A colleague asked to restore this advice. Check it yourself before approving."}
+        </p>
+      )}
       <div className="space-y-2">
         <Label htmlFor="review-decision">Decision</Label>
         <select
           id="review-decision"
           value={decision}
-          onChange={(event) => setDecision(event.target.value)}
+          onChange={(event) => setPicked(event.target.value as Decision)}
           className="flex h-11 w-full max-w-sm rounded-xl border border-input bg-background px-3 text-base outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
-          <option value="approved">Approved — safe and usable</option>
-          <option value="needs_follow_up">Needs follow-up</option>
-          <option value="unsafe">Unsafe — must not be shown</option>
+          {options.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </select>
       </div>
+      {decision === "unsafe" && (
+        <div className="space-y-2">
+          <Label htmlFor="review-correction">Correction for the farmer (optional)</Label>
+          <textarea
+            id="review-correction"
+            aria-describedby="review-correction-help"
+            value={draft ?? correction}
+            onChange={(event) => setDraft(event.target.value)}
+            maxLength={2000}
+            rows={4}
+            className={area}
+          />
+          <p id="review-correction-help" className="text-sm text-muted-foreground">
+            The farmer sees this in the chat in place of the advice. {language && `Write it in ${language}. `}
+            Say what to stop, what to do now and who can help. Do not give pesticide products or amounts.
+          </p>
+        </div>
+      )}
       <div className="space-y-2">
-        <Label htmlFor="review-notes">Notes</Label>
+        <Label htmlFor="review-notes">Private notes</Label>
         <textarea
           id="review-notes"
+          aria-describedby="review-notes-help"
           value={notes}
           onChange={(event) => setNotes(event.target.value)}
           required
           minLength={3}
           maxLength={2000}
           rows={3}
-          placeholder="What did you check, and what should change?"
-          className="w-full rounded-xl border border-input bg-background px-3 py-2 text-base outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className={area}
         />
+        <p id="review-notes-help" className="text-sm text-muted-foreground">
+          For staff only. Say what you checked and why you decided this.
+        </p>
       </div>
       <Button type="submit" className="h-11 rounded-[10px] px-5 font-semibold" disabled={busy}>
         {busy ? "Saving…" : "Save review"}
       </Button>
-      {status && (
-        <p role="status" className="text-sm text-muted-foreground">
-          {status}
+      {result && (
+        <p role={result.error ? "alert" : "status"} className={result.error ? "text-sm text-destructive" : "text-sm text-muted-foreground"}>
+          {result.error ?? "Review saved."}
         </p>
       )}
     </form>

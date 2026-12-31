@@ -52,15 +52,20 @@ test("an admin can review a farmer's flagged assessment", async ({ browser }) =>
   await expect(adminPage.getByText(/review saved/i)).toBeVisible();
   await expect(adminPage.getByRole("listitem").getByText("Needs follow-up", { exact: true }).first()).toBeVisible();
 
-  for (const decision of ["unsafe", "needs_follow_up", "approved"]) {
-    await adminPage.getByLabel("Decision").selectOption(decision);
-    await adminPage.getByLabel("Notes").fill("Check withdrawal status " + decision);
-    await adminPage.getByRole("button", { name: /save review/i }).click();
+  // A second person must approve what this one asks to restore.
+  const secondPage = await (await browser.newContext()).newPage();
+  await signUpAdmin(secondPage, { email: uniqueAdminEmail() });
+  for (const decision of ["unsafe", "needs_follow_up", "reinstate_requested", "approved"]) {
+    const staffPage = decision === "approved" ? secondPage : adminPage;
+    await staffPage.goto(adminPage.url());
+    await staffPage.getByLabel("Decision").selectOption(decision);
+    await staffPage.getByLabel("Notes").fill("Check withdrawal status " + decision);
+    await staffPage.getByRole("button", { name: /save review/i }).click();
     // The draft in the textarea can match the note before the review is saved.
-    await expect(adminPage.getByLabel("Notes")).toHaveValue("");
-    await expect(adminPage.getByRole("status").filter({ hasText: "Review saved." })).toBeVisible();
+    await expect(staffPage.getByLabel("Notes")).toHaveValue("");
+    await expect(staffPage.getByRole("status").filter({ hasText: "Review saved." })).toBeVisible();
     await expect(
-      adminPage.getByText("Check withdrawal status " + decision)
+      staffPage.getByText("Check withdrawal status " + decision)
     ).toBeVisible();
     await farmerPage.reload();
     const action = farmerPage.getByText(/remove the most affected leaves/i);
@@ -81,6 +86,7 @@ test("an admin can review a farmer's flagged assessment", async ({ browser }) =>
     }
   }
 
+  await secondPage.context().close();
   await adminPage.getByRole("link", { name: "Back to dashboard" }).first().click();
   const report = adminPage.getByRole("link", { name: new RegExp(`Conversation #${conversationId} ·`) });
   await expect(adminPage.getByRole("heading", { name: "Review queue" })).toBeVisible();

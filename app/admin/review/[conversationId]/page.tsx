@@ -1,6 +1,6 @@
 import { isStaff } from "@/lib/roles";
 import { UNSPECIFIED_CROP } from "@/lib/crops";
-import { reportLabel, reviewDecisionLabel } from "@/lib/review-policy";
+import { outcomeLabel, reportLabel, reviewDecisionLabel } from "@/lib/review-policy";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import Image from "next/image";
@@ -185,6 +185,13 @@ export default async function AdminReviewPage({
   const safetyReviews = assessmentRecord
     ? await getSafetyReviews(assessmentRecord.id)
     : [];
+  const latest = safetyReviews[0];
+  const withdrawal = assessmentRecord?.withdrawn
+    ? safetyReviews.find((review) => review.decision === "unsafe") : undefined;
+  // The AI sees earlier messages, so answers given before the withdrawal may
+  // repeat it. The extra minutes cover one already being written at the time.
+  const later = withdrawal ? assessmentRecords.filter((record) => record.id > assessmentRecord.id
+    && record.createdAt.getTime() < withdrawal.createdAt.getTime() + 5 * 60_000 && !record.withdrawn && record.details?.earlierMessages !== 0) : [];
 
   let parsedAssessment: Assessment | null = null;
   if (assessmentRecord) {
@@ -357,8 +364,28 @@ export default async function AdminReviewPage({
                   <p className="font-semibold">
                     {reportLabel(report)}{report.id > (safetyReviews[0]?.seenReportId ?? 0) && " · New"}
                   </p>
-                  {report.details && <p className="whitespace-pre-wrap text-muted-foreground">{report.details}</p>}
+                  {/* Words sent with feedback are in the feedback card. */}
+                  {report.source === "report" && report.details && <p className="whitespace-pre-wrap text-muted-foreground">{report.details}</p>}
                   <p className="mt-1 text-xs text-muted-foreground">{formatTime.format(new Date(report.createdAt))} WAT</p>
+                </li>
+              ))}
+            </ul>
+          </CardContent>
+        </Card>
+      )}
+
+      {assessmentRecord && assessmentRecord.feedback.length > 0 && (
+        <Card className="mb-6 rounded-3xl shadow-sm sm:[--card-spacing:1.5rem]">
+          <CardHeader>
+            <CardTitle className="text-xl font-semibold tracking-tight">Feedback from the farmer</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <ul className="space-y-2">
+              {assessmentRecord.feedback.map((item) => (
+                <li key={item.id} className="rounded-lg border border-border/70 p-3 text-sm wrap-anywhere">
+                  <p className="font-semibold">{outcomeLabel(item.helpful)}</p>
+                  {item.farmerObservation && <p className="whitespace-pre-wrap text-muted-foreground">{item.farmerObservation}</p>}
+                  <p className="mt-1 text-xs text-muted-foreground">{formatTime.format(new Date(item.createdAt))} WAT</p>
                 </li>
               ))}
             </ul>
@@ -371,27 +398,59 @@ export default async function AdminReviewPage({
           <CardHeader>
             <CardTitle className="text-xl font-semibold tracking-tight">Human safety review</CardTitle>
             <p className="text-sm text-muted-foreground">
-              Marking advice unsafe withdraws it from the farmer’s chat. Only a later approval restores it. Each decision is recorded.
+              Marking advice unsafe withdraws it from the farmer’s chat. Restoring it takes two people: one asks and another approves. Each decision is recorded.
             </p>
           </CardHeader>
           <CardContent className="space-y-4">
+            {assessmentRecord.withdrawn && (
+              <p className="rounded-lg bg-destructive/10 p-3 text-sm font-medium text-destructive">
+                Withdrawn. The farmer sees {withdrawal?.correction ? "the correction below" : "a notice"} instead of this advice.
+              </p>
+            )}
+            {later.length > 0 && (
+              <div className="rounded-lg bg-amber-100 p-3 text-sm text-amber-950 dark:bg-amber-950 dark:text-amber-100">
+                <p>The farmer can still see later answers in this chat, and they may repeat this advice. Check each one.</p>
+                <ul className="mt-1">
+                  {later.map((record) => (
+                    <li key={record.id}>
+                      <Link className="inline-flex min-h-11 items-center font-semibold underline"
+                        href={`/admin/review/${id}?assessmentId=${record.id}`}>
+                        Answer from {formatTime.format(new Date(record.createdAt))} WAT
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
             {safetyReviews.length > 0 && (
               <ul className="space-y-2">
                 {safetyReviews.map((review) => (
                   <li
                     key={review.id}
-                    className="rounded-lg border border-border/70 p-3 text-sm"
+                    className="rounded-lg border border-border/70 p-3 text-sm wrap-anywhere"
                   >
                     <p className="font-semibold">{reviewDecisionLabel(review.decision)}</p>
-                    <p className="text-muted-foreground">{review.notes}</p>
+                    <p className="whitespace-pre-wrap text-muted-foreground">{review.notes}</p>
+                    {review.correction && (
+                      <div className="mt-2 rounded-lg bg-primary/5 p-3">
+                        <p className="font-semibold">Correction for the farmer</p>
+                        <p className="whitespace-pre-wrap">{review.correction}</p>
+                      </div>
+                    )}
                     <p className="mt-1 text-xs text-muted-foreground">
-                      {formatTime.format(new Date(review.createdAt))} WAT
+                      {review.reviewer ?? "Former staff member"} · {formatTime.format(new Date(review.createdAt))} WAT
                     </p>
                   </li>
                 ))}
               </ul>
             )}
-            <SafetyReviewForm assessmentId={assessmentRecord.id} seenReportId={assessmentRecord.reports.at(-1)?.id ?? 0} />
+            {/* Each answer gets its own form, so a draft never moves to another one. */}
+            <SafetyReviewForm
+              key={assessmentRecord.id} assessmentId={assessmentRecord.id}
+              seenReviewId={latest?.id ?? 0} seenReportId={assessmentRecord.reports.at(-1)?.id ?? 0}
+              withdrawn={assessmentRecord.withdrawn} correction={withdrawal?.correction ?? ""}
+              restore={latest?.decision !== "reinstate_requested" ? null : latest.adminId === session.user.id ? "mine" : "other"}
+              language={messages.find((message) => message.id === assessmentRecord.assistantMessageId)?.language ?? null} />
           </CardContent>
         </Card>
       )}

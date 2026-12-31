@@ -6,8 +6,13 @@ export function reviewDecisionLabel(decision: string) {
     case "needs_follow_up": return "Needs follow-up";
     case "approved": return "Approved";
     case "unsafe": return "Unsafe";
+    case "reinstate_requested": return "Restore requested";
     default: return decision;
   }
+}
+
+export function outcomeLabel(helpful: string) {
+  return helpful === "yes" ? "The advice helped" : helpful === "no" ? "The advice did not help" : "Not sure yet";
 }
 
 export function reportLabel({ source, reason }: { source: string; reason: string | null }) {
@@ -21,7 +26,8 @@ export function reportLabel({ source, reason }: { source: string; reason: string
   }
 }
 
-// A follow-up note cannot release an unsafe answer. Only a later approval can.
+// A follow-up note or a request to restore cannot release an unsafe answer. Only
+// a later approval can, and lib/data/safety-reviews.ts requires a second person.
 export const withdrawn = sql<boolean>`coalesce((
   select r.decision = 'unsafe' from safety_reviews r
   where r.assessment_id = assessments.id
@@ -46,6 +52,14 @@ export const hiddenReply = sql<boolean>`(messages.role = 'assistant' and exists 
       )))
     and ${withdrawn}
 ))`;
+
+// What the farmer sees instead of withdrawn advice, if staff wrote anything. The
+// latest withdrawal decides, and an approval ends it. Staff notes never leave here.
+export const correction = sql<string | null>`(
+  select r.correction from assessments a join safety_reviews r on r.assessment_id = a.id
+  where a.assistant_message_id = messages.id and r.decision in ('unsafe', 'approved')
+  order by r.id desc limit 1
+)`;
 
 export function redactReply<
   T extends { withdrawn: boolean; language: string; content: string },

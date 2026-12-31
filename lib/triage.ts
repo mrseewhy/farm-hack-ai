@@ -20,6 +20,7 @@ export const REASONS = {
   spreading: { priority: 0, label: "Farmer says it is spreading" },
   high: { priority: 1, label: "High uncertainty" },
   concern: { priority: 1, label: "Farmer concern" },
+  restore: { priority: 1, label: "Asked to restore withdrawn advice" },
   feedback: { priority: 1, label: "Advice did not help" },
   medium: { priority: 2, label: "Medium uncertainty" },
   sample: { priority: 2, label: "Low-uncertainty check" },

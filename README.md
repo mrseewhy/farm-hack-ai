@@ -294,6 +294,8 @@ Run those commands from a linked Vercel project with permission to read its prod
 
 **Migration 0018** adds review assignments and marks answers where the farmer said the problem is spreading. Answers already saved are not checked for spread. Apply it before deploying the code that uses it. The previous version keeps working with it.
 
+**Migration 0019** adds the correction a farmer sees in place of withdrawn advice. Existing decisions are left unchanged. Apply it before deploying the code that uses it. The previous version keeps working with it.
+
 **Migration 0014** gives each message its own crop and tidies existing crop names. Apply it before deploying the code that uses it. The previous version keeps working with it.
 
 Apply migrations 0012 and 0013 before deploying this version. Both depend on the Better Auth tables. Users who register publicly start as farmers.
@@ -336,10 +338,12 @@ Each answer keeps the exact revisions given to the AI (`assessment_sources`), an
 | Priority | Reasons | Due |
 | --- | --- | --- |
 | Urgent | A farmer says it could be harmful, the crop got worse or the problem is spreading | 24 hours |
-| High | High uncertainty, another concern, or advice that did not help | 3 days |
+| High | High uncertainty, another concern, advice that did not help, or a request to restore withdrawn advice | 3 days |
 | Routine | Medium uncertainty, or the one in ten low-uncertainty answers that are sampled | 7 days |
 
 Each reason has its own clock and the earliest due time counts. An overdue case moves up one level and appears in the backup's Mine list. "Needs follow-up" restarts the clock. The daily health check sends a `reviews_overdue` alert with counts only, if an alert channel is configured.
+
+**Decisions and corrections.** `lib/data/safety-reviews.ts` applies the rules. Marking advice unsafe withdraws it, and staff can add a correction that the farmer or guest sees in its place. Private notes are a separate field and never leave the staff pages. A decision made from an out-of-date page is refused. Restoring withdrawn advice takes two people: one asks and a different one approves. The app does not check the wording of a correction, so reviewers must not give pesticide products or amounts.
 
 Retrieval is plant-scoped: an assessment receives only guidance matching the selected plant, and an unspecified plant receives no curated reference block rather than tomato advice. The farmer view no longer renders source links; provenance stays available to admins.
 
@@ -360,7 +364,7 @@ Run `npm run db:migrate:auth` and `npm run db:migrate` in that order before depl
 
 Set `BETTER_AUTH_URL` to the application origin, `RESEND_API_KEY` to the service key and `EMAIL_FROM` to a verified sender to enable signup verification mail and password recovery. Email verification remains optional for sign-in. Password resets use single-use links and revoke existing sessions. Without mail configuration the reset page explains that delivery is unavailable.
 
-An unsafe review hides the original from farmers, exports, reminders and future prompts. A follow-up leaves the withdrawal in place. Explicit approval reinstates it. Admins retain the original in the audited review view. The dashboard counts pending and follow-up cases separately from completed decisions.
+An unsafe review hides the original from farmers, exports, reminders and future prompts. If staff wrote a correction, the chat, export and future prompts use it instead. Answers given before the withdrawal may repeat the advice, so the review page lists them for checking. A follow-up leaves the withdrawal in place. A second person's approval reinstates it. Admins retain the original in the audited review view. The dashboard counts pending and follow-up cases separately from completed decisions.
 
 For a field pilot set `REQUIRE_EXPERT_GUIDANCE=1`. This excludes existing source-only guidance and prevents publication without a named reviewer and review date. The server returns a localized escalation notice for unsupported crops. Records still require genuine human review as described in [the validation plan](docs/validation-plan.md).
 

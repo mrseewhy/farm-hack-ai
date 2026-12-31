@@ -33,9 +33,12 @@ import {
   isNull,
   isNotNull,
   lt,
+  getTableColumns,
 } from "drizzle-orm";
 import { assignCase, readCases, reviewCases, reviewStaff } from "@/lib/data/review-cases";
 import { saveReport } from "@/lib/data/answer-reports";
+import { saveReview } from "@/lib/data/safety-reviews";
+import { reviewSchema, type ReviewInput } from "@/lib/data/validation/review";
 import { hiddenReply, withdrawn } from "@/lib/review-policy";
 import { z } from "zod";
 import {
@@ -351,58 +354,13 @@ export async function assignReview(input: z.infer<typeof assignmentSchema>): Pro
   return error ? { error } : {};
 }
 
-const safetyReviewSchema = z.object({
-  assessmentId: z.number().int().positive(),
-  decision: z.enum(["approved", "needs_follow_up", "unsafe"]),
-  notes: z.string().trim().min(3).max(2000),
-  seenReportId: z.number().int().min(0).max(2_147_483_647),
-});
-
-/** Record a human safety review for one AI assessment. */
-export async function recordSafetyReview(input: {
-  assessmentId: number;
-  decision: string;
-  notes: string;
-  /** The newest report on the page when the decision was made. */
-  seenReportId: number;
-}) {
-  const admin = await getCurrentStaff();
-  const validated = parseInput(
-    safetyReviewSchema,
-    input,
-    "Could not save the safety review. Check the decision and notes."
-  );
-
-  const [assessment] = await db
-    .select({ id: assessments.id })
-    .from(assessments)
-    .where(eq(assessments.id, validated.assessmentId))
-    .limit(1);
-
-  if (!assessment) {
-    throw new Error("Assessment not found");
-  }
-
-  return db.transaction(async tx => {
-    const [review] = await tx.insert(safetyReviews).values({
-      assessmentId: validated.assessmentId,
-      adminId: admin.id,
-      decision: validated.decision,
-      notes: validated.notes,
-      // Never above a real report, so a wrong number cannot hide a later one.
-      seenReportId: sql`least(${validated.seenReportId}::int, (
-        select coalesce(max(p.id), 0) from answer_reports p where p.assessment_id = ${validated.assessmentId}
-      ))`,
-    }).returning();
-    await tx.insert(adminAuditEvents).values({
-      adminId: admin.id,
-      action: "record_safety_review",
-      targetType: "assessment",
-      targetId: String(validated.assessmentId),
-      metadata: JSON.stringify({decision: validated.decision, reviewId: review.id}),
-    });
-    return review;
-  });
+/** Record a staff decision about one answer. Refusals are returned, not thrown. */
+export async function recordSafetyReview(input: ReviewInput): Promise<{ error?: string }> {
+  const staff = await getCurrentStaff();
+  const parsed = reviewSchema.safeParse(input);
+  if (!parsed.success) return { error: "Could not save the review. Check the decision, notes and correction." };
+  const error = await db.transaction((tx) => saveReview(tx, staff.id, parsed.data));
+  return error ? { error } : {};
 }
 
 /** List human safety reviews for one assessment, newest first. */
@@ -410,7 +368,10 @@ export async function getSafetyReviews(assessmentId: number) {
   await getCurrentStaff();
 
   return db
-    .select()
+    .select({
+      ...getTableColumns(safetyReviews),
+      reviewer: sql<string | null>`(select u.name from "user" u where u.id = safety_reviews.admin_id)`,
+    })
     .from(safetyReviews)
     .where(eq(safetyReviews.assessmentId, assessmentId))
     .orderBy(desc(safetyReviews.id));
@@ -473,7 +434,7 @@ export async function getAdminConversation(conversationId: number) {
   // Return every assessment so the review page can show the specific flagged
   // one rather than always the first assessment in the conversation.
   const assessmentsList = await db
-    .select()
+    .select({ ...getTableColumns(assessments), withdrawn })
     .from(assessments)
     .where(eq(assessments.conversationId, conversationId))
     .orderBy(asc(assessments.createdAt));
@@ -505,8 +466,9 @@ export async function getAdminConversation(conversationId: number) {
     .where(eq(assessments.conversationId, conversationId))
     .orderBy(asc(answerReports.id));
 
-  const [cases, staff] = await Promise.all([
+  const [cases, staff, feedback] = await Promise.all([
     readCases(sql`c.conversation_id = ${conversationId}`), reviewStaff(),
+    db.select().from(followUps).where(eq(followUps.conversationId, conversationId)).orderBy(asc(followUps.id)),
   ]);
 
   // Log audit event for individual report access
@@ -523,6 +485,7 @@ export async function getAdminConversation(conversationId: number) {
       ...assessment,
       sources: sources.filter((source) => source.assessmentId === assessment.id),
       reports: reports.filter((report) => report.assessmentId === assessment.id),
+      feedback: feedback.filter((item) => item.messageId === assessment.assistantMessageId),
       case: cases.find((item) => item.id === assessment.id) ?? null,
     })),
     staff,

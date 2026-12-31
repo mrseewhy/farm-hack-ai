@@ -256,14 +256,17 @@ export const safetyReviews = pgTable("safety_reviews", {
     .notNull()
     .references(() => assessments.id, { onDelete: "cascade" }),
   adminId: text("admin_id").notNull(),
-  decision: text("decision").notNull(), // approved | needs_follow_up | unsafe
-  notes: text("notes").notNull(),
+  decision: text("decision").notNull(), // approved | needs_follow_up | unsafe | reinstate_requested
+  notes: text("notes").notNull(), // staff only
+  // Shown to the farmer in place of advice this decision withdrew.
+  correction: text("correction"),
   // The newest report staff had been shown. A later one reopens the case.
   seenReportId: integer("seen_report_id").notNull().default(0),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 }, (table) => [
   index("safety_reviews_assessment_id_idx").on(table.assessmentId),
   index("safety_reviews_created_at_idx").on(table.createdAt),
+  check("safety_reviews_correction_check", sql`${table.correction} is null or ${table.decision} = 'unsafe'`),
 ]);
 
 /**

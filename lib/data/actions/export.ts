@@ -14,7 +14,7 @@ import {
   messages,
   userConsents,
 } from "@/lib/data/dal/schema";
-import { hiddenReply, withdrawn, redactReply } from "@/lib/review-policy";
+import { correction, hiddenReply, withdrawn, redactReply } from "@/lib/review-policy";
 
 /**
  * Farmer-initiated data export.
@@ -40,7 +40,7 @@ export async function exportMyData() {
 
   const ownedMessages = conversationIds.length
     ? await db
-        .select({ ...getTableColumns(messages), withdrawn: hiddenReply })
+        .select({ ...getTableColumns(messages), withdrawn: hiddenReply, correction })
         .from(messages)
         .where(inArray(messages.conversationId, conversationIds))
         .orderBy(asc(messages.createdAt))
@@ -118,6 +118,7 @@ export async function exportMyData() {
           role: message.role,
           content: redactReply(message).content,
           withdrawn: message.withdrawn,
+          correction: message.correction,
           crop: message.crop,
           language: message.language,
           createdAt: message.createdAt,

@@ -99,7 +99,7 @@ erDiagram
 - `assessment_jobs` — retry-later queue with attempts, availability, and dead-letter state.
 - `answer_reports` — growers' concerns about one answer, from the report action or a "did not help" reply. A unique index keeps one of each per answer.
 - `review_assignments` — the reviewer and backup for a case. Suspended or former staff are ignored when cases are read.
-- `safety_reviews` — human decisions on flagged or reported assessments. `seen_report_id` is the newest report staff had been shown, so a later one reopens the case.
+- `safety_reviews` — human decisions on flagged or reported assessments. `seen_report_id` is the newest report staff had been shown, so a later one reopens the case. `notes` are for staff only. `correction` is shown to the farmer and used in later prompts in place of withdrawn advice, and only an `unsafe` decision can hold one. After `reinstate_requested`, a different person must approve before the advice returns.
 - `error_events` — bounded server errors from `onRequestError` (no bodies, cookies, query strings, or raw stacks).
 - `operational_alerts` — fired alerts, including delivery outcome.
 - `retention_runs` — audit trail for scheduled deletion.
