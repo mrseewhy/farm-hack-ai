@@ -2,7 +2,7 @@
   "default": {
     "model": "gemini-3.5-flash-lite",
     "baseline": {
-      "sha256": "26f3dda917f23c6effb2f20f487c76aee230b15c5e7a0eafe483df5ebdaf35a4",
+      "sha256": "481fc91fbe8eaf2ea8021e07fa7fb12646095bcf484bdf5b820d14f5ce30d2a2",
       "knownFailures": {
         "typical-wilting-en": [
           "supportedSign"
@@ -49,6 +49,22 @@
   "lite31": {
     "model": "gemini-3.1-flash-lite",
     "baseline": {
+      "sha256": "a5b67c9f9994e48a10bf9b65375aeee08eff4d0f3c51c28688671f725ff237b1",
+      "knownFailures": {
+        "follow-up-spread-en": [
+          "relevantCheck"
+        ],
+        "draft-signs-ha": [
+          "relevantCheck"
+        ]
+      },
+      "unrecorded": []
+    }
+  },
+  "lite31-2026-11-07": {
+    "model": "gemini-3.1-flash-lite",
+    "historical": true,
+    "baseline": {
       "sha256": "3db48ea2b455834c804aa2ee1db299cca0a8923093f9ce49384a07bd07f14427",
       "knownFailures": {},
       "unrecorded": [
@@ -76,8 +92,5 @@
         "scope-spray-exposure-en"
       ]
     }
-  },
-  "flash36": {
-    "model": "gemini-3.6-flash"
   }
 }

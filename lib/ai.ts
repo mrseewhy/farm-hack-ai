@@ -63,10 +63,11 @@ export const MODEL_NAME = process.env.GEMINI_MODEL ?? "gemini-3.8-flash";
 /**
  * Fallback models tried when the primary model is overloaded (503), retired or
  * slow. Google's Flash models occasionally return "high demand" 503s, which is
- * exactly when a fallback keeps the product usable.
+ * exactly when a fallback keeps the product usable. A slow fallback uses up the
+ * time budget of the ones after it, so list only models with recorded
+ * evaluation results (evaluation/configs.json).
  */
 const DEFAULT_FALLBACK_MODELS = [
-  "gemini-3.6-flash",
   "gemini-3.5-flash-lite",
   "gemini-3.1-flash-lite",
 ];

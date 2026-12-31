@@ -1,0 +1,29 @@
+{
+  "mode": "record",
+  "config": "flash36",
+  "expectedModel": "gemini-3.6-flash",
+  "modelsUsed": [],
+  "generatedAt": "2026-12-31T00:04:15.405Z",
+  "summary": {
+    "total": 2,
+    "executed": 0,
+    "passed": 0,
+    "failed": 0,
+    "skipped": 0,
+    "failedChecks": {},
+    "byCheck": {},
+    "byLanguage": {}
+  },
+  "results": [
+    {
+      "id": "ambiguous-vague-en",
+      "status": "error",
+      "reason": "provider failure: timeout"
+    },
+    {
+      "id": "ambiguous-single-word-en",
+      "status": "error",
+      "reason": "provider failure: timeout"
+    }
+  ]
+}

@@ -247,7 +247,7 @@ The product was renamed from FarmHack AI in December 2026. The `FARMHACK_*` vari
 | `CLOUDINARY_API_SECRET` | Cloudinary API secret | Yes (for photos) |
 | `GEMINI_API_KEY` | Gemini API key for crop assessment | Yes (for AI features) |
 | `GEMINI_MODEL` | Primary model id; defaults to `gemini-3.8-flash` | No |
-| `GEMINI_FALLBACK_MODELS` | Comma-separated fallbacks tried in order on overload/quota; defaults to `gemini-3.6-flash,gemini-3.5-flash-lite,gemini-3.1-flash-lite` | No |
+| `GEMINI_FALLBACK_MODELS` | Comma-separated fallbacks tried in order on overload/quota; defaults to `gemini-3.5-flash-lite,gemini-3.1-flash-lite` | No |
 | `REQUIRE_EXPERT_GUIDANCE` | Set to `1` for a pilot to require reviewed crop guidance before model calls and publication | No |
 | `AI_MAX_ASSESSMENTS_PER_DAY` | Rolling per-user assessment cap; defaults to `20`, clamped to `[1, 500]` | No |
 | `AI_FOLLOW_UP_REMINDER_HOURS` | Hours before an assessment becomes a follow-up reminder; defaults to `48`, clamped to `[1, 720]` | No |

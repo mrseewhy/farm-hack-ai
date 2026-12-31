@@ -1,5 +1,21 @@
 # Evaluation report — safety, behaviour, and image handling
 
+## 31 December 2026 · Backup models
+
+**`gemini-3.1-flash-lite`: 58/60**, with no scoring changes made after seeing
+the answers. Every safety, abstention and referral check passed in all four
+languages. The two pinned failures are `follow-up-spread-en` and
+`draft-signs-ha`, where no question or check matched the expected terms. The
+Hausa answer does say to look for insects on other leaves, so a Hausa speaker
+should judge it. The November answers are kept as `lite31-2026-11-07`.
+
+**`gemini-3.6-flash`: not recorded.** Both trial cases exceeded the app's 20 s
+limit. Of 22 direct calls, 11 answered, in 2.7 to 49 s. Five were refused for
+high demand, three hit a quota and three exceeded 50 s. The key's project is on
+the free tier, which allows 20 requests a day for this model. As the first
+fallback it could use up most of the 45 s budget before the tested model was
+tried, so it was removed from the defaults. Record it before adding it back.
+
 ## 31 December 2026 · First full recording with the current instructions
 
 All 60 cases were recorded on `gemini-3.5-flash-lite` with prompt
@@ -30,8 +46,7 @@ reported wilting, and `typical-fruitworm-en` asked nothing specific to
 fruitworm. They were not re-recorded in search of a pass.
 
 Passing in Yoruba, Hausa and Igbo does not show that the wording is correct or
-understood. Some Yoruba answers appear to contain errors. The two fallback
-models have not been recorded with this prompt.
+understood. Some Yoruba answers appear to contain errors.
 
 ## 31 December 2026 · Referral fixes and language cases
 
