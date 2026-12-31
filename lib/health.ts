@@ -54,6 +54,8 @@ export async function getOperationalSnapshot(
   `);
 
   const cases = await countCases();
+  const pause = await db.execute<{ minutes: number }>(sql`
+    select (extract(epoch from now() - paused_at) / 60)::int as minutes from answer_pauses where resumed_at is null`);
 
   const jobRow = (jobs.rows[0] ?? {}) as Record<string, unknown>;
 
@@ -69,6 +71,7 @@ export async function getOperationalSnapshot(
     deadJobs: Number(jobRow.dead ?? 0),
     stalledJobs: Number(jobRow.stalled ?? 0),
     oldestJobMinutes: Number(jobRow.oldest ?? 0),
+    pausedMinutes: pause.rows[0]?.minutes ?? null,
     overdueReviews: { total: cases.overdue, urgent: cases.urgentOverdue, unassigned: cases.unassignedOverdue },
   };
 }

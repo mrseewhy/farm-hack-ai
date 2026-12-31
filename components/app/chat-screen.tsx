@@ -159,9 +159,11 @@ export function ChatScreen({
   conversationId,
   initialConversation,
   policyAccepted = true,
+  answersPaused = false,
 }: {
   /** False when this farmer has not accepted the current Privacy Policy. */
   policyAccepted?: boolean;
+  answersPaused?: boolean;
   name?: string;
   guestRetentionDays?: number;
   guest?: "ready" | "answered" | "used" | "unavailable";
@@ -175,6 +177,8 @@ export function ChatScreen({
   const hydrated = useHydrated();
   const [guestBlocked, setGuestBlocked] = useState(false);
   const [needsPolicy, setNeedsPolicy] = useState(!policyAccepted);
+  // The server decides on every send. This only shows the notice.
+  const [paused, setPaused] = useState(answersPaused);
   const gated = guestBlocked || guest === "used" || guest === "unavailable";
   const [language, setLanguage] = useState<Language>(initialLanguage ?? "English");
   const [savedMessages, setMessages] = useState<Message[]>(initialConversation?.messages ?? []);
@@ -465,6 +469,8 @@ export function ChatScreen({
           setDraft("");
           removeUpload();
           router.refresh();
+        } else if (result === "paused") {
+          setPaused(true);
         } else {
           setError(t(result === "photo" ? "photoPrepareFailed" : "errorSendFailed", language));
         }
@@ -483,6 +489,12 @@ export function ChatScreen({
         setNeedsPolicy(true);
         return;
       }
+      if ("paused" in result) {
+        // Keep the draft and photo for later.
+        setPaused(true);
+        return;
+      }
+      setPaused(false);
       if ("limited" in result) {
         setError(t("promptLimit", language));
         return;
@@ -979,6 +991,11 @@ export function ChatScreen({
       {progress && <p role="status" className="col-span-full mb-2 flex items-center gap-2 text-sm">
         <RefreshCw className="size-4 animate-spin motion-reduce:animate-none" />{t(progress, language)}
       </p>}
+      {paused && (
+        <p role="status" className="col-span-full mb-2 w-full rounded-xl bg-amber-500/10 p-3 text-sm leading-6">
+          {t("answersPaused", language)}
+        </p>
+      )}
       {uploadingFile && (
         <div className="col-span-full mb-2 flex items-center gap-2 rounded-lg bg-muted p-2 text-xs">
           {uploadPreview && <Image src={uploadPreview} alt={t("cropPhoto", language)}

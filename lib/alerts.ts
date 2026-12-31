@@ -19,6 +19,8 @@ export type AlertSnapshot = {
   deadJobs: number;
   stalledJobs?: number;
   oldestJobMinutes?: number;
+  /** How long staff have paused AI answers, or null. */
+  pausedMinutes?: number | null;
   /** Counts only. An alert never carries farmer text or staff names. */
   overdueReviews?: { total: number; urgent: number; unassigned: number };
 };
@@ -146,6 +148,17 @@ export function evaluateAlerts(snapshot: AlertSnapshot): OperationalAlert[] {
       value: String(snapshot.oldestJobMinutes ?? 0),
       threshold: "expired lease or over 25 hours",
       message: `Oldest job is ${snapshot.oldestJobMinutes ?? 0} minutes old. Expired leases: ${snapshot.stalledJobs ?? 0}.`,
+    });
+  }
+
+  if (snapshot.pausedMinutes != null) {
+    alerts.push({
+      key: "answers_paused",
+      severity: "critical",
+      metric: "answers_paused_minutes",
+      value: String(snapshot.pausedMinutes),
+      threshold: "paused",
+      message: `AI answers have been paused by staff for ${snapshot.pausedMinutes} minute(s). Farmers cannot get new answers.`,
     });
   }
 

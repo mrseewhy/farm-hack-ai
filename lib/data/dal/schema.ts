@@ -365,6 +365,24 @@ export const caseUpdates = pgTable("case_updates", {
 ]);
 
 /**
+ * Times staff stopped new AI answers. At most one is open. The reason and the
+ * note about what was fixed are for staff only.
+ */
+export const answerPauses = pgTable("answer_pauses", {
+  id: serial("id").primaryKey(),
+  reason: text("reason").notNull(),
+  pausedBy: text("paused_by").notNull(),
+  pausedAt: timestamp("paused_at", { withTimezone: true }).defaultNow().notNull(),
+  resumedBy: text("resumed_by"),
+  resumedAt: timestamp("resumed_at", { withTimezone: true }),
+  resumeNote: text("resume_note"),
+}, (table) => [
+  uniqueIndex("answer_pauses_one_open").on(sql`(${table.resumedAt} is null)`).where(sql`${table.resumedAt} is null`),
+  check("answer_pauses_resumed_check", sql`(${table.resumedAt} is null) = (${table.resumedBy} is null)
+    and (${table.resumedAt} is null) = (${table.resumeNote} is null)`),
+]);
+
+/**
  * Server error tracking captured by Next's `onRequestError` instrumentation.
  * Stores a bounded message and a stack hash, never a full stack or request
  * body, so it can support alerting without becoming a second copy of user data.

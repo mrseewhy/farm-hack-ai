@@ -91,6 +91,7 @@ erDiagram
 - `conversations` — owner, title, latest crop, language.
 - `messages.crop` — the crop each turn is about, from the shared list in `lib/crops.ts` (`plant` when unspecified). It selects the curated guidance and which earlier turns the model sees, so a retry keeps its own crop after a chat moves on. A crop named in the text is only a suggestion until the farmer confirms it.
 - `messages` — role (`user`/`assistant`), content, language.
+- `answer_pauses` — each time staff stopped new AI answers, why, and who resumed them. At most one is open.
 - `message_images` — Cloudinary `public_id`, linked to a message. `secure_url` is filled only for photos stored before they became private; the app never shows it.
 - `assessments` — structured result JSON, model, and the source/assistant message ids. A unique constraint allows one assessment per source message. `details` holds the prompt version, requested and used model, outcome and available evidence, without farmer text. It is empty for answers saved before migration 0016. `spreading` is set when the farmer says the problem is spreading.
 - `assessment_sources` — the guidance revisions given to the model for an answer. It records what was supplied, not what the model relied on. A revision that informed an answer cannot be deleted.

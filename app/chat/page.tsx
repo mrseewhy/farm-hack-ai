@@ -4,6 +4,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { acceptedPolicy } from "@/lib/data/consents";
+import { answersPaused } from "@/lib/data/answer-pause";
 import { getGuestChat } from "@/lib/data/guest";
 import type { Language } from "@/lib/preferences";
 import { ChatScreen, type Message } from "@/components/app/chat-screen";
@@ -14,10 +15,11 @@ export default async function ChatPage() {
   const session = await auth.api.getSession({ headers: await headers() });
   if (isTeam(session?.user.role)) redirect("/admin/dashboard");
   if (session?.user.role === "farmer") {
-    return <ChatScreen policyAccepted={await acceptedPolicy(session.user.id)} name={session.user.name} initialLanguage={session.user.preferredLanguage} />;
+    return <ChatScreen answersPaused={await answersPaused()} policyAccepted={await acceptedPolicy(session.user.id)} name={session.user.name} initialLanguage={session.user.preferredLanguage} />;
   }
   if (session) redirect("/login");
 
+  const paused = await answersPaused().catch(() => false);
   const guest = await getGuestChat().catch(() => ({ state: "unavailable" } as const));
   if ("chat" in guest && guest.chat) {
     const { chat } = guest;
@@ -25,10 +27,11 @@ export default async function ChatPage() {
       <ChatScreen
         key={chat.id}
         guest="answered"
+        answersPaused={paused}
         initialLanguage={chat.language as Language}
         initialConversation={{ ...chat, userId: "", messages: chat.messages as Message[] }}
       />
     );
   }
-  return <ChatScreen key={guest.state} guest={guest.state} guestRetentionDays={retentionDaysFromEnv().conversations} initialLanguage={null} />;
+  return <ChatScreen answersPaused={paused} key={guest.state} guest={guest.state} guestRetentionDays={retentionDaysFromEnv().conversations} initialLanguage={null} />;
 }

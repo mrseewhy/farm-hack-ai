@@ -11,6 +11,7 @@ import { createMessageSchema } from "@/lib/data/validation/chat";
 import { guestIp } from "@/lib/guest-ip";
 import { guestCookie, guestOwner, guestReceipt } from "@/lib/data/guest";
 import { savePrompt } from "@/lib/data/prompt";
+import { answersPaused } from "@/lib/data/answer-pause";
 import { storePhoto } from "@/lib/data/store-photo";
 import { executeAssessment } from "@/lib/assessment-service";
 
@@ -30,6 +31,9 @@ export async function askGuest(form: FormData) {
   if (file !== null && (!(file instanceof File) || !file.size || file.size > 10 * 1024 * 1024)) {
     return "photo";
   }
+
+  // Before the reservation, so a pause never uses up the one guest question.
+  if (await answersPaused()) return "paused";
 
   const token = randomBytes(32).toString("hex");
   const userId = guestOwner(token);

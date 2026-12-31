@@ -36,6 +36,7 @@ import {
   nextRetryAt,
 } from "@/lib/jobs";
 import { readStoredPhoto } from "@/lib/media";
+import { AnswersPaused, answersPaused, requireAnswersRunning } from "@/lib/data/answer-pause";
 
 /**
  * Shared assessment pipeline.
@@ -293,6 +294,7 @@ export async function executeAssessment(
     message[0].crop
   );
   if (existing) return existing;
+  if (await answersPaused()) return holdForResume(input);
 
   const lease = await reserveUsage(input.userId, input.messageId);
   try {
@@ -305,6 +307,14 @@ export async function executeAssessment(
       console.error("Could not release assessment reservation");
     }
   }
+}
+
+/** Keep the question while answers are paused. The worker answers it after they resume. */
+async function holdForResume(input: ExecuteAssessmentInput): Promise<AssessmentQueued> {
+  if (input.enqueueOnFailure === false) throw new AnswersPaused();
+  const { conversationId, messageId } = input;
+  const jobId = await enqueueAssessmentRetry({ ...input, failureKind: "paused" });
+  return { queued: true, jobId, conversationId, messageId };
 }
 
 async function runReservedAssessment(
@@ -467,6 +477,7 @@ async function runReservedAssessment(
   };
   try {
     saved = await db.transaction(async (tx) => {
+      await requireAnswersRunning(tx);
       const [record] = await tx
         .insert(assessments)
         .values({
@@ -506,6 +517,11 @@ async function runReservedAssessment(
       };
     });
   } catch (insertError) {
+    if (insertError instanceof AnswersPaused) {
+      // The AI was paid for this answer, so it still counts, but nobody sees it.
+      await recordAiEvent(buildAiEvent({ ...telemetry, occurredAt: new Date().toISOString() }), input.conversationId);
+      return holdForResume(input);
+    }
     if (isUniqueViolation(insertError)) {
       const concurrent = await resolveExistingAssessment(
         input.conversationId,
@@ -614,6 +630,7 @@ export async function processAssessmentJobs(
 
   // Claim only work we are about to start, leaving time for one slow turn.
   while (summary.processed < Math.min(25, limit) && Date.now() < deadline) {
+    if (await answersPaused()) break;
     const [job] = await claimAssessmentJobs(1);
     if (!job) break;
     const ownClaim = and(
@@ -642,6 +659,12 @@ export async function processAssessmentJobs(
         .where(ownClaim);
       summary.succeeded += 1;
     } catch (error) {
+      if (error instanceof AnswersPaused) {
+        // Paused after the claim. This was not a failed attempt.
+        await db.update(assessmentJobs)
+          .set({ status: "queued", attempts: job.attempts - 1, lastError: "paused", updatedAt: new Date() }).where(ownClaim);
+        break;
+      }
       const message = error instanceof ProviderFailure ? error.kind : "Assessment could not complete";
       if (isJobExhausted(job.attempts, job.max_attempts)) {
         await db

@@ -153,6 +153,10 @@ also passed. Hosted CI and live provider delivery were outside this run.
 - **Clean photos before storage.** Every photo is decoded and saved as a new JPEG before
   it goes to Cloudinary, so its location, device and time details are left behind
   (`lib/clean-photo.ts`). Damaged files and photos over 64 megapixels are refused.
+- **Pausing answers.** Any manager or administrator can stop new AI answers from the
+  dashboard, and only an administrator can resume them (`lib/data/answer-pause.ts`).
+  Every answer is checked when it starts and again in the transaction that saves it, so
+  one already being written is not shown. See `docs/incident-procedure.md`.
 - **Private photos.** Photos are stored in Cloudinary as authenticated files, so an
   address alone opens nothing. Browsers load them from `/api/photos/[id]`, which checks
   on every view that the person is the farmer, the guest who asked, staff with two-step

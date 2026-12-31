@@ -8,6 +8,8 @@ import {
 } from "lucide-react";
 import { AdminShell } from "@/components/app/admin-shell";
 import { GuidanceSignOff } from "@/components/app/guidance-sign-off";
+import { AnswerPause } from "@/components/app/answer-pause";
+import { currentPause } from "@/lib/data/answer-pause";
 import { getRequestSession } from "@/lib/request-session";
 import { formatMicroUsd } from "@/lib/cost";
 import {
@@ -221,17 +223,23 @@ export default async function AdminDashboard({ searchParams }: PageProps<"/admin
       </AdminShell>
     );
   }
-  const [overview, reviews, health, guidance] = await Promise.allSettled([
-    getAdminOverview(), getReviewQueue(), getAiTelemetrySummary(), getGuidanceToCheck(),
+  const [overview, reviews, health, guidance, pause] = await Promise.allSettled([
+    getAdminOverview(), getReviewQueue(), getAiTelemetrySummary(), getGuidanceToCheck(), currentPause(),
   ]);
   // A failed query should never look like an empty queue or zero activity.
-  for (const result of [overview, reviews, health, guidance]) {
+  for (const result of [overview, reviews, health, guidance, pause]) {
     if (result.status === "rejected") console.error("Dashboard data unavailable", result.reason);
   }
 
   return (
     <AdminShell title="Dashboard" subtitle="Follow up on enquiries, review flagged replies and monitor service activity.">
       <div className="space-y-6">
+        {pause.status === "rejected" ? <Unavailable section="the pause control" /> : session.user.twoFactorEnabled && (
+          <AnswerPause key={pause.value?.id ?? "running"} admin={session.user.role === "admin"} pause={pause.value && {
+            id: pause.value.id, reason: pause.value.reason, by: pause.value.pausedBy,
+            at: `${pause.value.pausedAt.toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "Africa/Lagos" })} WAT`,
+          }} />
+        )}
         <section aria-label="Vunata activity" className={panel}>
           {overview.status === "rejected" ? <Unavailable section="activity totals" /> : (
             <dl className="grid grid-cols-2 gap-y-4 py-4 md:grid-cols-4 md:divide-x">

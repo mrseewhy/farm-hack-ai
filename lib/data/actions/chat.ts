@@ -8,6 +8,7 @@ import { db, conversations, messages, messageImages } from "@/lib/data/dal";
 import { loadConversation } from "@/lib/data/load-conversation";
 import { hasAccepted } from "@/lib/data/consents";
 import { savePrompt } from "@/lib/data/prompt";
+import { answersPaused } from "@/lib/data/answer-pause";
 import { sql, eq, desc, and } from "drizzle-orm";
 import {
   createMessageSchema,
@@ -84,6 +85,8 @@ export async function createMessage(input: CreateMessageInput) {
   try {
     return await db.transaction(async tx => {
       if (!await hasAccepted(tx, user.id)) return { policy: true } as const;
+      // Refuse before saving, so a pause never uses up a daily question.
+      if (await answersPaused(tx)) return { paused: true } as const;
       const result = await savePrompt(tx, user.id, validated);
       await recordActivity(tx, user.id, "question", result.message.id);
       return result;

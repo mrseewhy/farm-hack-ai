@@ -169,6 +169,13 @@
       "when": 1798727695439,
       "tag": "0023_private_photos",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1798731831727,
+      "tag": "0024_answer_pauses",
+      "breakpoints": true
     }
   ]
 }
