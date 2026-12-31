@@ -79,6 +79,7 @@ erDiagram
   messages ||--o| assessments : "assessed from"
   messages ||--o{ assessments : "assistant reply"
   messages ||--o{ follow_ups : "feedback on"
+  assessments ||--o{ answer_reports : "concern about"
   assessments ||--o{ assessment_sources : "informed by"
   knowledge_articles ||--o{ assessment_sources : "exact revision"
 ```
@@ -95,7 +96,8 @@ erDiagram
 - `ai_events` — privacy-conscious telemetry (no farmer text, prompts, model output, or image URLs), including token counts, estimated cost, and image byte savings.
 - `assessment_usage` — atomic per-user reservations with short leases. The daily cleanup removes expired records independently of chat deletion.
 - `assessment_jobs` — retry-later queue with attempts, availability, and dead-letter state.
-- `safety_reviews` — human decisions on flagged assessments.
+- `answer_reports` — growers' concerns about one answer, from the report action or a "did not help" reply. A unique index keeps one of each per answer.
+- `safety_reviews` — human decisions on flagged or reported assessments. `seen_report_id` is the newest report staff had been shown, so a later one reopens the case.
 - `error_events` — bounded server errors from `onRequestError` (no bodies, cookies, query strings, or raw stacks).
 - `operational_alerts` — fired alerts, including delivery outcome.
 - `retention_runs` — audit trail for scheduled deletion.

@@ -32,9 +32,7 @@ function Unavailable({ section }: { section: string }) {
 }
 
 function ReviewQueue({ reports, history, page }: { reports: Reports; history: boolean; page: number }) {
-  const pending = (report: Reports[number]) =>
-    !report.latestReview || report.latestReview.decision === "needs_follow_up";
-  const items = reports.filter(report => history ? !pending(report) : pending(report));
+  const items = reports.filter(report => report.pending !== history);
   const pages = Math.ceil(items.length / pageSize);
   const current = Math.min(pages || 1, Math.max(1, Number.isSafeInteger(page) ? page : 1));
   const start = (current - 1) * pageSize;
@@ -56,7 +54,7 @@ function ReviewQueue({ reports, history, page }: { reports: Reports; history: bo
           <Inbox className="mb-3 size-7 text-primary" aria-hidden />
           <h3 className="font-semibold">{history ? "No completed reviews yet" : "No reports waiting for review"}</h3>
           <p className="mt-1 max-w-sm text-sm leading-6 text-muted-foreground">
-            {history ? "Reports marked approved or unsafe will appear here." : "Reports with medium or high uncertainty appear here when they need a decision or follow-up."}
+            {history ? "Reports marked approved or unsafe will appear here." : "Answers with medium or high uncertainty, and any answer a farmer has a concern about, appear here when they need a decision."}
           </p>
         </div>
       ) : (
@@ -64,7 +62,8 @@ function ReviewQueue({ reports, history, page }: { reports: Reports; history: bo
           {items.slice(start, start + pageSize).map(item => {
             const decision = item.latestReview?.decision;
             const status = decision ? reviewDecisionLabel(decision) : "Awaiting review";
-            const high = item.uncertainty.level === "high";
+            const level = item.uncertainty.level;
+            const high = level === "high";
             return (
               <li key={item.id} className="border-t">
                 <Link prefetch={false} href={`/admin/review/${item.conversationId}?assessmentId=${item.id}`}
@@ -78,9 +77,12 @@ function ReviewQueue({ reports, history, page }: { reports: Reports; history: bo
                     <div className="flex flex-col items-start gap-1 sm:items-end">
                       <span className={`rounded-lg px-2.5 py-1 text-xs font-semibold ${high
                         ? "bg-orange-100 text-orange-900 dark:bg-orange-950 dark:text-orange-200"
-                        : "bg-amber-50 text-amber-900 dark:bg-amber-950 dark:text-amber-200"}`}>
-                        {high ? "High" : "Medium"} uncertainty
+                        : level === "medium" ? "bg-amber-50 text-amber-900 dark:bg-amber-950 dark:text-amber-200" : "bg-muted"}`}>
+                        {high ? "High" : level === "medium" ? "Medium" : "Low"} uncertainty
                       </span>
+                      {item.reported && (
+                        <span className="rounded-lg bg-red-100 px-2.5 py-1 text-xs font-semibold text-red-900 dark:bg-red-950 dark:text-red-200">Farmer concern</span>
+                      )}
                       <span className="text-sm text-muted-foreground">{status}</span>
                     </div>
                     <span className="inline-flex items-center gap-2 text-sm font-semibold text-primary group-hover:underline">

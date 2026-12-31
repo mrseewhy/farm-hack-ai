@@ -14,7 +14,7 @@ import { recordSafetyReview } from "@/lib/data/actions/admin";
  * an admin records whether a medium/high-uncertainty assessment was acceptable,
  * needs follow-up, or is unsafe. Every submission is audited server-side.
  */
-export function SafetyReviewForm({ assessmentId }: { assessmentId: number }) {
+export function SafetyReviewForm({ assessmentId, seenReportId }: { assessmentId: number; seenReportId: number }) {
   const router = useRouter();
   const [decision, setDecision] = useState("approved");
   const [notes, setNotes] = useState("");
@@ -29,7 +29,7 @@ export function SafetyReviewForm({ assessmentId }: { assessmentId: number }) {
         setBusy(true);
         setStatus("");
         try {
-          await recordSafetyReview({ assessmentId, decision, notes });
+          await recordSafetyReview({ assessmentId, decision, notes, seenReportId });
           setNotes("");
           setStatus("Review saved.");
           router.refresh();

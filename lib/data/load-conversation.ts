@@ -25,6 +25,11 @@ export async function loadConversation(ownerId: string, conversationId: number) 
         select 1 from follow_ups f where f.message_id = messages.id
           and f.conversation_id = messages.conversation_id
       )`,
+      // Null when the message is not an answer that can be reported.
+      reported: sql<boolean | null>`(
+        select exists (select 1 from answer_reports p where p.assessment_id = a.id and p.source = 'report')
+        from assessments a where a.assistant_message_id = messages.id limit 1
+      )`,
       jobStatus: sql<string | null>`case
         when messages.role <> 'user' then null
         when exists (select 1 from assessments where message_id = messages.id) then 'succeeded'

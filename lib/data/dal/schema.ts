@@ -256,10 +256,28 @@ export const safetyReviews = pgTable("safety_reviews", {
   adminId: text("admin_id").notNull(),
   decision: text("decision").notNull(), // approved | needs_follow_up | unsafe
   notes: text("notes").notNull(),
+  // The newest report staff had been shown. A later one reopens the case.
+  seenReportId: integer("seen_report_id").notNull().default(0),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 }, (table) => [
   index("safety_reviews_assessment_id_idx").on(table.assessmentId),
   index("safety_reviews_created_at_idx").on(table.createdAt),
+]);
+
+/**
+ * Growers' concerns about one answer. "report" is the report action and
+ * "feedback" is a "did not help" reply. Repeats of either keep the first.
+ */
+export const answerReports = pgTable("answer_reports", {
+  id: serial("id").primaryKey(),
+  assessmentId: integer("assessment_id").notNull()
+    .references(() => assessments.id, { onDelete: "cascade" }),
+  source: text("source").notNull(), // report | feedback
+  reason: text("reason"), // harmful | wrong | unclear, or null when not given
+  details: text("details").notNull().default(""),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+}, (table) => [
+  uniqueIndex("answer_reports_assessment_source_unique").on(table.assessmentId, table.source),
 ]);
 
 /**

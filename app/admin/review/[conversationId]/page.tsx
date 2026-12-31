@@ -1,6 +1,6 @@
 import { isStaff } from "@/lib/roles";
 import { UNSPECIFIED_CROP } from "@/lib/crops";
-import { reviewDecisionLabel } from "@/lib/review-policy";
+import { reportLabel, reviewDecisionLabel } from "@/lib/review-policy";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import Image from "next/image";
@@ -298,6 +298,27 @@ export default async function AdminReviewPage({
 
       {assessmentRecord && <AnswerRecord record={assessmentRecord} citations={parsedAssessment?.citations?.map(({ problem }) => problem) ?? []} />}
 
+      {assessmentRecord && assessmentRecord.reports.length > 0 && (
+        <Card className="mb-6 rounded-3xl border-l-4 border-l-amber-500 shadow-sm sm:[--card-spacing:1.5rem]">
+          <CardHeader>
+            <CardTitle className="text-xl font-semibold tracking-tight">Concerns from the farmer</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <ul className="space-y-2">
+              {assessmentRecord.reports.map((report) => (
+                <li key={report.id} className="rounded-lg border border-border/70 p-3 text-sm wrap-anywhere">
+                  <p className="font-semibold">
+                    {reportLabel(report)}{report.id > (safetyReviews[0]?.seenReportId ?? 0) && " · New"}
+                  </p>
+                  {report.details && <p className="whitespace-pre-wrap text-muted-foreground">{report.details}</p>}
+                  <p className="mt-1 text-xs text-muted-foreground">{formatTime.format(new Date(report.createdAt))} WAT</p>
+                </li>
+              ))}
+            </ul>
+          </CardContent>
+        </Card>
+      )}
+
       {assessmentRecord && (
         <Card className="mb-6 rounded-3xl shadow-sm sm:[--card-spacing:1.5rem]">
           <CardHeader>
@@ -323,7 +344,7 @@ export default async function AdminReviewPage({
                 ))}
               </ul>
             )}
-            <SafetyReviewForm assessmentId={assessmentRecord.id} />
+            <SafetyReviewForm assessmentId={assessmentRecord.id} seenReportId={assessmentRecord.reports.at(-1)?.id ?? 0} />
           </CardContent>
         </Card>
       )}

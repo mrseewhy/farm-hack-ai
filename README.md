@@ -290,6 +290,8 @@ Run those commands from a linked Vercel project with permission to read its prod
 
 **Migration 0016** records the guidance revisions, prompt version and evidence behind each new answer. Existing answers are left unchanged, and staff see only what was saved with them. Apply it before deploying the code that uses it. The previous version keeps working with it.
 
+**Migration 0017** adds growers' concerns about answers, and records which of them each staff decision covered. Apply it before deploying the code that uses it. The previous version keeps working with it.
+
 **Migration 0014** gives each message its own crop and tidies existing crop names. Apply it before deploying the code that uses it. The previous version keeps working with it.
 
 Apply migrations 0012 and 0013 before deploying this version. Both depend on the Better Auth tables. Users who register publicly start as farmers.
@@ -324,6 +326,8 @@ Published guidance lives in `content/guidance/` (currently `uc-ipm-tomato.json`,
 Saved guidance text never changes. Each edit becomes the next revision, in draft, while the published one stays in use. Publishing shows what changed, replaces the previous revision and records the action in one transaction (`lib/data/guidance-revisions.ts`). The database allows one published and one open revision for each crop and problem. A save based on an out-of-date revision is refused. Published guidance can be retired without a replacement, and an expert's name is not carried over to changed text.
 
 Each answer keeps the exact revisions given to the AI (`assessment_sources`), and the staff review page lists them with the model, prompt version and evidence. Growers see one plain label (`lib/answer-basis.ts`): general AI advice, AI advice with unreviewed or expert-checked notes, or checked by a Vunata team member. Only the latest staff decision counts as a check. A fallback message has no label and records no sources.
+
+**Concerns.** Farmers and guests can choose Report a concern below any answer, including a withdrawn one. The reason and details are optional. The server finds the owner from the session or guest receipt (`lib/data/answer-reports.ts`), and a repeat keeps the first report. A report, or a "did not help" reply, puts the answer in the staff review queue whatever its uncertainty. A report that staff had not seen reopens a closed case, but never restores withdrawn advice.
 
 Retrieval is plant-scoped: an assessment receives only guidance matching the selected plant, and an unspecified plant receives no curated reference block rather than tomato advice. The farmer view no longer renders source links; provenance stays available to admins.
 

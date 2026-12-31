@@ -44,7 +44,7 @@ const sections = [
   {
     id: "reporting",
     title: "Reporting problems",
-    body: "If a reply appears inaccurate or unsafe, use the feedback controls on the reply or contact us. Include the crop, the issue and what you expected to happen. Never send a password or a password reset link.",
+    body: "If a reply appears inaccurate or unsafe, choose Report a concern below the reply or contact us. Include the crop, the issue and what you expected to happen. Never send a password or a password reset link.",
   },
 ];
 

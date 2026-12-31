@@ -6,6 +6,7 @@ import { and, sql, getTableColumns, asc, eq, inArray } from "drizzle-orm";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/data/dal";
 import {
+  answerReports,
   assessments,
   conversations,
   followUps,
@@ -47,7 +48,7 @@ export async function exportMyData() {
 
   const messageIds = ownedMessages.map((row) => row.id);
 
-  const [ownedImages, ownedAssessments, ownedFollowUps] = await Promise.all([
+  const [ownedImages, ownedAssessments, ownedFollowUps, ownedReports] = await Promise.all([
     messageIds.length
       ? db
           .select()
@@ -65,6 +66,18 @@ export async function exportMyData() {
           .select()
           .from(followUps)
           .where(inArray(followUps.conversationId, conversationIds))
+      : Promise.resolve([]),
+    conversationIds.length
+      ? db
+          .select({
+            conversationId: assessments.conversationId, messageId: assessments.assistantMessageId,
+            source: answerReports.source, reason: answerReports.reason,
+            details: answerReports.details, createdAt: answerReports.createdAt,
+          })
+          .from(answerReports)
+          .innerJoin(assessments, eq(assessments.id, answerReports.assessmentId))
+          .where(inArray(assessments.conversationId, conversationIds))
+          .orderBy(asc(answerReports.id))
       : Promise.resolve([]),
   ]);
 
@@ -116,6 +129,7 @@ export async function exportMyData() {
       followUps: ownedFollowUps.filter(
         (followUp) => followUp.conversationId === conversation.id
       ),
+      reports: ownedReports.filter((report) => report.conversationId === conversation.id),
     })),
   };
 }

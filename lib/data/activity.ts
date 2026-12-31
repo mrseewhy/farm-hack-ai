@@ -4,7 +4,7 @@ import type { db } from "./dal/db";
 export const categories = {
   account: ["signup", "sign_in", "session_ended", "role_changed", "language_changed", "password_changed", "export"],
   people: ["create_farmer", "edit_farmer", "ban_farmer", "unban_farmer", "delete_farmer", "create_staff", "edit_staff", "ban_staff", "unban_staff", "delete_staff"],
-  chat: ["question", "photo", "feedback", "chat_removed", "guest_saved"],
+  chat: ["question", "photo", "feedback", "report_answer", "chat_removed", "guest_saved"],
   enquiries: ["enquiry_sent", "enquiry_status"],
   reviews: ["view_report", "record_safety_review"],
   guidance: ["create_guidance", "update_guidance", "submit_guidance_for_review", "publish_guidance", "retire_guidance"],

@@ -12,6 +12,7 @@ import { db } from "@/lib/data/dal";
 import {
   assessments,
   assessmentSources,
+  answerReports,
   adminAuditEvents,
   aiEvents,
   knowledgeArticles,
@@ -33,7 +34,8 @@ import {
   isNotNull,
   lt,
 } from "drizzle-orm";
-import { hiddenReply, pendingReview, withdrawn } from "@/lib/review-policy";
+import { saveReport } from "@/lib/data/answer-reports";
+import { hiddenReply, needsStaff, pendingReview, withdrawn } from "@/lib/review-policy";
 import { z } from "zod";
 import {
   guidanceForDeployment,
@@ -309,14 +311,18 @@ export async function getReviewQueue() {
       structuredResult: assessments.structuredResult,
       model: assessments.model,
       createdAt: assessments.createdAt,
+      // The same rule as the dashboard count, so the two always agree.
+      pending: pendingReview,
+      reported: sql<boolean>`exists (select 1 from answer_reports p where p.assessment_id = assessments.id)`,
     })
     .from(assessments)
-    .where(
-      // Flag medium/high uncertainty at the database level so older reports
-      // needing attention are never hidden behind a fixed-size recent window.
-      sql`(${assessments.structuredResult})::jsonb -> 'uncertainty' ->> 'level' IN ('medium', 'high')`
-    )
-    .orderBy(desc(assessments.createdAt));
+    // Filter in the database so older reports needing attention are never
+    // hidden behind a fixed-size recent window.
+    .where(needsStaff)
+    // A new concern about an old answer must not be buried on a later page.
+    .orderBy(sql`greatest(${assessments.createdAt}, (
+      select max(p.created_at) from answer_reports p where p.assessment_id = assessments.id
+    )) desc`, desc(assessments.id));
 
   const flagged = results
     .map((row) => {
@@ -328,6 +334,8 @@ export async function getReviewQueue() {
           conversationId: row.conversationId,
           messageId: row.messageId,
           uncertainty: uncertainty,
+          pending: row.pending,
+          reported: row.reported,
           observedSigns: parsed.observedSigns ?? [],
           possibleCauses: parsed.possibleCauses ?? [],
           createdAt: row.createdAt,
@@ -390,6 +398,7 @@ const safetyReviewSchema = z.object({
   assessmentId: z.number().int().positive(),
   decision: z.enum(["approved", "needs_follow_up", "unsafe"]),
   notes: z.string().trim().min(3).max(2000),
+  seenReportId: z.number().int().min(0).max(2_147_483_647),
 });
 
 /** Record a human safety review for one AI assessment. */
@@ -397,6 +406,8 @@ export async function recordSafetyReview(input: {
   assessmentId: number;
   decision: string;
   notes: string;
+  /** The newest report on the page when the decision was made. */
+  seenReportId: number;
 }) {
   const admin = await getCurrentStaff();
   const validated = parseInput(
@@ -421,6 +432,10 @@ export async function recordSafetyReview(input: {
       adminId: admin.id,
       decision: validated.decision,
       notes: validated.notes,
+      // Never above a real report, so a wrong number cannot hide a later one.
+      seenReportId: sql`least(${validated.seenReportId}::int, (
+        select coalesce(max(p.id), 0) from answer_reports p where p.assessment_id = ${validated.assessmentId}
+      ))`,
     }).returning();
     await tx.insert(adminAuditEvents).values({
       adminId: admin.id,
@@ -523,6 +538,16 @@ export async function getAdminConversation(conversationId: number) {
     .where(eq(assessments.conversationId, conversationId))
     .orderBy(asc(knowledgeArticles.problem));
 
+  const reports = await db
+    .select({
+      id: answerReports.id, assessmentId: answerReports.assessmentId, source: answerReports.source,
+      reason: answerReports.reason, details: answerReports.details, createdAt: answerReports.createdAt,
+    })
+    .from(answerReports)
+    .innerJoin(assessments, eq(assessments.id, answerReports.assessmentId))
+    .where(eq(assessments.conversationId, conversationId))
+    .orderBy(asc(answerReports.id));
+
   // Log audit event for individual report access
   await logAdminAuditEvent({
     action: "view_report",
@@ -536,6 +561,7 @@ export async function getAdminConversation(conversationId: number) {
     assessments: assessmentsList.map((assessment) => ({
       ...assessment,
       sources: sources.filter((source) => source.assessmentId === assessment.id),
+      reports: reports.filter((report) => report.assessmentId === assessment.id),
     })),
   };
 }
@@ -546,7 +572,8 @@ export async function getAdminConversation(conversationId: number) {
 const followUpSchema = z.object({
   conversationId: z.number().int().positive(),
   messageId: z.number().int().positive(),
-  farmerObservation: z.string().min(1).max(2000),
+  // Optional, so nobody has to write before saying the advice did not help.
+  farmerObservation: z.string().trim().max(2000),
   outcome: z.enum(["helped", "not_helped", "unsure"]),
   helpful: z.enum(["yes", "no", "unsure"]),
 });
@@ -603,6 +630,11 @@ export async function recordFollowUp(input: {
       outcome: validated.outcome,
       helpful: validated.helpful,
     }).returning();
+    if (validated.helpful === "no") {
+      await saveReport(tx, user.id, {
+        messageId: validated.messageId, reason: null, details: validated.farmerObservation.slice(0, 1000),
+      }, "feedback");
+    }
     await recordActivity(tx, user.id, "feedback", validated.conversationId);
     return followUp;
   });

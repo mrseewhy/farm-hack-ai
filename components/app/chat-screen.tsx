@@ -38,6 +38,7 @@ import { useDocumentLanguage } from "@/lib/preferences";
 import { cropLabelKey, cropsToConfirm, UNSPECIFIED_CROP } from "@/lib/crops";
 import { t } from "@/lib/i18n";
 import { helpfulToOutcome } from "@/lib/follow-up";
+import { ReportAnswer } from "@/components/app/report-answer";
 import { BASIS_LABEL, type AnswerBasis } from "@/lib/answer-basis";
 import { useHydrated } from "@/lib/use-hydrated";
 import { prepareCropUpload } from "@/lib/prepare-upload";
@@ -71,6 +72,8 @@ export type Message = {
   }>;
   withdrawn?: boolean;
   feedbackSubmitted?: boolean;
+  /** Null when there is no answer to report. */
+  reported?: boolean | null;
   jobStatus?: string | null;
   assessment?: {
     observedSigns: string[];
@@ -883,8 +886,7 @@ export function ChatScreen({
                         onClick={finalizeFollowUp}
                         disabled={
                           submittingFeedback ||
-                          !feedbackStage.helpful ||
-                          !observation.trim()
+                          !feedbackStage.helpful
                         }
                         className="mt-2 w-full"
                       >
@@ -914,6 +916,9 @@ export function ChatScreen({
               <p className="mt-2 text-xs text-muted-foreground">
                 {t("cropAssessment", language)} · {message.language}
               </p>
+            )}
+            {message.role === "assistant" && message.reported != null && (
+              <ReportAnswer messageId={message.id} reported={message.reported} language={language} />
             )}
           </div>
         </article>
