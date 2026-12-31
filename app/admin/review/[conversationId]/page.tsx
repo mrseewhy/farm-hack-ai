@@ -1,4 +1,5 @@
 import { isStaff } from "@/lib/roles";
+import { UNSPECIFIED_CROP } from "@/lib/crops";
 import { reviewDecisionLabel } from "@/lib/review-policy";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
@@ -96,6 +97,10 @@ export default async function AdminReviewPage({
     assessmentRecords[assessmentRecords.length - 1] ??
     null;
 
+  // The crop may change during a chat. Show the one this answer was about.
+  const crop = conversation.messages.find((message) => message.id === assessmentRecord?.messageId)?.crop
+    ?? conversation.crop;
+
   // Human review history for the flagged assessment. Reviews are append-only,
   // so the latest decision is shown first.
   const safetyReviews = assessmentRecord
@@ -136,7 +141,7 @@ export default async function AdminReviewPage({
             {messages[0]?.content?.trim().startsWith(conversation.title) ? messages[0].content : conversation.title || "Untitled conversation"}
           </CardTitle>
           <p className="text-sm text-muted-foreground">
-            {conversation.crop === "plant" ? "Crop unspecified" : <span className="capitalize">{conversation.crop}</span>} · Updated{" "}
+            {crop === UNSPECIFIED_CROP ? "Crop unspecified" : <span className="capitalize">{crop}</span>} · Updated{" "}
             {formatTime.format(new Date(conversation.updatedAt))} WAT
           </p>
         </CardHeader>

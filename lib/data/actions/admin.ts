@@ -41,6 +41,7 @@ import {
   normalizeProvenance,
   EXPERT_REVIEWED,
 } from "@/lib/guidance";
+import { isKnownCrop, normalizeCrop } from "@/lib/crops";
 import { parseInput } from "@/lib/errors";
 import { followUpReminderHours, reminderCutoff } from "@/lib/reminders";
 
@@ -113,7 +114,8 @@ const optionalText = (max: number) =>
 
 const knowledgeArticleSchema = z.object({
   id: z.number().int().positive().optional(),
-  crop: z.string().min(1).max(100).default("tomato"),
+  crop: z.string().max(100).transform(normalizeCrop)
+    .refine(isKnownCrop, "Choose a crop from the list.").default("tomato"),
   problem: z.string().min(1).max(200),
   signs: z.string().min(1).max(2000),
   distinguishingQuestions: z.string().min(1).max(2000),
@@ -431,7 +433,7 @@ export async function getPublishedGuidance(crop: string = "tomato") {
     .where(eq(knowledgeArticles.status, "published"))
     .orderBy(asc(knowledgeArticles.problem));
 
-  return guidanceForDeployment(articles.filter((a) => a.crop === crop));
+  return guidanceForDeployment(articles.filter((a) => a.crop === normalizeCrop(crop)));
 }
 
 /**

@@ -9,7 +9,7 @@ import {
   messages,
   aiEvents,
 } from "@/lib/data/dal/schema";
-import { and, desc, eq, ne, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, ne, sql } from "drizzle-orm";
 import {
   assessCropHealth,
   ProviderFailure,
@@ -24,6 +24,7 @@ import {
   type AiEvent,
 } from "@/lib/monitoring";
 import { buildGuidanceCitations, formatGuidanceContext, guidanceForDeployment } from "@/lib/guidance";
+import { turnsForCrop, UNSPECIFIED_CROP } from "@/lib/crops";
 import { reserveUsage, releaseUsage } from "@/lib/assessment-usage";
 import { aiEventToRow } from "@/lib/data/ai-event-row";
 import {
@@ -140,7 +141,8 @@ async function recordAiEvent(event: AiEvent, conversationId: number) {
 async function resolveExistingAssessment(
   conversationId: number,
   messageId: number,
-  language: string
+  language: string,
+  crop: string
 ) {
   const [existing] = await db
     .select({
@@ -176,6 +178,7 @@ async function resolveExistingAssessment(
         role: "assistant",
         content: buildAssistantContent(assessment),
         language,
+        crop,
         status: "sent",
       })
       .returning({ id: messages.id, content: messages.content });
@@ -250,6 +253,7 @@ export async function executeAssessment(
       content: messages.content,
       role: messages.role,
       language: messages.language,
+      crop: messages.crop,
     })
     .from(messages)
     .where(eq(messages.id, input.messageId))
@@ -264,7 +268,7 @@ export async function executeAssessment(
   }
 
   const conversation = await db
-    .select({ userId: conversations.userId, crop: conversations.crop })
+    .select({ userId: conversations.userId })
     .from(conversations)
     .where(eq(conversations.id, input.conversationId))
     .limit(1);
@@ -279,13 +283,14 @@ export async function executeAssessment(
   const existing = await resolveExistingAssessment(
     input.conversationId,
     input.messageId,
-    input.language
+    input.language,
+    message[0].crop
   );
   if (existing) return existing;
 
   const lease = await reserveUsage(input.userId, input.messageId);
   try {
-    return await runReservedAssessment(input, message[0].content, conversation[0].crop);
+    return await runReservedAssessment(input, message[0].content, message[0].crop);
   } finally {
     try {
       await releaseUsage(input.messageId, lease);
@@ -308,29 +313,32 @@ async function runReservedAssessment(
   const images = attachedImages.map((img) => ({ secureUrl: img.secureUrl }));
 
   const priorTurns = await db
-    .select({ role: messages.role, content: messages.content })
+    .select({
+      role: messages.role, content: messages.content,
+      language: messages.language, crop: messages.crop,
+    })
     .from(messages)
     .where(
       and(
         eq(messages.conversationId, input.conversationId),
         sql`${messages.id} < ${input.messageId}`,
+        inArray(messages.crop, [plant, UNSPECIFIED_CROP]),
         sql`not ${hiddenReply}`
       )
     )
     .orderBy(desc(messages.id))
     .limit(MAX_HISTORY_MESSAGES);
 
-  const history = priorTurns.reverse().map((turn) => ({
+  const history = turnsForCrop(priorTurns.reverse(), plant).map((turn) => ({
     role: turn.role === "assistant" ? ("assistant" as const) : ("user" as const),
     content: turn.content,
   }));
 
-
-  // Retrieval is scoped to the exact plant. Curated guidance currently exists
+  // Retrieval is scoped to the confirmed crop. Curated guidance currently exists
   // only for tomato, so an unspecified or other plant gets no reference block
   // rather than tomato advice applied to the wrong crop.
   const published =
-    plant === "plant"
+    plant === UNSPECIFIED_CROP
       ? []
       : await db
           .select({
@@ -446,6 +454,7 @@ async function runReservedAssessment(
           role: "assistant",
           content: assistantContent,
           language: input.language,
+          crop: plant,
           status: "sent",
         })
         .returning({ id: messages.id, content: messages.content });
@@ -465,7 +474,8 @@ async function runReservedAssessment(
       const concurrent = await resolveExistingAssessment(
         input.conversationId,
         input.messageId,
-        input.language
+        input.language,
+        plant
       );
       if (concurrent) return concurrent;
     }

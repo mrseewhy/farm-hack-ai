@@ -14,7 +14,7 @@ test("activity is personal by default and platform history is restricted to admi
   const name = "Mara " + Date.now();
   await signUp(page, { email, name });
   const description = "A private message about lower leaves turning yellow on my tomatoes.";
-  await sendSymptom(page, description);
+  await sendSymptom(page, description, "Tomato");
   await page.goto("/profile");
   await page.getByRole("link", {name:"My activity"}).click();
   await expect(page.getByText("Asked a crop question")).toBeVisible();

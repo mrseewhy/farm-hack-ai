@@ -99,6 +99,13 @@
       "when": 1797634082732,
       "tag": "0013_account_management",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1798676281524,
+      "tag": "0014_message_crop",
+      "breakpoints": true
     }
   ]
 }

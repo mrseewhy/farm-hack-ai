@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { normalizeCrop } from "@/lib/crops";
 
 /**
  * Validation schemas for chat data operations.
@@ -11,9 +12,9 @@ import { z } from "zod";
  */
 export const createConversationSchema = z.object({
   title: z.string().min(1).max(200).default("New conversation"),
-  // Any plant is supported. Values are stored lowercase for retrieval; "plant"
+  // Any plant is supported. Known crops become a shared ID; "plant"
   // means the farmer did not specify one.
-  crop: z.string().trim().min(1).max(60).default("plant"),
+  crop: z.string().trim().min(1).max(60).transform(normalizeCrop).default("plant"),
   language: z.enum(["English", "Yoruba", "Hausa", "Igbo"]).default("English"),
 });
 

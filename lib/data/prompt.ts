@@ -27,7 +27,7 @@ export async function savePrompt(tx: Transaction, userId: string, input: CreateM
 
   const { content, language, conversationId, crop } = input;
   const [conversation] = conversationId
-    ? await tx.update(conversations).set({ updatedAt: new Date() })
+    ? await tx.update(conversations).set({ crop, updatedAt: new Date() })
         .where(and(eq(conversations.id, conversationId), eq(conversations.userId, userId)))
         .returning()
     : await tx.insert(conversations).values({
@@ -36,7 +36,7 @@ export async function savePrompt(tx: Transaction, userId: string, input: CreateM
   if (!conversation) throw new Error("Conversation not found or access denied");
 
   const [message] = await tx.insert(messages).values({
-    conversationId: conversation.id, role: "user", status: "sent", content, language,
+    conversationId: conversation.id, role: "user", status: "sent", content, language, crop,
   }).returning();
   await tx.insert(assessmentUsage).values({ userId, messageId: message.id });
   return { message, conversation };

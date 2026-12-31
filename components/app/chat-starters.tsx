@@ -4,6 +4,7 @@ import {
   Bug, Camera, Carrot, CircleDot, Droplets, Image as Photo, Leaf,
   ListChecks, RotateCw, Scan, Sprout, Sun, Wheat, type LucideIcon,
 } from "lucide-react";
+import { CROPS, UNSPECIFIED_CROP } from "@/lib/crops";
 import { t } from "@/lib/i18n";
 import type { Language } from "@/lib/preferences";
 
@@ -25,14 +26,13 @@ const GUIDED_SYMPTOMS = [
  * Plant choices. Icons make the choice recognisable without reading, and
  * "plant" keeps the assistant usable when the farmer does not know the name.
  */
+const CROP_ICONS: Record<string, LucideIcon> = {
+  tomato: CircleDot, pepper: Leaf, maize: Wheat, cassava: Sprout, yam: Carrot,
+};
 const PLANT_OPTIONS = [
-  { value: "tomato", labelKey: "plantTomato", Icon: CircleDot },
-  { value: "pepper", labelKey: "plantPepper", Icon: Leaf },
-  { value: "maize", labelKey: "plantMaize", Icon: Wheat },
-  { value: "cassava", labelKey: "plantCassava", Icon: Sprout },
-  { value: "yam", labelKey: "plantYam", Icon: Carrot },
-  { value: "plant", labelKey: "plantOther", Icon: Scan },
-] as const;
+  ...CROPS.map(({ id, labelKey }) => ({ value: id, labelKey, Icon: CROP_ICONS[id] ?? Sprout })),
+  { value: UNSPECIFIED_CROP, labelKey: "plantOther", Icon: Scan },
+];
 
 function Starter({ label, icon: Icon, title, disabled, children }: {
   label: string;
@@ -62,6 +62,32 @@ function Starter({ label, icon: Icon, title, disabled, children }: {
   );
 }
 
+/** Shown before the first question and in a saved chat, so a crop can be corrected. */
+export function CropPicker({ language, plant, disabled, setPlant }: {
+  language: Language;
+  plant: string;
+  disabled: boolean;
+  setPlant: (value: string) => void;
+}) {
+  const selected = PLANT_OPTIONS.find(({ value }) => value === plant && value !== UNSPECIFIED_CROP);
+  return (
+    <Starter disabled={disabled} label={t(selected?.labelKey ?? "chooseCrop", language)} icon={selected?.Icon ?? Sprout} title={t("plantQuestion", language)}>
+      <div className="grid grid-cols-2 gap-1">
+        {PLANT_OPTIONS.map(({ value, labelKey }) => (
+          <Popover.Close
+            key={value}
+            aria-pressed={plant === value}
+            onClick={() => setPlant(value)}
+            className="flex min-h-14 items-center gap-2 rounded-lg px-2 text-left hover:bg-muted aria-pressed:bg-muted aria-pressed:text-primary"
+          >
+            <CropIcon crop={value} className="size-7 shrink-0" />{t(labelKey, language)}
+          </Popover.Close>
+        ))}
+      </div>
+    </Starter>
+  );
+}
+
 export function ChatStarters({ language, plant, disabled, setPlant, addSymptom }: {
   language: Language;
   plant: string;
@@ -69,23 +95,9 @@ export function ChatStarters({ language, plant, disabled, setPlant, addSymptom }
   setPlant: (value: string) => void;
   addSymptom: (value: string) => void;
 }) {
-  const selected = PLANT_OPTIONS.find(({ value }) => value === plant && value !== "plant");
   return (
     <div className="mt-3 flex justify-center gap-1.5 sm:mt-4 sm:gap-3">
-      <Starter disabled={disabled} label={t(selected?.labelKey ?? "chooseCrop", language)} icon={selected?.Icon ?? Sprout} title={t("plantQuestion", language)}>
-        <div className="grid grid-cols-2 gap-1">
-          {PLANT_OPTIONS.map(({ value, labelKey }) => (
-            <Popover.Close
-              key={value}
-              aria-pressed={plant === value}
-              onClick={() => setPlant(value)}
-              className="flex min-h-14 items-center gap-2 rounded-lg px-2 text-left hover:bg-muted aria-pressed:bg-muted aria-pressed:text-primary"
-            >
-              <CropIcon crop={value} className="size-7 shrink-0" />{t(labelKey, language)}
-            </Popover.Close>
-          ))}
-        </div>
-      </Starter>
+      <CropPicker language={language} plant={plant} setPlant={setPlant} disabled={disabled} />
       <Starter disabled={disabled} label={t("addSigns", language)} icon={ListChecks} title={t("guidedTitle", language)}>
         <div className="grid grid-cols-2 gap-1 [@media(min-height:760px)]:grid-cols-1">
           {GUIDED_SYMPTOMS.map(({ key, Icon }) => (

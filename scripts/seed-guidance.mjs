@@ -17,6 +17,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { Client } from "pg";
 
+import { normalizeCrop } from "../lib/crops.ts";
 import { validatePublication, normalizeProvenance } from "../lib/guidance.ts";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -39,7 +40,7 @@ export async function seedGuidance(client, { publish = false } = {}) {
   }
 
   const prepared = articles.map((a) => ({
-    crop: a.crop ?? "tomato",
+    crop: normalizeCrop(a.crop ?? "tomato"),
     problem: String(a.problem ?? "").trim(),
     signs: joined(a.signs),
     distinguishingQuestions: joined(a.distinguishingQuestions),

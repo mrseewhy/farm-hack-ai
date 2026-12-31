@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
 import path from "node:path";
-import { sendSymptom, signUp, uniqueEmail } from "./helpers";
+import { answerCrop, sendSymptom, signUp, uniqueEmail } from "./helpers";
 
 /**
  * Farmer chat journeys.
@@ -40,7 +40,7 @@ test("a farmer can attach a crop photo and get an image-aware assessment", async
     .setInputFiles(path.join("e2e", "fixtures", "leaf.png"));
   await expect(page.getByText("leaf.png")).toBeVisible();
 
-  await sendSymptom(page, "Yellowing on the lower leaves of my tomato plant.");
+  await sendSymptom(page, "Yellowing on the lower leaves of my tomato plant.", "Tomato");
 
   // The fixture reports the attached photo as evidence in observed signs,
   // proving the upload reached the assessment path rather than being ignored.
@@ -178,6 +178,7 @@ test("large phone photos fit the upload envelope and invalid files keep the draf
   await page.locator("textarea").fill("A damaged tomato leaf");
   await input.setInputFiles("evaluation/images/fake.png");
   await send.click();
+  await answerCrop(page, "Tomato");
   await expect(page.getByText(/could not open this photo/i)).toBeVisible();
   await expect(page).toHaveURL(/\/chat$/);
   await expect(page.locator("textarea")).toHaveValue("A damaged tomato leaf");
@@ -211,7 +212,7 @@ test("signed-in chat keeps history and account controls accessible on desktop an
   await expect(page.getByRole("banner")).toHaveCount(1);
   await expect(page.getByRole("link", { name: "Profile & settings" })).toBeVisible();
   await expect(page.getByRole("complementary").getByText("Amina Musa")).toBeVisible();
-  await sendSymptom(page, question);
+  await sendSymptom(page, question, "Pepper");
   await expect(page.getByRole("heading", { name: question })).toBeVisible();
   await expect(page.getByRole("banner")).toHaveCount(1);
   const saved = page.url();

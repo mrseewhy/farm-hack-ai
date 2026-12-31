@@ -286,6 +286,8 @@ Run those commands from a linked Vercel project with permission to read its prod
 
 ## Managing accounts and activity
 
+**Migration 0014** gives each message its own crop and tidies existing crop names. Apply it before deploying the code that uses it. The previous version keeps working with it.
+
 Apply migrations 0012 and 0013 before deploying this version. Both depend on the Better Auth tables. Users who register publicly start as farmers.
 
 | Capability | Farmer | Manager | Admin |

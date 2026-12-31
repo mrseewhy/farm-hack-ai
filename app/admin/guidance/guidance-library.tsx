@@ -9,6 +9,8 @@ import {
   updateKnowledgeArticle,
   type KnowledgeArticleInput,
 } from "@/lib/data/actions/admin";
+import { cropLabelKey, CROPS, normalizeCrop } from "@/lib/crops";
+import { t } from "@/lib/i18n";
 import { safeErrorMessage } from "@/lib/errors";
 import { AdminShell } from "@/components/app/admin-shell";
 import { Button } from "@/components/ui/button";
@@ -68,6 +70,17 @@ const EMPTY_FORM: KnowledgeArticleInput = {
   sourceAccessedAt: undefined,
   sourceLicense: undefined,
 };
+
+/** The same crops growers choose from, so published guidance can be found. */
+function CropSelect({ value, onChange }: { value: string; onChange: (crop: string) => void }) {
+  return (
+    <select id="guidance-crop" required value={value} onChange={(e) => onChange(e.target.value)}
+      className="flex w-full rounded-lg border border-input bg-background px-3 outline-none focus-visible:ring-2 focus-visible:ring-ring">
+      <option value="" disabled>Choose a crop</option>
+      {CROPS.map(({ id, labelKey }) => <option key={id} value={id}>{t(labelKey, "English")}</option>)}
+    </select>
+  );
+}
 
 /** Format a nullable date for a text input (YYYY-MM-DD). */
 function toDateInput(value: Date | string | null | undefined): string {
@@ -218,7 +231,7 @@ export function GuidanceLibrary({ articles }: { articles: Article[] }) {
 
   const handleEdit = (article: Article) => {
     setForm({
-      crop: article.crop,
+      crop: cropLabelKey(normalizeCrop(article.crop)) ? normalizeCrop(article.crop) : "",
       problem: article.problem,
       signs: article.signs,
       distinguishingQuestions: article.distinguishingQuestions,
@@ -422,12 +435,7 @@ export function GuidanceLibrary({ articles }: { articles: Article[] }) {
           <form onSubmit={handleCreate} className="space-y-4 p-4">
             <div className="space-y-2">
               <Label htmlFor="guidance-crop">Crop</Label>
-              <Input id="guidance-crop"
-                value={form.crop}
-                onChange={(e) =>
-                  setForm({ ...form, crop: e.target.value })
-                }
-              />
+              <CropSelect value={form.crop} onChange={(crop) => setForm({ ...form, crop })} />
             </div>
             <div className="space-y-2">
               <Label htmlFor="guidance-problem">Problem</Label>
@@ -527,12 +535,7 @@ export function GuidanceLibrary({ articles }: { articles: Article[] }) {
             </div>
             <div className="space-y-2">
               <Label htmlFor="guidance-crop">Crop</Label>
-              <Input id="guidance-crop"
-                value={form.crop}
-                onChange={(e) =>
-                  setForm({ ...form, crop: e.target.value })
-                }
-              />
+              <CropSelect value={form.crop} onChange={(crop) => setForm({ ...form, crop })} />
             </div>
             <div className="space-y-2">
               <Label htmlFor="guidance-problem">Problem</Label>

@@ -105,6 +105,7 @@ export async function exportMyData() {
           role: message.role,
           content: redactReply(message).content,
           withdrawn: message.withdrawn,
+          crop: message.crop,
           language: message.language,
           createdAt: message.createdAt,
           images: ownedImages.filter((image) => image.messageId === message.id),

@@ -20,7 +20,8 @@ export const conversations = pgTable("conversations", {
   id: serial("id").primaryKey(),
   userId: text("user_id").notNull(),
   title: text("title").notNull().default("New conversation"),
-  crop: text("crop").notNull().default("tomato"),
+  // The latest crop chosen in this chat. Each message keeps its own.
+  crop: text("crop").notNull().default("plant"),
   language: text("language").notNull().default("English"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
@@ -40,6 +41,9 @@ export const messages = pgTable("messages", {
     .references(() => conversations.id, { onDelete: "cascade" }),
   role: text("role").notNull(), // "user" | "assistant"
   content: text("content").notNull(),
+  // The crop this turn is about ("plant" when unspecified). Kept per message so
+  // changing crop cannot alter a saved question, its retry or its context.
+  crop: text("crop").notNull().default("plant"),
   language: text("language").notNull().default("English"),
   status: text("status").notNull().default("pending"), // "pending" | "sent" | "failed"
   createdAt: timestamp("created_at").defaultNow().notNull(),

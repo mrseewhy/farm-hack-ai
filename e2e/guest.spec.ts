@@ -1,7 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { randomBytes } from "node:crypto";
 import { Pool } from "pg";
-import { signUp, uniqueEmail } from "./helpers";
+import { answerCrop, signUp, uniqueEmail } from "./helpers";
 
 const local = ["localhost", "127.0.0.1", "[::1]"];
 test.skip(
@@ -87,6 +87,7 @@ test("an unrelated signup leaves the guest conversation private", async ({ page 
   const question = "Can I grow tomatoes under a shade net?";
   await page.locator("textarea").fill(question);
   await page.locator("textarea").press("Enter");
+  await answerCrop(page, "Other / not sure");
   await expect(page.getByText(/observed signs/i)).toBeVisible();
   await signUp(page, { email: uniqueEmail("separate") });
   await expect(page).toHaveURL("/chat");
@@ -101,6 +102,7 @@ test("two simultaneous guests on one IP can submit only one prompt", async ({ pa
   await Promise.all([page, second].map(async (tab, index) => {
     await tab.locator("textarea").fill(`Maize looks dry in field ${index}`);
     await tab.getByRole("button", { name: /send message/i }).click();
+    await answerCrop(tab, "Maize");
     await expect(tab.getByRole("link", { name: "Sign in", exact: true })).toBeVisible();
     await expect(tab).toHaveURL(/\/chat$/);
   }));
@@ -155,6 +157,7 @@ test("a returning farmer can sign in after one guest question and keep the reply
   await expect(page).toHaveURL(/\/chat$/);
   await page.locator("textarea").fill("My pepper leaves turned yellow.");
   await page.getByRole("button", { name: /send message/i }).click();
+  await answerCrop(page, "Pepper");
   await expect(page.getByText(/observed signs/i)).toBeVisible();
   await expect(page).toHaveURL(/\/chat$/);
   const followUp = "What if it spreads tomorrow?";
@@ -215,6 +218,7 @@ test("follow-up button opens login without submitting a second guest turn", asyn
   await guest(page, ip);
   await page.locator("textarea").fill("My tomato leaves have holes.");
   await page.getByRole("button", { name: /send message/i }).click();
+  await answerCrop(page, "Tomato");
   await expect(page.getByText(/observed signs/i)).toBeVisible();
   await expect(page.getByRole("link", { name: "Sign in", exact: true })).toHaveAttribute("href", "/login?from=chat");
   await page.locator("textarea").fill("Should I check nearby plants?");

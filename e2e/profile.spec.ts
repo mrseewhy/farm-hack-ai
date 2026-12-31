@@ -4,7 +4,7 @@ import { sendSymptom, signUp, signUpAdmin, uniqueAdminEmail, uniqueEmail } from 
 test("profile shows the account and returns to the active chat at phone width", async ({ page }) => {
   const email = uniqueEmail("profile");
   await signUp(page, { email, name: "Amina Musa" });
-  await sendSymptom(page, "My tomato leaves are yellow.");
+  await sendSymptom(page, "My tomato leaves are yellow.", "Tomato");
   const chat = page.url();
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole("button", { name: "Your conversations" }).click();

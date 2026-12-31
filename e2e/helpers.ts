@@ -67,12 +67,19 @@ export async function signUpAdmin(
   await page.waitForURL(/\/admin\/dashboard/, { timeout: 45_000 });
 }
 
+/** Answer the question shown when a message names a crop that was not chosen. */
+export async function answerCrop(page: Page, name: string): Promise<void> {
+  await page.getByRole("group", { name: "Which plant is it?" })
+    .getByRole("button", { name, exact: true }).click();
+}
+
 /** Open the composer, send one symptom description, and wait for the reply. */
-export async function sendSymptom(page: Page, text: string): Promise<void> {
+export async function sendSymptom(page: Page, text: string, crop?: string): Promise<void> {
   await waitForHydration(page);
   const composer = page.getByPlaceholder(/describe what you see/i);
   await composer.fill(text);
   await page.getByRole("button", { name: /send message/i }).click();
+  if (crop) await answerCrop(page, crop);
   await expect(page.getByText(/observed signs/i).first()).toBeVisible({
     timeout: 60_000,
   });

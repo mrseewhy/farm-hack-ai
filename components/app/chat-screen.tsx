@@ -25,7 +25,7 @@ import {
 import { Farmland } from "@/components/marketing/farmland";
 import { ChatHistory } from "./chat-history";
 import { CropIcon } from "./crop-icon";
-import { ChatStarters } from "./chat-starters";
+import { ChatStarters, CropPicker } from "./chat-starters";
 import { CompactLayout } from "@/components/marketing/compact-layout";
 import { PlantIllustration } from "@/components/app/plant-illustration";
 import { Button } from "@/components/ui/button";
@@ -35,6 +35,7 @@ import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/s
 import { languages, type Language, setPreferredLanguage } from "@/lib/preferences";
 import { safetyText } from "@/lib/safety";
 import { useDocumentLanguage } from "@/lib/preferences";
+import { cropLabelKey, cropsToConfirm, UNSPECIFIED_CROP } from "@/lib/crops";
 import { t } from "@/lib/i18n";
 import { helpfulToOutcome } from "@/lib/follow-up";
 import { useHydrated } from "@/lib/use-hydrated";
@@ -213,7 +214,11 @@ export function ChatScreen({
   const fileRef = useRef<HTMLInputElement>(null);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const [activeConversation, setActiveConversation] = useState<Conversation | null>(initialConversation ?? null);
-  const [plant, setPlant] = useState<string>(initialConversation?.crop ?? "plant");
+  const [plant, setPlant] = useState<string>(initialConversation?.crop ?? UNSPECIFIED_CROP);
+  // Crops named in the draft that the grower has not chosen. Sending waits.
+  const [cropChoice, setCropChoice] = useState<string[]>([]);
+  const cropQuestion = useRef<HTMLDivElement>(null);
+  const [declinedCrops, setDeclinedCrops] = useState<string[]>([]);
   const [reminder, setReminder] = useState<Reminder | null>(null);
   const [reminderDismissed, setReminderDismissed] = useState(false);
 
@@ -228,6 +233,10 @@ export function ChatScreen({
       behavior: reduceMotion ? "auto" : "smooth",
     });
   }, [guest, messages.length]);
+
+  useEffect(() => {
+    if (cropChoice.length) cropQuestion.current?.focus();
+  }, [cropChoice]);
 
   // Rehydrate on return and while waiting. Never overwrite a send in progress.
   useEffect(() => {
@@ -314,7 +323,9 @@ export function ChatScreen({
 
   async function newChat() {
     setMobileDrawerOpen(false);
-    setPlant("plant");
+    setPlant(UNSPECIFIED_CROP);
+    setCropChoice([]);
+    setDeclinedCrops([]);
     setFeedbackStage(null);
     setMessages([]);
     setCurrentConversationId(null);
@@ -386,12 +397,29 @@ export function ChatScreen({
     });
   }
 
-  async function sendMessage() {
+  /** Answer "Which plant is it?" and send the waiting question. */
+  function confirmCrop(crop: string) {
+    if (!cropChoice.includes(crop)) setDeclinedCrops((prev) => [...prev, ...cropChoice]);
+    setPlant(crop);
+    setCropChoice([]);
+    sendMessage(crop);
+  }
+
+  async function sendMessage(confirmedCrop?: string) {
     if (gated || sending || (!draft.trim() && !uploadingFile)) return;
     if (guest === "answered") {
       saveFollowUp();
       router.push("/login?from=chat");
       return;
+    }
+    const crop = confirmedCrop ?? plant;
+    if (!confirmedCrop) {
+      const named = cropsToConfirm(draft, language, plant)
+        .filter((id) => !declinedCrops.includes(id));
+      if (named.length) {
+        setCropChoice(named);
+        return;
+      }
     }
     setProgress("saving");
     setSending(true);
@@ -411,7 +439,7 @@ export function ChatScreen({
       if (guest) {
         const form = new FormData();
         form.set("content", draft.trim());
-        form.set("crop", plant);
+        form.set("crop", crop);
         form.set("language", language);
         if (photo) form.set("file", photo);
         setProgress("analyzing");
@@ -429,7 +457,7 @@ export function ChatScreen({
 
       const result = await createMessage({
         conversationId: currentConversationId,
-        crop: plant,
+        crop,
         role: "user",
         content: draft.trim(),
         language,
@@ -924,11 +952,35 @@ export function ChatScreen({
           <p>{error}</p>
         </div>
       )}
+      {cropChoice.length > 0 && (
+        <div
+          ref={cropQuestion}
+          tabIndex={-1}
+          role="group"
+          aria-labelledby="crop-question"
+          className="col-span-full mb-2 rounded-xl bg-muted p-3 outline-none"
+        >
+          <p id="crop-question" className="mb-2 text-sm font-semibold">{t("plantQuestion", language)}</p>
+          <div className="flex flex-wrap gap-2">
+            {[...cropChoice, plant].map((crop) => (
+              <Button key={crop} variant="outline" className="min-h-11 rounded-xl bg-card"
+                onClick={() => confirmCrop(crop)}>
+                <CropIcon crop={crop} className="size-5" />
+                {crop === UNSPECIFIED_CROP ? t("plantOther", language)
+                  : cropLabelKey(crop) ? t(cropLabelKey(crop)!, language) : crop}
+              </Button>
+            ))}
+          </div>
+        </div>
+      )}
       <Textarea
         aria-label={t("messageLabel", language)}
         maxLength={10000}
         value={hydrated ? draft : ""}
-        onChange={(event) => setDraft(event.target.value)}
+        onChange={(event) => {
+          setDraft(event.target.value);
+          setCropChoice([]);
+        }}
         onKeyDown={(event) => {
           if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
             event.preventDefault();
@@ -1006,7 +1058,7 @@ export function ChatScreen({
           size="icon"
           aria-label={t("sendMessage", language)}
           disabled={!hydrated || (!draft.trim() && !uploadingFile) || sending}
-          onClick={sendMessage}
+          onClick={() => sendMessage()}
           className="size-11 rounded-full"
         >
           <ArrowUp className="size-5" />
@@ -1037,6 +1089,8 @@ export function ChatScreen({
                 <h1 className="min-w-0 flex-1 line-clamp-2 py-1 text-base leading-tight font-semibold tracking-tight wrap-anywhere sm:text-xl [@media(max-height:575px)]:line-clamp-1" title={heading}>
                   {heading}
                 </h1>
+                <CropPicker language={language} plant={plant} disabled={!hydrated || sending}
+                  setPlant={(crop) => { setPlant(crop); setCropChoice([]); }} />
                 <Button onClick={newChat} disabled={sending} size="icon" variant="outline"
                   className="size-11 rounded-xl bg-card text-primary md:hidden" aria-label={t("newChat", language)}>
                   <Plus className="size-5" />

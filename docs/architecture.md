@@ -83,7 +83,8 @@ erDiagram
 ```
 
 - `user`, `session`, `account`, `verification` — Better Auth.
-- `conversations` — owner, title, crop, language.
+- `conversations` — owner, title, latest crop, language.
+- `messages.crop` — the crop each turn is about, from the shared list in `lib/crops.ts` (`plant` when unspecified). It selects the curated guidance and which earlier turns the model sees, so a retry keeps its own crop after a chat moves on. A crop named in the text is only a suggestion until the farmer confirms it.
 - `messages` — role (`user`/`assistant`), content, language.
 - `message_images` — Cloudinary `public_id` and secure URL, linked to a message.
 - `assessments` — structured result JSON, model, and the source/assistant message ids. A unique constraint allows one assessment per source message.

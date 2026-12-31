@@ -119,12 +119,13 @@ test("guidance changes update the library without a second action or manual relo
   const card = page.locator('[data-slot="card"]').filter({ hasText: problem });
   await page.getByRole("button", { name: "Create guidance article" }).click();
   for (const [name, value] of Object.entries({
-    Crop: "Test crop", Problem: problem, Signs: "Spots", "Distinguishing questions": "When?",
+    Problem: problem, Signs: "Spots", "Distinguishing questions": "When?",
     "Approved actions": "Inspect leaves", "Source publisher": "Fixture", "Source title": "Test source",
     "Source URL": "https://example.com/guide", "Source access date": "2025-01-01", "Source terms / licence": "Test",
   })) {
     await editor.getByLabel(name, { exact: true }).fill(value);
   }
+  await editor.getByLabel("Crop", { exact: true }).selectOption("pepper");
   await editor.getByRole("button", { name: "Create article" }).click();
   await expect(card).toContainText("Draft");
   await card.getByRole("button", { name: "Edit" }).click();
