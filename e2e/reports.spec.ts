@@ -80,7 +80,12 @@ test("low-uncertainty and withdrawn answers can be reported, and staff see each 
   await page.getByRole("button", { name: "Did not help" }).click();
   await page.getByRole("button", { name: /submit feedback/i }).click();
   await expect(page.getByText(/thank you for your feedback/i)).toBeVisible();
-  await admin.reload();
+  // Other open cases can fill the first page of the queue.
+  for (let n = 1; n <= 20; n++) {
+    await admin.goto(`/admin/dashboard?page=${n}`);
+    await expect(admin.getByRole("heading", { name: "Review queue" })).toBeVisible();
+    if (await row.count() || !(await admin.getByRole("link", { name: "Next", exact: true }).count())) break;
+  }
   await expect(row).toContainText("Advice did not help");
   await expect(row).toContainText("High");
   await row.click();

@@ -4,7 +4,12 @@ import { enterCode, invite, join, readInvitation, sendSymptom, setUpSecondStep, 
 
 test.skip(process.env.E2E_DISPOSABLE_DB !== "1", "Disposable local database required");
 const db = new Pool({ connectionString: process.env.DATABASE_URL });
-test.afterAll(() => db.end());
+const chats: number[] = [];
+test.afterAll(async () => {
+  // Leave no open cases in the shared review queue.
+  await db.query("delete from conversations where id = any($1)", [chats]);
+  await db.end();
+});
 
 const password = "Reviewer-own-password";
 const fits = async (page: Page, width: number) =>
@@ -16,6 +21,7 @@ const fresh = async (browser: import("@playwright/test").Browser, width = 1280) 
 async function ask(page: Page, text: string) {
   await sendSymptom(page, text, "Tomato");
   const chat = Number(new URL(page.url()).pathname.split("/").pop());
+  chats.push(chat);
   const { rows: [{ id }] } = await db.query("select max(id) id from assessments where conversation_id = $1", [chat]);
   await db.query("insert into answer_reports (assessment_id, source, reason) values ($1, 'report', 'wrong')", [id]);
   return { chat, id: Number(id) };
@@ -197,8 +203,6 @@ test("a team member signs in with a code or a recovery code, and an administrato
   await enterCode(member, email);
   await expect(member).toHaveURL("/admin/dashboard");
 
-  // Four sign-ins this quickly would meet the sign-in rate limit.
-  await member.waitForTimeout(10_500);
   await member.context().clearCookies();
   await login(member, email, password);
   await fits(member, 320);

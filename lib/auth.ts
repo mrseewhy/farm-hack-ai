@@ -54,7 +54,7 @@ export const auth = betterAuth({
     window: 60,
     max: isE2eMode() ? 200 : 30,
     ...(isE2eMode()
-      ? { customRules: { "/sign-up/email": { window: 60, max: 200 }, "/two-factor/*": { window: 60, max: 200 } } }
+      ? { customRules: { "/sign-up/email": { window: 60, max: 200 }, "/sign-in/email": { window: 60, max: 200 }, "/two-factor/*": { window: 60, max: 200 } } }
       : {}),
   },
   databaseHooks: {
