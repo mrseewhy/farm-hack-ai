@@ -161,3 +161,24 @@ export async function sendSymptom(page: Page, text: string, crop?: string): Prom
 }
 
 export const consentVersion = CONSENT_POLICY_VERSION;
+
+/** A small photo carrying made-up private details, taken with the phone on its side. */
+export async function taggedPhoto() {
+  const { default: sharp } = await import("sharp");
+  const buffer = await sharp("evaluation/images/tomato-leaf-late-blight-cc0.jpg").resize(800, 600, { fit: "cover" }).jpeg()
+    .withMetadata({ orientation: 6 })
+    .withExif({ IFD0: { Make: "SECRET-PHONE", Orientation: "6" }, IFD3: { GPSLatitudeRef: "N", GPSLatitude: "9/1 4/1 0/1" } }).toBuffer();
+  const { exif, orientation } = await sharp(buffer).metadata();
+  expect([exif!.includes("SECRET-PHONE"), orientation]).toEqual([true, 6]);
+  return { name: "secret-farm-location.jpg", mimeType: "image/jpeg", buffer };
+}
+
+/** The stored file holds the picture, upright, and nothing else. */
+export async function expectCleanPhoto(page: Page, asset: string) {
+  const { default: sharp } = await import("sharp");
+  expect(asset).toMatch(/^\/e2e-uploads\/[a-f0-9-]+\.jpg$/);
+  const stored = await (await page.request.get(asset)).body();
+  const { width, height, exif, orientation } = await sharp(stored).metadata();
+  expect({ width, height, exif, orientation }).toEqual({ width: 600, height: 800, exif: undefined, orientation: undefined });
+  expect(stored.includes("SECRET-PHONE")).toBe(false);
+}

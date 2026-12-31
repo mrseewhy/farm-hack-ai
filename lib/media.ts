@@ -2,6 +2,7 @@ import { mkdir, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { v2 as cloudinary } from "cloudinary";
+import { cleanPhoto } from "@/lib/clean-photo";
 import { isE2eMode } from "@/lib/e2e";
 
 /**
@@ -26,18 +27,11 @@ export type StoredImage = {
   secureUrl: string;
 };
 
-export async function storeCropImage(
-  buffer: Buffer,
-  mimeType: string
-): Promise<StoredImage> {
+/** Cleans the photo first, so no caller can send the original to storage. */
+export async function storeCropImage(original: Buffer): Promise<StoredImage> {
+  const buffer = await cleanPhoto(original);
   if (isE2eMode()) {
-    const extension =
-      mimeType === "image/png"
-        ? "png"
-        : mimeType === "image/webp"
-          ? "webp"
-          : "jpg";
-    const filename = `${randomUUID()}.${extension}`;
+    const filename = `${randomUUID()}.jpg`;
     const directory = path.join(process.cwd(), "public", "e2e-uploads");
     await mkdir(directory, { recursive: true });
     await writeFile(path.join(directory, filename), buffer);
@@ -53,12 +47,7 @@ export async function storeCropImage(
         {
           resource_type: "image",
           folder: "farmhackai/crops",
-          allowed_formats: ["jpg", "jpeg", "png", "webp"],
-          transformation: [
-            { quality: "auto:good" },
-            { fetch_format: "auto" },
-            { width: 1200, height: 1200, crop: "limit" },
-          ],
+          allowed_formats: ["jpg"],
         },
         (error, result) => {
           if (error) reject(error);

@@ -69,6 +69,12 @@ test("an outside reviewer sees one assigned case and nothing else, even with cop
   await reviewer.goto(`/admin/review/${mine.chat}`);
   await expect(reviewer).toHaveURL("/admin/dashboard");
 
+  // Choices made before the page is ready would silently revert, so every
+  // staff form on it arrives switched off.
+  const early = await (await page.request.get(`/admin/review/${mine.chat}?assessmentId=${mine.id}`)).text();
+  const forms = early.match(/<form[^>]*><fieldset[^>]*>/g) ?? [];
+  expect(forms).toHaveLength(3);
+  for (const form of forms) expect(form).toMatch(/method="post".*disabled=""/);
   await page.goto(`/admin/review/${mine.chat}?assessmentId=${mine.id}`);
   await page.getByLabel("Reviewer").selectOption({ label: `${name} (outside reviewer)` });
   await page.getByRole("button", { name: "Save assignment" }).click();

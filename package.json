@@ -38,7 +38,7 @@
     "db:seed:guidance": "node --env-file-if-exists=.env --experimental-strip-types scripts/seed-guidance.mjs",
     "auth:provision-admin": "node scripts/provision-admin.mjs",
     "auth:recover-admin": "node --import ./evaluation/loader.mjs --experimental-strip-types scripts/recover-admin.mjs",
-    "test:evidence": "node --import ./evaluation/loader.mjs --experimental-strip-types --test scripts/evidence.test.mjs"
+    "test:evidence": "node --import ./evaluation/loader.mjs --experimental-strip-types --test scripts/evidence.test.mjs scripts/photo.test.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",

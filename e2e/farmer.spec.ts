@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
 import path from "node:path";
-import { answerCrop, sendSymptom, signUp, uniqueEmail } from "./helpers";
+import { answerCrop, expectCleanPhoto, sendSymptom, signUp, taggedPhoto, uniqueEmail } from "./helpers";
 
 /**
  * Farmer chat journeys.
@@ -201,9 +201,34 @@ test("large phone photos fit the upload envelope and invalid files keep the draf
   expect(stored.length).toBeLessThanOrEqual(4 * 1024 * 1024);
   const metadata = await sharp(stored).metadata();
   expect(metadata.format).toBe("jpeg");
-  expect(metadata.width).toBe(1600);
+  expect(metadata.width).toBe(1200);
   await page.reload();
   await expect(cropPhoto).toHaveCount(1);
+});
+
+test("a photo's location never reaches storage, and a damaged photo keeps the draft", async ({ page }) => {
+  await signUp(page, { email: uniqueEmail("private-photo") });
+  const input = page.locator("input[type=file]");
+  const send = page.getByRole("button", { name: /send message/i });
+  const photo = await taggedPhoto();
+  await page.getByRole("button", { name: "Crop", exact: true }).click();
+  await page.getByRole("button", { name: "Tomato" }).click();
+  await page.locator("textarea").fill("Spots on my tomato leaves");
+  // Small enough to skip the browser's check, so the server must refuse it.
+  await input.setInputFiles({ ...photo, buffer: photo.buffer.subarray(0, photo.buffer.length / 2) });
+  await send.click();
+  await expect(page.getByText(/could not open this photo/i)).toBeVisible();
+  await expect(page).toHaveURL(/\/chat$/);
+  await expect(page.locator("textarea")).toHaveValue("Spots on my tomato leaves");
+  await page.getByRole("button", { name: "Remove photo" }).click();
+
+  await input.setInputFiles(photo);
+  await send.click();
+  await expect(page.getByText(/test crop photo was attached/i)).toBeVisible();
+  const src = await page.getByRole("img", { name: "Crop photo", exact: true }).getAttribute("src");
+  const url = new URL(src!, page.url());
+  await expectCleanPhoto(page, url.searchParams.get("url") ?? url.pathname);
+  expect(await page.content()).not.toContain("secret-farm-location");
 });
 
 test("signed-in chat keeps history and account controls accessible on desktop and mobile", async ({ page }) => {

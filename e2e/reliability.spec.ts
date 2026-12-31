@@ -116,7 +116,7 @@ test("a photo deletion failure retains references and can be retried", async ({
       )
     ).rows;
   const [{ secure_url }] = await refs();
-  expect(secure_url).toMatch(/^\/e2e-uploads\/[a-f0-9-]+\.png$/);
+  expect(secure_url).toMatch(/^\/e2e-uploads\/[a-f0-9-]+\.jpg$/);
   const file = "public" + secure_url;
   page.on("dialog", (dialog) => dialog.accept());
   const remove = page.getByRole("button", { name: /delete conversation/i });

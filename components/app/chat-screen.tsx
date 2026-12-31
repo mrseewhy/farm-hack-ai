@@ -528,7 +528,8 @@ export function ChatScreen({
             // Ignore rollback failures; the upload error is the primary signal.
           }
           setError(
-            safeErrorMessage(uploadResult.error, t("errorInvalidImage", language))
+            "unreadable" in uploadResult ? t("photoPrepareFailed", language)
+              : safeErrorMessage(uploadResult.error, t("errorInvalidImage", language))
           );
           // Do not assess a photo message without its photo — a photo-only
           // message would otherwise be assessed against empty evidence.

@@ -1,6 +1,6 @@
 import { recordActivity } from "@/lib/data/activity";
 import { db, messageImages } from "@/lib/data/dal";
-import { looksLikeImage } from "@/lib/image";
+import { UnreadablePhotoError } from "@/lib/clean-photo";
 import { deleteStoredImage, storeCropImage } from "@/lib/media";
 
 const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10MB
@@ -13,16 +13,9 @@ export async function storePhoto(file: File, conversationId: number, messageId: 
   }
   // Upload to Cloudinary
   try {
-    const bytes = await file.arrayBuffer();
-    const buffer = Buffer.from(bytes);
-
-    // The browser-supplied MIME type is only a hint. Check the file signature
-    // so a renamed non-image cannot be uploaded to Cloudinary.
-    if (!looksLikeImage(buffer)) {
-      return { error: "File is not a valid JPEG, PNG, or WebP image." };
-    }
-
-    const uploadResult = await storeCropImage(buffer, file.type);
+    // The browser-supplied MIME type is only a hint. Storage decodes the photo
+    // and keeps a clean copy, so a renamed file never gets there.
+    const uploadResult = await storeCropImage(Buffer.from(await file.arrayBuffer()));
 
     // Bind the verified upload to the message. Ownership was already checked
     // above, so no remote file is left behind by a failed access check.
@@ -58,7 +51,10 @@ export async function storePhoto(file: File, conversationId: number, messageId: 
       conversationId,
       imageId,
     };
-  } catch {
+  } catch (error) {
+    if (error instanceof UnreadablePhotoError) {
+      return { error: "This photo could not be opened.", unreadable: true };
+    }
     console.error("Crop photo upload failed");
     return { error: "Upload failed. Please try again." };
   }

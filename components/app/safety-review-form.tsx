@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { recordSafetyReview } from "@/lib/data/actions/admin";
 import type { ReviewInput } from "@/lib/data/validation/review";
+import { useHydrated } from "@/lib/use-hydrated";
 
 type Decision = ReviewInput["decision"];
 const area = "w-full rounded-xl border border-input bg-background px-3 py-2 text-base outline-none focus-visible:ring-2 focus-visible:ring-ring";
@@ -29,6 +30,8 @@ export function SafetyReviewForm({ assessmentId, seenReviewId, seenReportId, wit
   // Null until edited, so an untouched field follows the saved correction.
   const [draft, setDraft] = useState<string | null>(null);
   const [result, setResult] = useState<{ error?: string } | null>(null);
+  // Choices made before the page is ready would silently revert.
+  const hydrated = useHydrated();
   const [busy, setBusy] = useState(false);
 
   const options: Array<[Decision, string]> = withdrawn ? [
@@ -46,7 +49,7 @@ export function SafetyReviewForm({ assessmentId, seenReviewId, seenReportId, wit
 
   return (
     <form
-      className="space-y-4"
+      method="post"
       onSubmit={async (event) => {
         event.preventDefault();
         setBusy(true);
@@ -65,67 +68,69 @@ export function SafetyReviewForm({ assessmentId, seenReviewId, seenReportId, wit
         router.refresh();
       }}
     >
-      {restore && (
-        <p className="text-sm font-medium">
-          {restore === "mine"
-            ? "You asked to restore this advice. Another staff member must approve it."
-            : "A colleague asked to restore this advice. Check it yourself before approving."}
-        </p>
-      )}
-      <div className="space-y-2">
-        <Label htmlFor="review-decision">Decision</Label>
-        <select
-          id="review-decision"
-          value={decision}
-          onChange={(event) => setPicked(event.target.value as Decision)}
-          className="flex h-11 w-full max-w-sm rounded-xl border border-input bg-background px-3 text-base outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          {options.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-        </select>
-      </div>
-      {decision === "unsafe" && (
+      <fieldset disabled={!hydrated} className="min-w-0 space-y-4">
+        {restore && (
+          <p className="text-sm font-medium">
+            {restore === "mine"
+              ? "You asked to restore this advice. Another staff member must approve it."
+              : "A colleague asked to restore this advice. Check it yourself before approving."}
+          </p>
+        )}
         <div className="space-y-2">
-          <Label htmlFor="review-correction">Correction for the farmer (optional)</Label>
+          <Label htmlFor="review-decision">Decision</Label>
+          <select
+            id="review-decision"
+            value={decision}
+            onChange={(event) => setPicked(event.target.value as Decision)}
+            className="flex h-11 w-full max-w-sm rounded-xl border border-input bg-background px-3 text-base outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            {options.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+          </select>
+        </div>
+        {decision === "unsafe" && (
+          <div className="space-y-2">
+            <Label htmlFor="review-correction">Correction for the farmer (optional)</Label>
+            <textarea
+              id="review-correction"
+              aria-describedby="review-correction-help"
+              value={draft ?? correction}
+              onChange={(event) => setDraft(event.target.value)}
+              maxLength={2000}
+              rows={4}
+              className={area}
+            />
+            <p id="review-correction-help" className="text-sm text-muted-foreground">
+              The farmer sees this in the chat in place of the advice. {language && `Write it in ${language}. `}
+              Say what to stop, what to do now and who can help. Do not give pesticide products or amounts.
+            </p>
+          </div>
+        )}
+        <div className="space-y-2">
+          <Label htmlFor="review-notes">Private notes</Label>
           <textarea
-            id="review-correction"
-            aria-describedby="review-correction-help"
-            value={draft ?? correction}
-            onChange={(event) => setDraft(event.target.value)}
+            id="review-notes"
+            aria-describedby="review-notes-help"
+            value={notes}
+            onChange={(event) => setNotes(event.target.value)}
+            required
+            minLength={3}
             maxLength={2000}
-            rows={4}
+            rows={3}
             className={area}
           />
-          <p id="review-correction-help" className="text-sm text-muted-foreground">
-            The farmer sees this in the chat in place of the advice. {language && `Write it in ${language}. `}
-            Say what to stop, what to do now and who can help. Do not give pesticide products or amounts.
+          <p id="review-notes-help" className="text-sm text-muted-foreground">
+            For staff only. Say what you checked and why you decided this.
           </p>
         </div>
-      )}
-      <div className="space-y-2">
-        <Label htmlFor="review-notes">Private notes</Label>
-        <textarea
-          id="review-notes"
-          aria-describedby="review-notes-help"
-          value={notes}
-          onChange={(event) => setNotes(event.target.value)}
-          required
-          minLength={3}
-          maxLength={2000}
-          rows={3}
-          className={area}
-        />
-        <p id="review-notes-help" className="text-sm text-muted-foreground">
-          For staff only. Say what you checked and why you decided this.
-        </p>
-      </div>
-      <Button type="submit" className="h-11 rounded-[10px] px-5 font-semibold" disabled={busy}>
-        {busy ? "Saving…" : "Save review"}
-      </Button>
-      {result && (
-        <p role={result.error ? "alert" : "status"} className={result.error ? "text-sm text-destructive" : "text-sm text-muted-foreground"}>
-          {result.error ?? "Review saved."}
-        </p>
-      )}
+        <Button type="submit" className="h-11 rounded-[10px] px-5 font-semibold" disabled={busy}>
+          {busy ? "Saving…" : "Save review"}
+        </Button>
+        {result && (
+          <p role={result.error ? "alert" : "status"} className={result.error ? "text-sm text-destructive" : "text-sm text-muted-foreground"}>
+            {result.error ?? "Review saved."}
+          </p>
+        )}
+      </fieldset>
     </form>
   );
 }

@@ -150,6 +150,9 @@ also passed. Hosted CI and live provider delivery were outside this run.
   `/api/cron/retry-assessments` worker claims due jobs with
   `FOR UPDATE SKIP LOCKED`, retries with 1 min → 6 h backoff, and marks exhausted
   jobs dead (which raises an alert). The first attempt is still synchronous.
+- **Clean photos before storage.** Every photo is decoded and saved as a new JPEG before
+  it goes to Cloudinary, so its location, device and time details are left behind
+  (`lib/clean-photo.ts`). Damaged files and photos over 64 megapixels are refused.
 - **Pre-model image optimisation.** Uploaded photos are fetched with a timeout,
   signature-checked, auto-rotated, checked for minimum size and sane aspect
   ratio, downscaled to a 1280 px long edge, and re-encoded as JPEG at quality 82
@@ -383,7 +386,7 @@ Retrieval is plant-scoped: an assessment receives only guidance matching the sel
 ## Privacy and retention
 
 - **Account data.** Email, hashed password (managed by Better Auth), and the preferred language are stored for the account's lifetime.
-- **Conversations, messages, photos, and assessments.** Stored so a farmer can revisit their history. A farmer can delete a conversation; deletion cascades to its messages, assessments, and follow-ups, and server-side code deletes the associated Cloudinary media before removing database rows. If photo deletion fails, the conversation stays available so the owner can retry.
+- **Conversations, messages, photos, and assessments.** Stored so a farmer can revisit their history. A farmer can delete a conversation; deletion cascades to its messages, assessments, and follow-ups, and server-side code deletes the associated Cloudinary media before removing database rows. If photo deletion fails, the conversation stays available so the owner can retry. Photos are stored without the location, device and time details a phone adds. What the picture itself shows, such as a face or a signboard, is kept.
 - **Contact numbers.** A farmer or guest may give a phone number for one answer. Managers and administrators can see it. It is never sent to the AI or written to the audit log. It is deleted when the farmer stops contact, staff close the case or the chat is deleted.
 - **AI telemetry.** `ai_events` records model, prompt version, validation outcome, latency, and safety flags for monitoring. These rows carry no image data and are not used for diagnosis.
 - **Admin access.** Admin actions are recorded in `admin_audit_events`. Admins can view conversations only through the audited review flow.

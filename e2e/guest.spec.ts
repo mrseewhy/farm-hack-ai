@@ -1,7 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { randomBytes } from "node:crypto";
 import { Pool } from "pg";
-import { answerCrop, signUp, uniqueEmail } from "./helpers";
+import { expectCleanPhoto, taggedPhoto, answerCrop, signUp, uniqueEmail } from "./helpers";
 
 const local = ["localhost", "127.0.0.1", "[::1]"];
 test.skip(
@@ -33,7 +33,7 @@ test("signup automatically reopens the same private guest question and photo", a
   await page.getByRole("button", { name: "Crop", exact: true }).click();
   await page.getByRole("button", { name: "Maize" }).click();
   await expect(page.getByRole("button", { name: "Maize" })).toBeVisible();
-  await page.locator("input[type=file]").setInputFiles("e2e/fixtures/leaf.png");
+  await page.locator("input[type=file]").setInputFiles(await taggedPhoto());
   await page.locator("textarea").fill(question);
   await page.getByRole("button", { name: /send message/i }).click();
   await expect(page.getByText(/test crop photo was attached/i)).toBeVisible();
@@ -51,6 +51,8 @@ test("signup automatically reopens the same private guest question and photo", a
   );
   expect(saved.rows[0].content).toBe(question);
   const id = saved.rows[0].conversation_id;
+  const photos = await db.query("select i.secure_url from message_images i join messages m on m.id=i.message_id where m.conversation_id=$1", [id]);
+  await expectCleanPhoto(page, photos.rows[0].secure_url);
   const other = await browser.newPage({ extraHTTPHeaders: { "x-forwarded-for": ip } });
   await other.goto("/chat");
   await expect(other.getByRole("heading", { level: 1, name: /sign in or create an account/i })).toBeVisible();
