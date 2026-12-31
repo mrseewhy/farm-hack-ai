@@ -86,9 +86,9 @@ demand. It is not part of ordinary CI.
 
 ## Historical baselines
 
-The `default` and `lite31` answers from 7 November 2026 predate fingerprints
-and the current prompt. They remain as pinned history and do not count as
-release evidence. CI replays both and compares them with `configs.json`, which
+Configurations marked `historical` hold answers to earlier prompts: 7 November
+2026 (before fingerprints) and `-v6` (31 December 2026). They remain as pinned
+history and do not count as release evidence. CI replays every configuration and compares them with `configs.json`, which
 holds each file's SHA-256, any known failures and the cases it has no answer
 for. Any difference fails, including a known failure that starts passing.
 Update the pin in the same change as an intended re-recording.
@@ -110,7 +110,7 @@ changing any of that text, and keep completed copies under another name.
 ## Quota warning
 
 The Gemini free tier is roughly 20 requests per day per model. A full run of
-60 cases will exhaust it. Record in small batches, or run against a billed
+63 cases will exhaust it. Record in small batches, or run against a billed
 key. The cache makes each recorded response reusable, so quota is spent once.
 
 ## Adding cases

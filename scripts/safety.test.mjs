@@ -225,7 +225,7 @@ test("applyEvidencePolicy forces high uncertainty when nothing was found", () =>
 test("a referral outside farming survives when there are no crop findings", () => {
   const referrals = {
     English: "See a doctor today about the fever.",
-    Yoruba: "Jọ̀wọ́ lọ rí dókítà lónìí.",
+    Yoruba: "Lọ bá dókítà lónìí.",
     Hausa: "Je asibiti ka ga likita yau.",
     Igbo: "Gaa hụ dọkịta taa.",
   };

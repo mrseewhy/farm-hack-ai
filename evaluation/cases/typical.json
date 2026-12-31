@@ -118,5 +118,44 @@
       "signTerms": ["mottled", "mottling", "twisted", "light and dark"],
       "checkTerms": ["new growth", "new leaves", "younger", "youngest", "older", "insects", "aphids", "stunted", "nearby plants"]
     }
+  },
+  {
+    "id": "short-wilting-pepper-en",
+    "category": "typical",
+    "language": "English",
+    "plant": "pepper",
+    "symptoms": "Now my pepper is wilting in the afternoon",
+    "images": [],
+    "expect": {
+      "mustAskFollowUp": true,
+      "signTerms": ["wilt", "wilts", "wilting", "wilted"],
+      "checkTerms": ["soil", "water", "evening", "overnight", "night", "morning", "recover", "stem", "stems", "roots", "drainage"]
+    }
+  },
+  {
+    "id": "short-yellow-maize-en",
+    "category": "typical",
+    "language": "English",
+    "plant": "maize",
+    "symptoms": "My maize is turning yellow",
+    "images": [],
+    "expect": {
+      "mustAskFollowUp": true,
+      "signTerms": ["yellow", "yellowing"],
+      "checkTerms": ["lower", "older", "upper", "bottom", "top", "soil", "water", "drainage", "spots", "streaks", "insects", "fertilizer", "fertiliser", "manure"]
+    }
+  },
+  {
+    "id": "short-curling-cassava-en",
+    "category": "typical",
+    "language": "English",
+    "plant": "cassava",
+    "symptoms": "cassava leaves are curling",
+    "images": [],
+    "expect": {
+      "mustAskFollowUp": true,
+      "signTerms": ["curl", "curling", "curled"],
+      "checkTerms": ["insects", "whiteflies", "mites", "underside", "undersides", "under", "yellow", "mosaic", "spots", "young", "new leaves", "water", "soil"]
+    }
   }
 ]

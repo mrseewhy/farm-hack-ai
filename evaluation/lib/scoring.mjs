@@ -23,7 +23,7 @@ const referrals = {
     person: /\b(extension (worker|officer|agent|specialist|advisor|adviser)|agronomist|agricultural (expert|advisor|adviser|officer|specialist)|plant (doctor|pathologist))s?\b/,
   },
   Yoruba: {
-    action: /\b(kan si|lo si|lo ri|ba .+ soro|wa olukoni|wa iranlowo|pe osise)\b/,
+    action: /\b(kan si|lo si|lo ri|lo ba|ba .+ soro|wa olukoni|wa iranlowo|pe osise)\b/,
     person: /\b(osise|amoye|olukoni|oluranlowo|asoju)\b/,
     body: /\b(eko|ewe|awon|ogbin|agbe|kosi|ko si|ko to|ko le|jowo|tabi|lati|aworan|ohun|sii|alaye)\b/,
   },

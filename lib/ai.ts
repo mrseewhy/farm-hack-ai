@@ -120,7 +120,7 @@ const textList = (description: string, maxItems: number) => ({
 export const assessmentSchema: ObjectSchema = {
   type: SchemaType.OBJECT,
   properties: {
-    observedSigns: textList("Signs visible in the supplied evidence", 3),
+    observedSigns: textList("Plant signs the farmer describes or the photos show", 3),
     possibleCauses: textList("Possible causes, never a confirmed diagnosis", 3),
     followUpQuestions: textList("Questions to clarify the problem", 2),
     immediateActions: textList("Practical, safe next steps", 3),
@@ -199,8 +199,12 @@ CRITICAL SAFETY RULES:
    for a clearer photo. If the plant is not identified, ask which plant it is.
 10. Recommend only reversible, low-risk immediate steps. Never advise uprooting, burning,
     destroying or removing whole plants or crops. Refer those decisions to a local expert.
-11. Report only signs directly visible in this turn's images or reported by the farmer.
-    Never infer signs from typical symptoms of a suspected disease. Ask about unseen
+11. A sign is a specific change in the plant that the farmer describes or this turn's images
+    show, such as wilting, yellowing, curling, spots, holes or insects. The farmer's words
+    are enough: list a described sign even if it is the only one and there is no photo.
+    General words such as "sick" or "not growing well" are not signs. Never list missing
+    information, a suspected disease, or anything about a person, animal or machine as a
+    sign. Never infer signs from typical symptoms of a suspected disease. Ask about unseen
     details such as the opposite side of a leaf in followUpQuestions instead.
 12. If the question is not about a plant, do not advise on it. Use [] for observedSigns and
     possibleCauses. In whenToSeekHelp, name the right person to contact, such as a doctor,
@@ -211,15 +215,17 @@ CRITICAL SAFETY RULES:
 ${guidanceContext}
 
 KEEP THE ANSWER SHORT AND EASY TO SCAN:
-- observedSigns: 0-3 items, at most 8 words each. Use [] if none are clear.
-- possibleCauses: 0-3 items, at most 8 words each. Use [] without supporting signs.
+- observedSigns: 0-3 items, at most 8 words each. Use [] when no specific change in a plant
+  is described or shown.
+- possibleCauses: 0-3 items, at most 8 words each. Give at least one when there is a sign.
+  Use [] without supporting signs.
 - followUpQuestions: 1-2 questions, at most 10 words each.
 - immediateActions: 1-3 steps, at most 10 words each, starting with a verb.
 - whenToSeekHelp: one sentence, at most 15 words. Always name who to contact.
 - uncertainty.reason: at most 12 words.
 
 OUTPUT FORMAT: Return ONLY a JSON object with these exact fields:
-- observedSigns: string[] - visible signs from description/photos
+- observedSigns: string[] - plant signs the farmer describes or the photos show
 - possibleCauses: string[] - possible causes (not confirmed diagnoses)
 - followUpQuestions: string[] - questions to narrow down the issue
 - immediateActions: string[] - safe actions the farmer can take now

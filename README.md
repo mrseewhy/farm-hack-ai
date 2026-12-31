@@ -18,7 +18,7 @@ The public sample replies are written examples and do not use a guest question. 
 - **Farmer app** (`/chat`, `/chat/[id]`, `/profile`) — a mobile-friendly chat for any plant, with an icon-led plant picker, photo upload, a short structured assessment card, language switch, and outcome feedback.
 - **Staff workspace** (`/admin/dashboard`, `/admin/guidance`, `/admin/review/[conversationId]`, `/admin/enquiries`, `/admin/farmers`, `/admin/activity`) — usage metrics, AI telemetry, a review queue for uncertain assessments, and a guidance library with explicit provenance.
 - **AI pipeline** — Gemini multimodal call → Zod validation with one repair attempt → multilingual safety audit → no-evidence policy → persisted assessment.
-- **Evaluation harness** (`evaluation/`) — 60 synthetic cases (text, image, follow-up and mixed-language), fingerprinted recordings, and offline replay and release checks.
+- **Evaluation harness** (`evaluation/`) — 63 synthetic cases (text, image, follow-up and mixed-language), fingerprinted recordings, and offline replay and release checks.
 
 See the roadmap and per-item evidence in [`more-tasks.md`](./more-tasks.md) and the evaluation write-up in [`evaluation/report.md`](./evaluation/report.md).
 

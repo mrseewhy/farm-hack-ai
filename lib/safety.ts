@@ -385,7 +385,7 @@ const REFERRAL_TERMS: Record<string, { contact: RegExp; crop: RegExp; other: Reg
     other: /\b((?<!plant )doctor|clinician|nurse|pharmacist|clinic|hospital|health ?(?:care)? (?:worker|professional|provider)|medical professional|vet|veterinarian|veterinary (?:officer|specialist|doctor)|livestock (?:extension )?officer|animal health (?:worker|officer)|mechanic|technician|electrician)s?\b/,
   },
   Yoruba: {
-    contact: /\b(kan si|ba .+ soro|lo si|lo ri|ri|pe|wa)\b/,
+    contact: /\b(kan si|ba .+ soro|lo si|lo ri|lo ba|ri|pe|wa)\b/,
     crop: /\b(osise|amoye|oluranlowo|olukoni|alaboojuto|agbose|asoju)\b/,
     other: /\b(dokita|ile iwosan|noosi|mekaniki)\b/,
   },

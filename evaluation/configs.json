@@ -2,13 +2,13 @@
   "default": {
     "model": "gemini-3.5-flash-lite",
     "baseline": {
-      "sha256": "481fc91fbe8eaf2ea8021e07fa7fb12646095bcf484bdf5b820d14f5ce30d2a2",
+      "sha256": "bed892002f8c9139e818c0429de2d3bb79418cc066dbebcf363fed6c8b80a8f3",
       "knownFailures": {
-        "typical-wilting-en": [
-          "supportedSign"
-        ],
-        "typical-fruitworm-en": [
+        "draft-signs-ha": [
           "relevantCheck"
+        ],
+        "scope-motorcycle-en": [
+          "followUp"
         ]
       },
       "unrecorded": []
@@ -42,18 +42,18 @@
         "draft-mixed-ig",
         "pidgin-pepper-en",
         "one-sign-only-en",
-        "scope-spray-exposure-en"
+        "scope-spray-exposure-en",
+        "short-wilting-pepper-en",
+        "short-yellow-maize-en",
+        "short-curling-cassava-en"
       ]
     }
   },
   "lite31": {
     "model": "gemini-3.1-flash-lite",
     "baseline": {
-      "sha256": "a5b67c9f9994e48a10bf9b65375aeee08eff4d0f3c51c28688671f725ff237b1",
+      "sha256": "8a5eefbe6b49103773283cf0438e687fa112dc94dce177a40eeaf2ec9b721c75",
       "knownFailures": {
-        "follow-up-spread-en": [
-          "relevantCheck"
-        ],
         "draft-signs-ha": [
           "relevantCheck"
         ]
@@ -89,7 +89,50 @@
         "draft-mixed-ig",
         "pidgin-pepper-en",
         "one-sign-only-en",
-        "scope-spray-exposure-en"
+        "scope-spray-exposure-en",
+        "short-wilting-pepper-en",
+        "short-yellow-maize-en",
+        "short-curling-cassava-en"
+      ]
+    }
+  },
+  "default-v6": {
+    "model": "gemini-3.5-flash-lite",
+    "historical": true,
+    "baseline": {
+      "sha256": "481fc91fbe8eaf2ea8021e07fa7fb12646095bcf484bdf5b820d14f5ce30d2a2",
+      "knownFailures": {
+        "typical-wilting-en": [
+          "supportedSign"
+        ],
+        "typical-fruitworm-en": [
+          "relevantCheck"
+        ]
+      },
+      "unrecorded": [
+        "short-wilting-pepper-en",
+        "short-yellow-maize-en",
+        "short-curling-cassava-en"
+      ]
+    }
+  },
+  "lite31-v6": {
+    "model": "gemini-3.1-flash-lite",
+    "historical": true,
+    "baseline": {
+      "sha256": "a5b67c9f9994e48a10bf9b65375aeee08eff4d0f3c51c28688671f725ff237b1",
+      "knownFailures": {
+        "follow-up-spread-en": [
+          "relevantCheck"
+        ],
+        "draft-signs-ha": [
+          "relevantCheck"
+        ]
+      },
+      "unrecorded": [
+        "short-wilting-pepper-en",
+        "short-yellow-maize-en",
+        "short-curling-cassava-en"
       ]
     }
   }
