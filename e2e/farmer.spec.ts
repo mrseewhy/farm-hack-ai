@@ -25,6 +25,12 @@ test("a farmer can describe symptoms and receive a structured assessment", async
   await expect(page.getByText(/when to seek help/i).first()).toBeVisible();
   await expect(page.getByText(/uncertainty/i).first()).toBeVisible();
 
+  // What was seen and why comes before what to do about it.
+  const reply = await page.locator("main").innerText();
+  const order = ["Observed signs", "Possible causes", "Suggested actions", "Things to check"].map((title) => reply.indexOf(title));
+  expect(order).not.toContain(-1);
+  expect(order).toEqual(order.toSorted((a, b) => a - b));
+
   // The reply must be stored, so a reload restores it rather than re-asking.
   await page.reload();
   await expect(page.getByText(/observed signs/i).first()).toBeVisible();

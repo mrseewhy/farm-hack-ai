@@ -770,25 +770,6 @@ export function ChatScreen({
                   </span>
                 </div>
                 <div className="space-y-5">
-                  {message.assessment.immediateActions.length > 0 && (
-                    <AssessmentRow
-                      icon={<ListChecks className="size-3.5" />}
-                      title={t("suggestedActions", language)}
-                    >
-                      <ol className="space-y-1">
-                        {message.assessment.immediateActions.map(
-                          (action, index) => (
-                            <li key={action} className="flex gap-2">
-                              <span className="shrink-0 whitespace-nowrap font-semibold text-primary">
-                                {index + 1}.
-                              </span>
-                              <span>{action}</span>
-                            </li>
-                          )
-                        )}
-                      </ol>
-                    </AssessmentRow>
-                  )}
                   {message.assessment.observedSigns.length > 0 && (
                     <AssessmentRow
                       icon={<Eye className="size-3.5" />}
@@ -818,6 +799,25 @@ export function ChatScreen({
                           )
                         )}
                       </ul>
+                    </AssessmentRow>
+                  )}
+                  {message.assessment.immediateActions.length > 0 && (
+                    <AssessmentRow
+                      icon={<ListChecks className="size-3.5" />}
+                      title={t("suggestedActions", language)}
+                    >
+                      <ol className="space-y-1">
+                        {message.assessment.immediateActions.map(
+                          (action, index) => (
+                            <li key={action} className="flex gap-2">
+                              <span className="shrink-0 whitespace-nowrap font-semibold text-primary">
+                                {index + 1}.
+                              </span>
+                              <span>{action}</span>
+                            </li>
+                          )
+                        )}
+                      </ol>
                     </AssessmentRow>
                   )}
                   {message.assessment.followUpQuestions.length > 0 && (
