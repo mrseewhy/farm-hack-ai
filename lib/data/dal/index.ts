@@ -18,6 +18,7 @@ export {
   operationalAlerts,
   retentionRuns,
   knowledgeArticles,
+  guidanceReviews,
   knowledgeArticlesRelations,
   followUps,
   followUpsRelations,

@@ -40,11 +40,12 @@ test("an answer keeps the exact revisions, model and evidence behind it", { skip
     await db.execute(sql`delete from conversations where user_id = ${owner}`);
     await db.execute(sql`delete from assessment_usage where user_id = ${owner}`);
     await db.execute(sql`delete from knowledge_articles where problem like ${owner + "%"}`);
-    await db.execute(sql`delete from admin_audit_events where admin_id = ${owner}`);
+    await db.execute(sql`delete from admin_audit_events where admin_id like ${owner + "%"}`);
     await pool.end();
   });
 
   const run = (fn, ...args) => db.transaction((tx) => fn(tx, owner, ...args));
+  const publish = (id, replaces) => db.transaction((tx) => g.publishGuidance(tx, `${owner}-second`, id, replaces));
   const content = (signs) => ({
     crop: "yam", problem: `${owner} rot`, signs, distinguishingQuestions: "When?", approvedActions: "Inspect tubers",
     provenance: "source_backed", sourcePublisher: "Test", sourceTitle: "Test", sourceUrl: "https://example.com",
@@ -65,7 +66,7 @@ test("an answer keeps the exact revisions, model and evidence behind it", { skip
 
   const first = await run(g.createGuidance, content("FIRST TEXT"));
   await run(g.submitGuidance, first.id);
-  await run(g.publishGuidance, first.id, null);
+  await publish(first.id, null);
 
   const before = await ask("yellow leaves", "yam");
   assert.ok(sent.includes("FIRST TEXT"));
@@ -84,7 +85,7 @@ test("an answer keeps the exact revisions, model and evidence behind it", { skip
   // Replace the guidance. The old answer still points to the old text.
   const second = await run(g.reviseGuidance, first.id, content("SECOND TEXT"));
   await run(g.submitGuidance, second.id);
-  await run(g.publishGuidance, second.id, first.id);
+  await publish(second.id, first.id);
   const after = await ask("more yellow leaves", "yam");
   assert.deepEqual((await record(after.result.assessmentId)).sources, [{ id: second.id, revision: 2, signs: "SECOND TEXT" }]);
   assert.equal((await record(after.result.assessmentId)).details.earlierMessages, 2);

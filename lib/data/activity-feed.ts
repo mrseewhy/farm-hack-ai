@@ -1,6 +1,6 @@
 import "server-only";
 
-import { isStaff } from "@/lib/roles";
+import { staffReady } from "@/lib/roles";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { sql } from "drizzle-orm";
@@ -21,8 +21,8 @@ export async function activityFeed(route: "profile" | "admin", filters: Filters)
   const session = await auth.api.getSession({ headers: await headers() });
   if (!session) redirect("/login");
   const { user } = session;
-  const admin = user.role === "admin";
-  const staff = isStaff(user.role);
+  const staff = staffReady(user);
+  const admin = staff && user.role === "admin";
   if (route === "admin" && !staff) redirect("/profile/activity");
   if (route === "profile" && staff) redirect("/admin/activity?view=mine");
   const platform = admin && route === "admin" && filters.view !== "mine";

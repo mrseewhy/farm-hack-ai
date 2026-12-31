@@ -230,7 +230,8 @@ export const assessmentJobs = pgTable("assessment_jobs", {
 /**
  * People staff have invited who have not joined yet. The row is deleted when
  * they join or staff cancel, so a used link matches nothing. The id becomes the
- * account id. Only hashes of the link and code are kept.
+ * account id. Only hashes of the link and code are kept. A recovery row resets
+ * the sign-in of the existing account with that id, and never creates one.
  */
 export const accountInvitations = pgTable("account_invitations", {
   id: text("id").primaryKey(),
@@ -241,10 +242,11 @@ export const accountInvitations = pgTable("account_invitations", {
   codeHash: text("code_hash").notNull(),
   attempts: integer("attempts").notNull().default(0),
   invitedBy: text("invited_by").notNull(),
+  recovery: boolean("recovery").notNull().default(false),
   sentAt: timestamp("sent_at", { withTimezone: true }).defaultNow().notNull(),
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
 }, (table) => [
-  check("account_invitations_role_check", sql`${table.role} in ('farmer', 'manager', 'admin')`),
+  check("account_invitations_role_check", sql`${table.role} in ('farmer', 'reviewer', 'manager', 'admin')`),
 ]);
 
 /**
@@ -495,6 +497,10 @@ export const knowledgeArticles = pgTable("knowledge_articles", {
   sourceUrl: text("source_url"), // canonical URL
   sourceAccessedAt: timestamp("source_accessed_at"), // when the source was retrieved/paraphrased
   sourceLicense: text("source_license"), // usage/attribution terms for the source
+  // Who wrote and submitted this revision, so that someone else must publish it.
+  authorId: text("author_id"),
+  submittedBy: text("submitted_by"),
+  expertId: text("expert_id"), // the person asked to check this exact revision
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 }, (table) => [
@@ -519,6 +525,24 @@ export const assessmentSources = pgTable("assessment_sources", {
 }, (table) => [
   primaryKey({ columns: [table.assessmentId, table.articleId] }),
   index("assessment_sources_article_id_idx").on(table.articleId),
+]);
+
+/**
+ * An expert's own decision on one guidance revision, made from their account.
+ * Saved text never changes, so article_id identifies exactly what they read.
+ * The name is kept as it was, in case the account is later removed.
+ */
+export const guidanceReviews = pgTable("guidance_reviews", {
+  id: serial("id").primaryKey(),
+  articleId: integer("article_id").notNull().references(() => knowledgeArticles.id, { onDelete: "cascade" }),
+  reviewerId: text("reviewer_id").notNull(),
+  reviewerName: text("reviewer_name").notNull(),
+  decision: text("decision").notNull(),
+  notes: text("notes").notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+}, (table) => [
+  index("guidance_reviews_article_id_idx").on(table.articleId),
+  check("guidance_reviews_decision_check", sql`${table.decision} in ('approved', 'changes')`),
 ]);
 
 export const knowledgeArticlesRelations = relations(knowledgeArticles, ({}) => ({}));

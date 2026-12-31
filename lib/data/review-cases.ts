@@ -89,8 +89,8 @@ export const reviewCases = sql`(
   ) k
   left join review_assignments s on s.assessment_id = a.id
   -- Someone who has left or been suspended no longer holds a case.
-  left join "user" staff on staff.id = s.assignee_id and staff.role in ('admin', 'manager') and staff.banned is not true
-  left join "user" second on second.id = s.backup_id and second.role in ('admin', 'manager') and second.banned is not true
+  left join "user" staff on staff.id = s.assignee_id and staff.role in ('admin', 'manager', 'reviewer') and staff.banned is not true
+  left join "user" second on second.id = s.backup_id and second.role in ('admin', 'manager', 'reviewer') and second.banned is not true
   where k.reasons is not null
 )`;
 
@@ -114,6 +114,13 @@ export async function readCases(where: SQL = sql`true`): Promise<ReviewCase[]> {
   }));
 }
 
+/**
+ * The only cases an outside reviewer may open: open ones assigned to them, and
+ * overdue ones they back up. Access ends when the case closes or moves on.
+ */
+export const reviewerCase = (reviewer: string) =>
+  sql`c.pending and (c.assignee = ${reviewer} or (c.backup = ${reviewer} and c.overdue))`;
+
 export type CaseCounts = { pending: number; overdue: number; urgentOverdue: number; unassignedOverdue: number };
 
 export async function countCases(): Promise<CaseCounts> {
@@ -128,8 +135,8 @@ export async function countCases(): Promise<CaseCounts> {
 }
 
 export async function reviewStaff() {
-  const { rows } = await db.execute<{ id: string; name: string }>(sql`
-    select id, name from "user" where role in ('admin', 'manager') and banned is not true order by lower(name), id
+  const { rows } = await db.execute<{ id: string; name: string; role: string }>(sql`
+    select id, name, role from "user" where role in ('admin', 'manager', 'reviewer') and banned is not true order by lower(name), id
   `);
   return rows;
 }
@@ -162,7 +169,7 @@ export async function assignCase(
   }
   const people = [next.assignee, next.backup].filter((id) => id !== null);
   if (people.length) {
-    const { rows } = await tx.execute(sql`select id from "user" where role in ('admin', 'manager')
+    const { rows } = await tx.execute(sql`select id from "user" where role in ('admin', 'manager', 'reviewer')
       and banned is not true and id in (${sql.join(people.map((id) => sql`${id}`), sql`, `)}) for share`);
     if (rows.length !== people.length) return "That person can no longer review cases. Choose someone else.";
   }

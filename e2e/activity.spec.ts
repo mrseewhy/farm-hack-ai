@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { Pool } from "pg";
-import { signUp, signUpAdmin, uniqueEmail, uniqueAdminEmail, sendSymptom } from "./helpers";
+import { setUpSecondStep, signUp, signUpAdmin, uniqueEmail, uniqueAdminEmail, sendSymptom } from "./helpers";
 
 const local = ["localhost", "127.0.0.1", "[::1]"].includes(new URL(process.env.DATABASE_URL ?? "http://invalid").hostname);
 const db = new Pool({ connectionString: process.env.DATABASE_URL });
@@ -47,7 +47,7 @@ test("activity is personal by default and platform history is restricted to admi
   await admin.goto("/admin/activity?view=mine&user="+id);
   await expect(admin.locator("main")).not.toContainText(name);
   await expect(admin.getByText("Asked a crop question")).toHaveCount(0);
-  await expect(admin.getByText("Signed in")).toBeVisible();
+  await expect(admin.getByText("Turned on two-step sign-in")).toBeVisible();
   await admin.goto("/profile");
   await admin.getByRole("link",{name:"My activity"}).click();
   await expect(admin).toHaveURL("/admin/activity?view=mine");
@@ -59,6 +59,9 @@ test("a manager cannot request another account's history or staff management", a
   const email = uniqueEmail("manager");
   await signUp(page,{email});
   const manager = (await db.query('update "user" set role=$1 where email=$2 returning id',["manager",email])).rows[0];
+  // A new role opens nothing until the second step is set up.
+  await page.goto("/admin/activity");
+  await setUpSecondStep(page, email, "Vunata-e2e-2026");
   await page.goto("/admin/activity?user=someone-else&view=platform&q=other");
   await expect(page.getByText("Account role changed")).toBeVisible();
   await expect(page.getByText("Created account")).toBeVisible();

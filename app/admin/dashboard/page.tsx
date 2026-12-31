@@ -1,4 +1,4 @@
-import { isStaff } from "@/lib/roles";
+import { isReviewer, isTeam } from "@/lib/roles";
 import { reviewDecisionLabel } from "@/lib/review-policy";
 import { dueText, duration, PRIORITIES, REASONS } from "@/lib/triage";
 import { redirect } from "next/navigation";
@@ -7,10 +7,11 @@ import {
   ArrowRight, ChevronDown, ClipboardCheck, Inbox, MessageSquare, Sprout, Users,
 } from "lucide-react";
 import { AdminShell } from "@/components/app/admin-shell";
+import { GuidanceSignOff } from "@/components/app/guidance-sign-off";
 import { getRequestSession } from "@/lib/request-session";
 import { formatMicroUsd } from "@/lib/cost";
 import {
-  getAdminOverview, getReviewQueue, getAiTelemetrySummary, type AiTelemetrySummary,
+  getAdminOverview, getGuidanceToCheck, getReviewQueue, getAiTelemetrySummary, type AiTelemetrySummary,
 } from "@/lib/data/actions";
 
 export const metadata = { title: "Admin dashboard | Vunata" };
@@ -40,7 +41,7 @@ const priorityStyle = [
   "bg-muted",
 ];
 
-function ReviewQueue({ reports, view, page }: { reports: Reports; view: View; page: number }) {
+function ReviewQueue({ reports, view, page, outside = false }: { reports: Reports; view: View; page: number; outside?: boolean }) {
   const history = view === "history";
   const overdue = reports.filter(report => report.pending && report.overdue).length;
   const items = reports.filter(report => view === "mine" ? report.mine : report.pending !== history);
@@ -55,22 +56,23 @@ function ReviewQueue({ reports, view, page }: { reports: Reports; view: View; pa
     <>
       <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-6 sm:px-6">
         <div>
-          <h2 className={heading}>Review queue</h2>
+          <h2 className={heading}>{outside ? "Cases for you" : "Review queue"}</h2>
           {overdue > 0 && <p className="mt-1 text-sm font-semibold text-destructive">{overdue} overdue</p>}
         </div>
-        <nav aria-label="Review status" className="flex rounded-xl bg-muted p-1">
+        {!outside && <nav aria-label="Review status" className="flex rounded-xl bg-muted p-1">
           {(Object.keys(views) as View[]).map(key => (
             <Link key={key} href={`/admin/dashboard${key === "pending" ? "" : `?queue=${key}`}#review-queue`}
               className={filterStyle} aria-current={view === key ? "page" : undefined}>{views[key]}</Link>
           ))}
-        </nav>
+        </nav>}
       </div>
       {items.length === 0 ? (
         <div className="flex flex-col items-center border-t px-5 py-9 text-center">
           <Inbox className="mb-3 size-7 text-primary" aria-hidden />
           <h3 className="font-semibold">{history ? "No completed reviews yet" : view === "mine" ? "Nothing assigned to you" : "No reports waiting for review"}</h3>
           <p className="mt-1 max-w-sm text-sm leading-6 text-muted-foreground">
-            {history ? "Reports marked approved or unsafe will appear here." : view === "mine"
+            {history ? "Reports marked approved or unsafe will appear here." : outside
+              ? "Cases appear here when staff assign them to you, and leave when they are closed." : view === "mine"
               ? "Cases you review appear here, and overdue ones you are the backup for."
               : "Uncertain answers, farmer concerns, spreading problems and a sample of other answers appear here when they need a decision."}
           </p>
@@ -98,7 +100,7 @@ function ReviewQueue({ reports, view, page }: { reports: Reports; view: View; pa
                         <span className={item.overdue ? "text-sm font-semibold text-destructive" : "text-sm text-muted-foreground"}>{dueText(item.due_in)}</span>
                       )}
                       <span className="text-sm text-muted-foreground">{status}</span>
-                      {item.pending && <span className="text-sm text-muted-foreground">
+                      {item.pending && !outside && <span className="text-sm text-muted-foreground">
                         {item.assignee_name ?? "Unassigned"}{item.overdue && item.backup_name ? ` · Backup ${item.backup_name}` : ""}
                       </span>}
                     </div>
@@ -190,17 +192,40 @@ function Health({ data }: { data: AiTelemetrySummary }) {
   );
 }
 
+function GuidanceToCheck({ items }: { items: Awaited<ReturnType<typeof getGuidanceToCheck>> }) {
+  return (
+    <section aria-label="Guidance to check" className={panel}>
+      <h2 className={`${heading} px-5 py-6 sm:px-6`}>Guidance to check</h2>
+      {items.length ? <ul>{items.map(item => <GuidanceSignOff key={item.id} item={item} />)}</ul>
+        : <p className="border-t px-5 py-6 text-sm text-muted-foreground sm:px-6">Nothing is waiting for you.</p>}
+    </section>
+  );
+}
+
 export default async function AdminDashboard({ searchParams }: PageProps<"/admin/dashboard">) {
   const session = await getRequestSession();
   if (!session) redirect("/login");
-  if (!isStaff(session.user.role)) redirect("/chat");
+  if (!isTeam(session.user.role)) redirect("/chat");
 
   const { queue, page } = await searchParams;
-  const [overview, reviews, health] = await Promise.allSettled([
-    getAdminOverview(), getReviewQueue(), getAiTelemetrySummary(),
+  if (isReviewer(session.user.role)) {
+    const [cases, guidance] = await Promise.all([getReviewQueue(), getGuidanceToCheck()]);
+    return (
+      <AdminShell title="Your reviews" subtitle="Check the cases and guidance assigned to you. Keep what you read here private.">
+        <div className="space-y-6">
+          <section id="review-queue" aria-label="Review queue" className={panel}>
+            <ReviewQueue reports={cases} view="mine" page={Number(page)} outside />
+          </section>
+          <GuidanceToCheck items={guidance} />
+        </div>
+      </AdminShell>
+    );
+  }
+  const [overview, reviews, health, guidance] = await Promise.allSettled([
+    getAdminOverview(), getReviewQueue(), getAiTelemetrySummary(), getGuidanceToCheck(),
   ]);
   // A failed query should never look like an empty queue or zero activity.
-  for (const result of [overview, reviews, health]) {
+  for (const result of [overview, reviews, health, guidance]) {
     if (result.status === "rejected") console.error("Dashboard data unavailable", result.reason);
   }
 
@@ -234,6 +259,8 @@ export default async function AdminDashboard({ searchParams }: PageProps<"/admin
             <ReviewQueue reports={reviews.value} view={queue === "history" || queue === "mine" ? queue : "pending"} page={Number(page)} /> :
             <Unavailable section="the review queue" />}
         </section>
+        {guidance.status === "rejected" ? <Unavailable section="guidance waiting for you" /> :
+          guidance.value.length > 0 && <GuidanceToCheck items={guidance.value} />}
         <section id="ai-health" aria-label="AI health" className={panel}>
           {health.status === "fulfilled" ? <Health data={health.value} /> : <Unavailable section="AI health" />}
         </section>

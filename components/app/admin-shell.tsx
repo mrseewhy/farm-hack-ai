@@ -5,6 +5,7 @@ import Link, { useLinkStatus } from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { LoaderCircle, History, UsersRound, ShieldCheck, Activity, BookOpen, ClipboardCheck, LayoutDashboard, Mail, LogOut, PanelLeft, Settings } from "lucide-react";
 import { authClient } from "@/lib/auth-client";
+import { isReviewer } from "@/lib/roles";
 import { AccountAvatar } from "./account-avatar";
 import { CompactLayout } from "@/components/marketing/compact-layout";
 import { Farmland } from "@/components/marketing/farmland";
@@ -47,11 +48,11 @@ function NavigationProgress() {
   ) : null;
 }
 
-function AdminNavigation({ name, admin, onNavigate }: { name: string; admin: boolean; onNavigate?: () => void }) {
+function AdminNavigation({ name, role, onNavigate }: { name: string; role: string; onNavigate?: () => void }) {
   const path = usePathname();
   const hash = useSyncExternalStore(subscribeToLocation, () => window.location.hash, () => "");
   const section = path === "/admin/dashboard" && (hash === "#review-queue" || hash === "#ai-health");
-  const current = path.startsWith("/admin/review/") ? "/admin/dashboard#review-queue" : section ? path + hash : path;
+  const current = path.startsWith("/admin/review/") ? isReviewer(role) ? "/admin/dashboard" : "/admin/dashboard#review-queue" : section ? path + hash : path;
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -74,7 +75,7 @@ function AdminNavigation({ name, admin, onNavigate }: { name: string; admin: boo
     <div className="flex min-h-full flex-col p-4 text-sm">
       <p className="px-3 pt-2 pb-5 font-semibold text-primary">Vunata / Admin</p>
       <nav aria-label="Admin navigation" className="flex-1 space-y-0.5 pb-4">
-        {links.filter(item => admin || item.href !== "/admin/admins").map(({ label, href, icon: Icon }) => {
+        {links.filter(({ href }) => isReviewer(role) ? href === "/admin/dashboard" : role === "admin" || href !== "/admin/admins").map(({ label, href, icon: Icon }) => {
           return (
             <Link key={href} href={href} aria-label={label} onClick={onNavigate}
               aria-current={current === href ? (href.includes("#") ? "location" : "page") : undefined}
@@ -105,7 +106,7 @@ function AdminNavigation({ name, admin, onNavigate }: { name: string; admin: boo
   );
 }
 
-export function AdminWorkspace({ children, name, admin }: { admin: boolean; children: React.ReactNode; name: string }) {
+export function AdminWorkspace({ children, name, role }: { role: string; children: React.ReactNode; name: string }) {
   const [open, setOpen] = useState(false);
   const drawer = (
     <Sheet open={open} onOpenChange={setOpen}>
@@ -114,7 +115,7 @@ export function AdminWorkspace({ children, name, admin }: { admin: boolean; chil
       </SheetTrigger>
       <SheetContent side="left" className="overflow-y-auto bg-card p-0 [--radius:0.75rem] data-[side=left]:w-[min(90vw,20rem)] [&_[data-slot=sheet-close]]:size-10">
         <SheetTitle className="sr-only">Admin navigation</SheetTitle>
-        <AdminNavigation name={name} admin={admin} onNavigate={() => setOpen(false)} />
+        <AdminNavigation name={name} role={role} onNavigate={() => setOpen(false)} />
       </SheetContent>
     </Sheet>
   );
@@ -124,7 +125,7 @@ export function AdminWorkspace({ children, name, admin }: { admin: boolean; chil
       <div className="flex flex-1 bg-sidebar">
         <div className="mx-auto flex w-full max-w-7xl gap-6 px-4 py-7 sm:px-8 sm:py-10">
           <aside className="sticky top-26 hidden h-[min(48rem,calc(100dvh-8rem))] w-64 shrink-0 overflow-y-auto rounded-3xl border bg-card shadow-sm lg:block">
-            <AdminNavigation name={name} admin={admin} />
+            <AdminNavigation name={name} role={role} />
           </aside>
           <main id="main" className="min-w-0 flex-1 wrap-anywhere">{children}</main>
         </div>

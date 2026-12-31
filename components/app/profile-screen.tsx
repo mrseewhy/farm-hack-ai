@@ -213,6 +213,16 @@ export function ProfileScreen({ initialLanguage, name, email, isAdmin, chatId, c
             </form>
           </section>
 
+          {isAdmin && (
+            <section className="py-6 sm:py-8">
+              <SettingTitle icon={ShieldCheck} title="Two-step sign-in" />
+              <p className={hint}>You need a code from your phone each time you sign in. Keep your recovery codes somewhere safe.</p>
+              <Link href="/two-step" className="mt-2 inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-primary underline-offset-4 hover:underline">
+                Set up or get new recovery codes <ArrowUpRight className="size-4 shrink-0" aria-hidden />
+              </Link>
+            </section>
+          )}
+
           {consent && (
             <section className="py-6 sm:py-8">
               <SettingTitle icon={HandHeart} title={t("choicesTitle", language)} />

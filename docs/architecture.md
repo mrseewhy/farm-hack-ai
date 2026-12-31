@@ -108,7 +108,9 @@ erDiagram
 - `operational_alerts` — fired alerts, including delivery outcome.
 - `retention_runs` — audit trail for scheduled deletion.
 - `user_consents` — consent records with policy version and source. `data_processing` is the privacy policy. `pilot`, `research` and `follow_up` are optional choices. A decision adds a row, and withdrawing fills in `revoked_at`.
-- `account_invitations` — people invited who have not joined. Holds hashes of the link and code. Deleted when they join or staff cancel.
+- `guidance_reviews` — an assigned expert's decision on one guidance revision, with their name, role, notes and time.
+- `twoFactor` — encrypted authenticator keys and recovery codes for the team, managed by Better Auth.
+- `account_invitations` — people invited who have not joined, and sign-in resets (`recovery`). Holds hashes of the link and code. Deleted when they join or staff cancel.
 - `admin_audit_events` — staff actions on reports, guidance and enquiries.
 - `activity_events` — account actions, roles, times and references. Authentication and audit events use database triggers. Direct business operations record activity transactionally. Personal history is scoped to the current account.
 
@@ -121,7 +123,7 @@ Deletions cascade: removing a conversation removes its messages, assessments, an
 | Browser → server | Server | Text, a file upload, and ids. Evidence for the model is re-derived server-side. |
 | Server → Gemini | Server | Crop text, inline image data, guidance snippets. Only a bounded provider failure category survives the model call. |
 | Server → Cloudinary | Server | Image bytes; secrets never leave the server. |
-| Admin UI → server | Server | Staff actions verify the role. Only admins can administer staff accounts and read the platform log. |
+| Admin UI → server | Server | Staff actions verify the role and that two-step sign-in is set up. Outside reviewers are limited to their assigned open cases and guidance. Only admins can administer staff accounts and read the platform log. |
 
 ## Operational and enforcement layer
 

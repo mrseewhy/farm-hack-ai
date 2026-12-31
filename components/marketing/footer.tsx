@@ -1,4 +1,4 @@
-import { isStaff } from "@/lib/roles";
+import { isTeam } from "@/lib/roles";
 import Link from "next/link";
 import { ArrowUp, ArrowUpRight } from "lucide-react";
 import { Brand } from "@/components/app/brand";
@@ -40,7 +40,7 @@ function FooterLinks({ role }: { role?: string | null }) {
         <Link href="/chat" className="gap-2 font-semibold text-primary">
           Ask Vunata <ArrowUpRight className="size-4" aria-hidden />
         </Link>
-        {isStaff(role) && <Link href="/admin/dashboard">Dashboard</Link>}
+        {isTeam(role) && <Link href="/admin/dashboard">Dashboard</Link>}
         {role && <Link href="/profile">My profile</Link>}
         <Link href="/terms">Terms of Use</Link>
         <Link href="/privacy">Privacy Policy</Link>

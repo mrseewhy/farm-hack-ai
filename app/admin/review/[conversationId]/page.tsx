@@ -1,4 +1,4 @@
-import { isStaff } from "@/lib/roles";
+import { isTeam } from "@/lib/roles";
 import { UNSPECIFIED_CROP } from "@/lib/crops";
 import { contactLabel, outcomeLabel, reportLabel, reviewDecisionLabel, visitLabel } from "@/lib/review-policy";
 import { headers } from "next/headers";
@@ -162,7 +162,8 @@ export default async function AdminReviewPage({
     headers: await headers(),
   });
   if (!session) redirect("/login");
-  if (!isStaff(session.user.role)) redirect("/chat");
+  if (!isTeam(session.user.role)) redirect("/chat");
+  if (!session.user.twoFactorEnabled) redirect("/two-step");
 
   const conversation = await getAdminConversation(id);
 
@@ -239,6 +240,7 @@ export default async function AdminReviewPage({
           </p>
         </CardHeader>
         <CardContent>
+          {conversation.outside && <p className="mb-2 text-sm">You can see the answer assigned to you and the messages before it. Later messages and contact details are hidden.</p>}
           <p className="text-sm text-muted-foreground">
             {messages.length} {messages.length === 1 ? "message" : "messages"} in this conversation.
           </p>
@@ -344,17 +346,17 @@ export default async function AdminReviewPage({
                 </>
               )}
               {/* Shown apart from the form, so a competing change is visible. */}
-              <div>
+              {!conversation.outside && <div>
                 <dt className="font-semibold text-primary">Assigned to</dt>
                 <dd className="text-muted-foreground">
                   {assessmentRecord.case.assignee_name ?? "Nobody yet"}
                   {assessmentRecord.case.backup_name && `, with ${assessmentRecord.case.backup_name} as backup`}
                 </dd>
-              </div>
+              </div>}
             </dl>
-            <AssignReview
+            {!conversation.outside && <AssignReview
               assessmentId={assessmentRecord.id} staff={conversation.staff} me={session.user.id}
-              assignee={assessmentRecord.case.assignee} backup={assessmentRecord.case.backup} />
+              assignee={assessmentRecord.case.assignee} backup={assessmentRecord.case.backup} />}
           </CardContent>
         </Card>
       )}
@@ -462,7 +464,7 @@ export default async function AdminReviewPage({
         </Card>
       )}
 
-      {assessmentRecord?.case && (
+      {assessmentRecord?.case && !conversation.outside && (
         <Card className="mb-6 rounded-3xl shadow-sm sm:[--card-spacing:1.5rem]">
           <CardHeader>
             <CardTitle className="text-xl font-semibold tracking-tight">Follow-up</CardTitle>

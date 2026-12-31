@@ -294,6 +294,8 @@ Run those commands from a linked Vercel project with permission to read its prod
 
 **Migration 0018** adds review assignments and marks answers where the farmer said the problem is spreading. Answers already saved are not checked for spread. Apply it before deploying the code that uses it. The previous version keeps working with it.
 
+**Migration 0022** adds the outside reviewer role, expert decisions on guidance and two-step sign-in. Existing rows are kept, and past authors of guidance are filled in from the audit log. Apply it before deploying the code that uses it. The previous version keeps working with it. After deployment, everyone on the team must set up an authenticator app before opening the dashboard.
+
 **Migration 0021** adds pending invitations. Existing rows are left unchanged. Apply it before deploying the code that uses it. The previous version keeps working with it. After deployment, farmers who have not accepted the current privacy policy are asked to before their next question.
 
 **Migration 0020** adds the contact agreement, follow-up entries and withdrawal receipts. Existing rows are left unchanged. Apply it before deploying the code that uses it. The previous version keeps working with it.
@@ -304,13 +306,26 @@ Run those commands from a linked Vercel project with permission to read its prod
 
 Apply migrations 0012 and 0013 before deploying this version. Both depend on the Better Auth tables. Users who register publicly start as farmers.
 
-| Capability | Farmer | Manager | Admin |
-| --- | --- | --- | --- |
-| Personal history in Profile & settings | Yes | Yes | Yes |
-| Dashboard, review queue, guidance, enquiries and AI health | No | Yes | Yes |
-| Invite, edit, ban, reinstate and delete farmers in `/admin/farmers` | No | Yes | Yes |
-| Manage managers and admins in `/admin/admins` | No | No | Yes |
-| Search platform activity and select individual accounts | No | No | Yes |
+| Capability | Farmer | Outside reviewer | Manager | Admin |
+| --- | --- | --- | --- | --- |
+| Personal history in Profile & settings | Yes | Yes | Yes | Yes |
+| Review the cases and guidance assigned to them | No | Yes | Yes | Yes |
+| Full review queue, guidance library, enquiries and AI health | No | No | Yes | Yes |
+| Invite, edit, ban, reinstate and delete farmers in `/admin/farmers` | No | No | Yes | Yes |
+| Manage reviewers, managers and admins in `/admin/admins` | No | No | No | Yes |
+| Search platform activity and select individual accounts | No | No | No | Yes |
+
+**Outside reviewers.** They open only the unfinished cases assigned to them, or an overdue case where they are the backup. They see the assigned answer and the messages before it. Names, contact numbers, later messages and staff follow-up notes are left out. Access ends when the case closes or moves to someone else. The server checks this on every read and save, and the audit log records who decided, their role and what they had been shown.
+
+**Two-step sign-in.** Outside reviewers, managers and admins need a password and a code from an authenticator app. Until they set it up at `/two-step`, no staff page or action works. Turning it on ends every session opened with the password alone. It cannot be turned off, and a device cannot be remembered. Ten wrong codes lock it for 15 minutes.
+
+**Account recovery**, in order:
+
+1. Lost phone: sign in with one of the ten recovery codes shown at setup. Each works once. Get new ones from Profile.
+2. Lost phone and codes: an admin chooses Reset sign-in in `/admin/admins`. The person is signed out and gets a link and a code, given separately as for an invitation. Using them sets a new password and removes the old authenticator, and they set it up again. Confirm who is asking on a call to a number you already have.
+3. The only admin is locked out: someone with access to the production database runs `FARMHACK_ENV_FILE=.env.production.local npm run auth:recover-admin -- admin@example.com`. It prints the same kind of link and code, and is recorded in the activity log.
+
+Keep at least two active admins, so that step 3 is rarely needed.
 
 **Invitations.** Staff add people by invitation (`lib/data/invitations.ts`). They see a link and a six-digit code once. The link can go by any channel. The code should be given separately, in person or on a call, once staff are sure who they are talking to. The invited person chooses their own password and accepts the privacy policy, and only then does the account exist. Staff never see the password.
 
@@ -340,6 +355,8 @@ The script accepts a single email, changes only an existing farmer account, and 
 Published guidance lives in `content/guidance/` (currently `uc-ipm-tomato.json`, five articles sourced from the University of California IPM tomato pest-management program). Each row records publisher, title, URL, access date, licence, and provenance. The admin guidance screen moves articles through `draft → in_review → published`, then `superseded` or `retired`. A publication gate (`lib/guidance.ts`) blocks publication unless provenance, source metadata, and review fields are present, and keeps `source_backed` distinct from `expert_reviewed`. No article is currently `expert_reviewed`.
 
 Saved guidance text never changes. Each edit becomes the next revision, in draft, while the published one stays in use. Publishing shows what changed, replaces the previous revision and records the action in one transaction (`lib/data/guidance-revisions.ts`). The database allows one published and one open revision for each crop and problem. A save based on an out-of-date revision is refused. Published guidance can be retired without a replacement, and an expert's name is not carried over to changed text.
+
+Publishing takes two people: whoever wrote or submitted a revision cannot publish it. Expert-reviewed text also needs approval from the assigned expert, signed in to their own account, for that exact revision. Their name and the date come from that decision and cannot be typed in. Retiring guidance takes one person, so unsafe text can be removed at once. `db:seed:guidance -- --publish` skips these steps, so use it only for local setup.
 
 Each answer keeps the exact revisions given to the AI (`assessment_sources`), and the staff review page lists them with the model, prompt version and evidence. Growers see one plain label (`lib/answer-basis.ts`): general AI advice, AI advice with unreviewed or expert-checked notes, or checked by a Vunata team member. Only the latest staff decision counts as a check. A fallback message has no label and records no sources.
 

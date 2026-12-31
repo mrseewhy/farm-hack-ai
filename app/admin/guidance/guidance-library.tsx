@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import {
+  askGuidanceExpert,
   createKnowledgeArticle,
   type getKnowledgeArticles,
   type GuidanceResult,
@@ -68,8 +69,6 @@ const EMPTY_FORM: KnowledgeArticleInput = {
   distinguishingQuestions: "",
   approvedActions: "",
   provenance: "source_backed",
-  reviewer: undefined,
-  reviewedAt: undefined,
   sourcePublisher: undefined,
   sourceTitle: undefined,
   sourceUrl: undefined,
@@ -137,7 +136,7 @@ function Changes({ before, after }: { before: Article; after: Article }) {
   );
 }
 
-export function GuidanceLibrary({ articles }: { articles: Article[] }) {
+export function GuidanceLibrary({ articles, people }: { articles: Article[]; people: Array<{ id: string; name: string; role: string }> }) {
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const entries = groupRevisions(articles);
@@ -149,9 +148,7 @@ export function GuidanceLibrary({ articles }: { articles: Article[] }) {
   const [retiring, setRetiring] = useState<Article | null>(null);
 
   const [form, setForm] = useState<KnowledgeArticleInput>({ ...EMPTY_FORM });
-  // Reviewer details captured when publishing expert-reviewed content.
-  const [publishReviewer, setPublishReviewer] = useState("");
-  const [publishReviewedAt, setPublishReviewedAt] = useState("");
+  const [asking, setAsking] = useState<Record<number, string>>({});
 
   const openEditor = (base: Article | null) => {
     setError("");
@@ -162,9 +159,6 @@ export function GuidanceLibrary({ articles }: { articles: Article[] }) {
       distinguishingQuestions: base.distinguishingQuestions,
       approvedActions: base.approvedActions,
       provenance: base.provenance,
-      // An expert reviewed the published text, not the edit about to be made.
-      reviewer: base.status === "published" ? undefined : base.reviewer ?? undefined,
-      reviewedAt: base.status === "published" ? undefined : toDateInput(base.reviewedAt) || undefined,
       sourcePublisher: base.sourcePublisher ?? undefined,
       sourceTitle: base.sourceTitle ?? undefined,
       sourceUrl: base.sourceUrl ?? undefined,
@@ -175,8 +169,6 @@ export function GuidanceLibrary({ articles }: { articles: Article[] }) {
   };
 
   const openPublishFor = (target: Article, active?: Article) => {
-    setPublishReviewer(target.reviewer ?? "");
-    setPublishReviewedAt(toDateInput(target.reviewedAt));
     setError("");
     setPublishing({ target, active });
   };
@@ -270,7 +262,10 @@ export function GuidanceLibrary({ articles }: { articles: Article[] }) {
                       Send to review
                     </Button>
                   )}
-                  {open?.status === "in_review" && (
+                  {open?.status === "in_review" && open.mine && (
+                    <span className="text-sm text-muted-foreground">You wrote or submitted this, so someone else must publish it.</span>
+                  )}
+                  {open?.status === "in_review" && !open.mine && (
                     <Button className={cardButton} onClick={() => openPublishFor(open, active)} disabled={saving}>
                       Publish
                     </Button>
@@ -290,6 +285,31 @@ export function GuidanceLibrary({ articles }: { articles: Article[] }) {
                 </div>
               </CardHeader>
               <CardContent>
+                {open?.status === "in_review" && open.provenance === "expert_reviewed" && (
+                  <div className="mb-4 space-y-3 rounded-xl bg-muted/60 p-4 text-sm">
+                    <p className="font-semibold">Expert check</p>
+                    <p className="wrap-anywhere">
+                      {!open.expert ? "Choose the expert who will check this revision. They decide from their own account."
+                        : !open.review ? `Waiting for ${open.expert}.`
+                        : `${open.review.reviewerName} ${open.review.decision === "approved" ? "approved this revision" : "asked for changes"} on ${toDateInput(open.review.createdAt)}: ${open.review.notes}`}
+                    </p>
+                    <div className="flex flex-wrap items-end gap-3">
+                      <div className="min-w-0 flex-1 space-y-2">
+                        <Label htmlFor={`expert-${open.id}`}>Expert</Label>
+                        <select id={`expert-${open.id}`} value={asking[open.id] ?? open.expertId ?? ""}
+                          onChange={(event) => setAsking({ ...asking, [open.id]: event.target.value })}
+                          className="h-11 w-full rounded-xl border border-input bg-background px-3 text-base outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                          <option value="" disabled>Choose a person</option>
+                          {people.map(({ id, name, role }) => <option key={id} value={id}>{name}{role === "reviewer" ? " (outside reviewer)" : ""}</option>)}
+                        </select>
+                      </div>
+                      <Button variant="outline" className={cardButton} disabled={saving || !asking[open.id] || asking[open.id] === open.expertId}
+                        onClick={() => save(() => askGuidanceExpert(open.id, asking[open.id]), "Failed to ask the expert.")}>
+                        Ask to check
+                      </Button>
+                    </div>
+                  </div>
+                )}
                 <details className="group">
                   <summary className={summaryStyle}>
                     Guidance and sources <ChevronDown className="size-4 group-open:rotate-180" aria-hidden />
@@ -419,22 +439,11 @@ export function GuidanceLibrary({ articles }: { articles: Article[] }) {
                 <p className="text-sm">Publishing makes this article available for crop assessments.</p>
               )}
               {expert ? (
-                <>
-                  <p className="text-sm">
-                    It is marked <strong>expert-reviewed</strong>, so record the qualified expert who reviewed this
-                    revision.
-                  </p>
-                  <div className="space-y-2">
-                    <Label htmlFor="guidance-reviewer-name">Reviewer name</Label>
-                    <Input id="guidance-reviewer-name" value={publishReviewer}
-                      onChange={(e) => setPublishReviewer(e.target.value)} />
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="guidance-review-date">Review date</Label>
-                    <Input id="guidance-review-date" type="date" value={publishReviewedAt}
-                      onChange={(e) => setPublishReviewedAt(e.target.value)} />
-                  </div>
-                </>
+                <p className="text-sm">
+                  {publishTarget.review?.decision === "approved"
+                    ? <>It will be labelled <strong>expert-reviewed</strong>. {publishTarget.review.reviewerName} approved this exact revision on {toDateInput(publishTarget.review.createdAt)}.</>
+                    : "The assigned expert must approve this revision from their own account first."}
+                </p>
               ) : (
                 <>
                   <p className="text-sm">
@@ -459,10 +468,9 @@ export function GuidanceLibrary({ articles }: { articles: Article[] }) {
               <div className="flex justify-end gap-2">
                 <Button variant="outline" onClick={() => setPublishing(null)}>Cancel</Button>
                 <Button
-                  disabled={saving || (expert && (!publishReviewer.trim() || !publishReviewedAt))}
+                  disabled={saving || (expert && publishTarget.review?.decision !== "approved")}
                   onClick={() => save(() => publishKnowledgeArticle(
                     publishTarget.id, publishing.active?.id ?? null,
-                    expert ? { reviewer: publishReviewer, reviewedAt: publishReviewedAt } : undefined,
                   ), "Failed to publish article.", () => setPublishing(null))}
                 >
                   {saving ? "Publishing…" : "Publish"}
@@ -598,23 +606,10 @@ function ProvenanceFields({
           </div>
         </>
       ) : (
-        <>
-          <div className="space-y-2">
-            <Label htmlFor="guidance-reviewer-name">Reviewer name</Label>
-            <Input id="guidance-reviewer-name"
-              value={form.reviewer ?? ""}
-              onChange={(e) => setForm({ ...form, reviewer: e.target.value })}
-            />
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="guidance-review-date">Review date</Label>
-            <Input id="guidance-review-date"
-              type="date"
-              value={form.reviewedAt ?? ""}
-              onChange={(e) => setForm({ ...form, reviewedAt: e.target.value })}
-            />
-          </div>
-        </>
+        <p className="text-sm text-muted-foreground">
+          After you send this to review, choose the expert. They approve it from their own account, and their name and the
+          date are recorded then.
+        </p>
       )}
     </div>
   );

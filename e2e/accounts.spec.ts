@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { invite, join, signUpAdmin, uniqueAdminEmail, uniqueEmail } from "./helpers";
+import { enterCode, invite, join, setUpSecondStep, signUpAdmin, uniqueAdminEmail, uniqueEmail } from "./helpers";
 
 const modal = (p: Page) => p.getByRole("dialog");
 const row = (p: Page, email: string) => p.locator("main li").filter({hasText:email});
@@ -32,7 +32,7 @@ test("staff management is admin-only, and bans stop both active and new sessions
   const password="Manager-own-password", farmerPassword="Farmer-own-password";
   const manager=await browser.newPage();
   await join(manager,await invite(page,"Farm manager",managerEmail,"manager"),password);
-  await expect(manager).toHaveURL("/admin/dashboard");
+  await setUpSecondStep(manager,managerEmail,password);
   await manager.goto("/admin/admins");
   await expect(manager).toHaveURL("/admin/dashboard");
   await manager.getByRole("link",{name:"Farmers",exact:true}).click();
@@ -81,6 +81,7 @@ test("staff management is admin-only, and bans stop both active and new sessions
   await modal(page).getByRole("button",{name:"Save changes"}).click();
   await expect(row(page,managerEmail)).toContainText("admin");
   await login(manager,managerEmail,password);
+  await enterCode(manager,managerEmail);
   await expect(manager).toHaveURL("/admin/dashboard");
   await expect(manager.getByRole("link",{name:"Admins",exact:true})).toBeVisible();
   await remove(page,managerEmail);

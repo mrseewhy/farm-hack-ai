@@ -1,4 +1,4 @@
-import { isStaff } from "@/lib/roles";
+import { isTeam } from "@/lib/roles";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
@@ -21,7 +21,7 @@ export default async function ProfilePage({ searchParams }: PageProps<"/profile"
       name={user.name}
       email={user.email}
       initialLanguage={user.preferredLanguage}
-      isAdmin={isStaff(user.role)}
+      isAdmin={isTeam(user.role)}
       chatId={chatId && Number.isSafeInteger(chatId) ? chatId : null}
     />
   );

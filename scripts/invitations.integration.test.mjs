@@ -52,7 +52,7 @@ test("invitations and consent", { skip }, async (t) => {
     // Nothing that works is stored, and nobody has an account yet.
     assert.doesNotMatch(JSON.stringify(await all(sql`select * from account_invitations where id = ${made.id}`)), new RegExp(`${made.token}|"${made.code}"`));
     assert.equal(await count("amina"), 0);
-    assert.deepEqual(await inv.readInvitation(made.token), { farmer: true });
+    assert.deepEqual(await inv.readInvitation(made.token), { farmer: true, recovery: false });
     const results = await Promise.all([join(made, { choices: ["research"] }), join(made, { choices: ["pilot"] })]);
     assert.deepEqual(results.map((r) => r.error ?? "ok").sort(), ["joinInvalid", "ok"]);
     const kept = results[0].error ? "pilot" : "research";

@@ -59,7 +59,7 @@ test("a correction replaces withdrawn advice, and restoring it takes two people"
   const decide = async (actor, decision, { correction = "", seen } = {}) => {
     const input = reviewSchema.parse({ assessmentId: id, decision, notes: "PRIVATE NOTE", correction,
       seenReviewId: seen ?? (await newest()).id, seenReportId: 0 });
-    return db.transaction((tx) => saveReview(tx, actor, input));
+    return db.transaction((tx) => saveReview(tx, actor, input, "manager"));
   };
   const reply = async () => (await loadConversation(owner, conversationId)).messages
     .find((message) => message.id === answer.assistantMessage.id);

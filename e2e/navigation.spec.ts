@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { Pool } from "pg";
-import { signUp, signUpAdmin, uniqueEmail, uniqueAdminEmail } from "./helpers";
+import { enterCode, setUpSecondStep, signUp, signUpAdmin, uniqueEmail, uniqueAdminEmail } from "./helpers";
 
 const disposable = process.env.E2E_DISPOSABLE_DB === "1" && !process.env.E2E_BASE_URL &&
   ["localhost", "127.0.0.1", "[::1]"].includes(new URL(process.env.DATABASE_URL ?? "http://invalid").hostname);
@@ -60,6 +60,7 @@ for (const role of ["admin", "manager"]) {
         await db.end();
       }
       await page.goto("/admin/dashboard");
+      await setUpSecondStep(page, email, "Vunata-e2e-2026");
     }
 
     const active = sidebar(page).locator("[aria-current]");
@@ -104,7 +105,7 @@ for (const role of ["admin", "manager"]) {
   });
 }
 
-test("guidance changes update the library without a second action or manual reload", async ({ page }) => {
+test("guidance changes update the library without a second action or manual reload", async ({ page, browser }) => {
   test.skip(!disposable, "Disposable local database required");
   await signUpAdmin(page, { email: uniqueAdminEmail() });
   const actions: string[] = [];
@@ -134,10 +135,15 @@ test("guidance changes update the library without a second action or manual relo
   await expect(card).toContainText("Small brown spots");
   await card.getByRole("button", { name: "Send to review" }).click();
   await expect(card).toContainText("In review");
-  await card.getByRole("button", { name: "Publish" }).click();
-  await editor.getByRole("button", { name: "Publish", exact: true }).click();
-  await expect(card).toContainText("Published");
-  expect(actions).toHaveLength(4);
+  expect(actions).toHaveLength(3);
+  const colleague = await (await browser.newContext()).newPage();
+  await signUpAdmin(colleague, { email: uniqueAdminEmail() });
+  await colleague.goto("/admin/guidance");
+  const theirs = colleague.locator('[data-slot="card"]').filter({ hasText: problem });
+  await theirs.getByRole("button", { name: "Publish" }).click();
+  await colleague.getByRole("dialog").getByRole("button", { name: "Publish", exact: true }).click();
+  await expect(theirs).toContainText("Published");
+  await colleague.context().close();
 });
 
 test("staff sign-in shows progress until the dashboard opens directly", async ({ page }) => {
@@ -166,15 +172,13 @@ test("staff sign-in shows progress until the dashboard opens directly", async ({
   const progress: string[] = [];
   await page.exposeFunction("recordProgress", (text: string) => progress.push(text));
   await page.evaluate(() => {
-    const form = document.querySelector("form")!;
     const record = (window as Window & { recordProgress?: (text: string) => void }).recordProgress;
     new MutationObserver(() => {
-      const button = form.querySelector('button[aria-busy="true"]');
-      const message = form.querySelector('[role="status"]')?.textContent;
-      if (message && button?.textContent === message && document.documentElement.scrollWidth <= innerWidth) {
+      const message = document.querySelector('form button[aria-busy="true"]')?.textContent;
+      if (message && document.documentElement.scrollWidth <= innerWidth) {
         record?.(message);
       }
-    }).observe(form, { childList: true, subtree: true, characterData: true });
+    }).observe(document.body, { childList: true, subtree: true, characterData: true });
   });
   try {
     await submit.click();
@@ -184,6 +188,7 @@ test("staff sign-in shows progress until the dashboard opens directly", async ({
   } finally {
     authenticate();
   }
+  await enterCode(page, email);
   await expect(page).toHaveURL("/admin/dashboard");
   await expect(page.getByRole("heading", { name: "Review queue" })).toBeVisible();
   await expect(page.locator("main [role=alert]")).toHaveCount(0);

@@ -19,7 +19,7 @@ import { useHydrated } from "@/lib/use-hydrated";
 const notice = "my-5 rounded-xl bg-muted p-4 text-sm leading-6";
 
 /** An invited person proves who they are, chooses a password and decides what they agree to. */
-export function JoinScreen({ token, farmer, signedIn }: { token: string | null; farmer: boolean; signedIn: boolean }) {
+export function JoinScreen({ token, farmer, recovery, signedIn }: { token: string | null; farmer: boolean; recovery: boolean; signedIn: boolean }) {
   const language = usePreferredLanguage();
   useDocumentLanguage(language);
   const hydrated = useHydrated();
@@ -57,7 +57,8 @@ export function JoinScreen({ token, farmer, signedIn }: { token: string | null; 
     );
   }
   return (
-    <AccountPanel language={language} title={t("joinTitle", language)} description={t("joinHint", language)}>
+    <AccountPanel language={language} title={recovery ? "Reset your sign-in" : t("joinTitle", language)}
+      description={recovery ? "Enter the code you were given and choose a new password. Then you will connect your phone again." : t("joinHint", language)}>
       <form method="post" className="space-y-4" onSubmit={async (event) => {
         event.preventDefault();
         if (busy || !token) return;
@@ -103,10 +104,10 @@ export function JoinScreen({ token, farmer, signedIn }: { token: string | null; 
             <ConsentChoices language={language} disabled={busy} />
           </fieldset>
         )}
-        <PolicyCheckbox language={language} disabled={busy} />
+        {!recovery && <PolicyCheckbox language={language} disabled={busy} />}
         {error && <p role="alert" className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">{t(error, language)}</p>}
         <Button type="submit" disabled={!hydrated || busy} className={submitButton}>
-          {t(busy ? "pleaseWait" : "joinButton", language)}
+          {busy ? t("pleaseWait", language) : recovery ? "Reset sign-in" : t("joinButton", language)}
           {!busy && <ArrowRight aria-hidden className="size-4" />}
         </Button>
       </form>

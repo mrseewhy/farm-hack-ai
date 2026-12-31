@@ -1,4 +1,4 @@
-import { isStaff } from "@/lib/roles";
+import { isTeam } from "@/lib/roles";
 import { retentionDaysFromEnv } from "@/lib/retention";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
@@ -12,7 +12,7 @@ export const metadata = { title: "Ask Vunata" };
 
 export default async function ChatPage() {
   const session = await auth.api.getSession({ headers: await headers() });
-  if (isStaff(session?.user.role)) redirect("/admin/dashboard");
+  if (isTeam(session?.user.role)) redirect("/admin/dashboard");
   if (session?.user.role === "farmer") {
     return <ChatScreen policyAccepted={await acceptedPolicy(session.user.id)} name={session.user.name} initialLanguage={session.user.preferredLanguage} />;
   }

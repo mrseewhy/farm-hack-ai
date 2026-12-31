@@ -1,4 +1,4 @@
-import { isStaff } from "@/lib/roles";
+import { isReviewer, isTeam } from "@/lib/roles";
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { auth } from "@/lib/auth";
@@ -45,16 +45,19 @@ export async function proxy(request: NextRequest) {
 
   // Authenticated on auth pages (login/signup/redirect) → send to role destination
   if (isAuthRoute) {
-    if (isStaff(role)) {
+    if (isTeam(role)) {
       return NextResponse.redirect(new URL("/admin/dashboard", request.url));
     }
     return NextResponse.redirect(new URL("/chat", request.url));
   }
 
-  // Admin routes: only admins allowed
+  // Admin routes: the team only, and only with two-step sign-in set up
   if (isAdminRoute) {
-    if (isStaff(role)) {
-      if (role !== "admin" && pathname.split("/")[2] === "admins") {
+    if (isTeam(role)) {
+      if (!session?.user.twoFactorEnabled) return NextResponse.redirect(new URL("/two-step", request.url));
+      const section = pathname.split("/")[2];
+      // An outside reviewer has their own cases and nothing else.
+      if (isReviewer(role) ? section !== "dashboard" && section !== "review" : role !== "admin" && section === "admins") {
         return NextResponse.redirect(new URL("/admin/dashboard", request.url));
       }
       return NextResponse.next();
@@ -69,7 +72,7 @@ export async function proxy(request: NextRequest) {
   // Farmer routes: only farmers allowed
   if (isFarmerRoute) {
     if (role === "farmer") return NextResponse.next();
-    if (isStaff(role)) {
+    if (isTeam(role)) {
       // Admins belong in the admin workspace. Redirecting to /chat would loop,
       // because /chat is itself a farmer route.
       return NextResponse.redirect(new URL("/admin/dashboard", request.url));

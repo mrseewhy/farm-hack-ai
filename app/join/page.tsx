@@ -21,6 +21,7 @@ export default async function JoinPage({ searchParams }: PageProps<"/join">) {
     <JoinScreen
       token={invitation && token.success ? token.data : null}
       farmer={invitation?.farmer ?? false}
+      recovery={invitation?.recovery ?? false}
       signedIn={Boolean(session)}
     />
   );

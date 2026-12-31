@@ -1,3 +1,4 @@
+import { createHmac } from "node:crypto";
 import { expect, type Page } from "@playwright/test";
 import { CONSENT_POLICY_VERSION } from "../lib/consent";
 
@@ -64,7 +65,43 @@ export async function signUpAdmin(
   options: { email: string; name?: string; password?: string }
 ): Promise<void> {
   await fillSignup(page, options);
-  await page.waitForURL(/\/admin\/dashboard/, { timeout: 45_000 });
+  await setUpSecondStep(page, options.email, options.password ?? "Vunata-e2e-2026");
+}
+
+/** Setup keys by account, as if each person had an authenticator app. */
+const authenticators = new Map<string, string>();
+
+/** The code an authenticator app would show now. */
+export function currentCode(email: string): string {
+  const bits = [...authenticators.get(email)!].map((c) => "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567".indexOf(c).toString(2).padStart(5, "0")).join("");
+  const counter = Buffer.alloc(8);
+  counter.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30_000)));
+  const mac = createHmac("sha1", Buffer.from(bits.match(/.{8}/g)!.map((b) => parseInt(b, 2)))).update(counter).digest();
+  return String((mac.readUInt32BE(mac[19] & 15) & 0x7fffffff) % 1e6).padStart(6, "0");
+}
+
+/** The team must do this before opening the dashboard. Returns the recovery codes. */
+export async function setUpSecondStep(page: Page, email: string, password: string): Promise<string[]> {
+  await page.waitForURL(/\/two-step$/, { timeout: 45_000 });
+  await waitForHydration(page);
+  await page.getByLabel("Your password").fill(password);
+  await page.getByRole("button", { name: "Continue" }).click();
+  authenticators.set(email, await page.getByLabel("Setup key").innerText());
+  await page.getByLabel("Six-digit code from the app").fill(currentCode(email));
+  await page.getByRole("button", { name: "Turn on" }).click();
+  const list = page.getByRole("list", { name: "Recovery codes" }).getByRole("listitem");
+  await expect(list).toHaveCount(10);
+  const codes = await list.allInnerTexts();
+  await page.getByRole("checkbox", { name: "I have saved these codes" }).check();
+  await page.getByRole("button", { name: "Go to the dashboard" }).click();
+  await page.waitForURL(/\/admin\/dashboard$/, { timeout: 45_000 });
+  return codes;
+}
+
+/** Enter the current code after the password was accepted. */
+export async function enterCode(page: Page, email: string): Promise<void> {
+  await page.getByLabel("Six-digit code").fill(currentCode(email));
+  await page.getByRole("button", { name: "Continue" }).click();
 }
 
 type Invitation = { link: string; code: string };
@@ -72,7 +109,7 @@ type Invitation = { link: string; code: string };
 /** Read the link and code shown once to staff. */
 export async function readInvitation(page: Page): Promise<Invitation> {
   const dialog = page.getByRole("dialog");
-  await expect(dialog.getByRole("heading", { name: "Send the invitation" })).toBeVisible();
+  await expect(dialog.getByRole("heading", { name: /^Send the (invitation|reset link)$/ })).toBeVisible();
   const [link, code] = await dialog.locator("code").allInnerTexts();
   await dialog.getByRole("button", { name: "Done" }).click();
   return { link, code };
@@ -80,7 +117,7 @@ export async function readInvitation(page: Page): Promise<Invitation> {
 
 /** Invite someone from the open Farmers or Admins page. */
 export async function invite(
-  page: Page, name: string, email: string, role: "farmer" | "manager" | "admin" = "farmer"
+  page: Page, name: string, email: string, role: "farmer" | "reviewer" | "manager" | "admin" = "farmer"
 ): Promise<Invitation> {
   const button = role === "farmer" ? "Invite farmer" : "Invite staff member";
   await page.getByRole("button", { name: button }).click();
@@ -102,7 +139,7 @@ export async function join(page: Page, { link, code }: Invitation, password: str
   await page.getByLabel("Choose a password").fill(password);
   await page.getByRole("checkbox", { name: /I agree to the collection/ }).check();
   await page.getByRole("button", { name: "Join" }).click();
-  await page.waitForURL(/\/(chat|admin\/dashboard)$/);
+  await page.waitForURL(/\/(chat|two-step)$/);
 }
 
 /** Answer the question shown when a message names a crop that was not chosen. */

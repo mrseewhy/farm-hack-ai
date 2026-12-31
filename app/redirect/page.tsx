@@ -1,4 +1,4 @@
-import { isStaff } from "@/lib/roles";
+import { isTeam } from "@/lib/roles";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
@@ -12,7 +12,7 @@ export default async function RedirectPage() {
     redirect("/login");
   }
 
-  if (isStaff(session.user.role)) {
+  if (isTeam(session.user.role)) {
     redirect("/admin/dashboard");
   }
 

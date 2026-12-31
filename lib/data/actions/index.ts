@@ -10,6 +10,7 @@ export { uploadCropImage } from "./upload";
 export {
   getAdminOverview,
   getReviewQueue,
+  getGuidanceToCheck,
   getAiTelemetrySummary,
   getAdminConversation,
   getKnowledgeArticles,

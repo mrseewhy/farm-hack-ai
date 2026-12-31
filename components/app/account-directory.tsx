@@ -3,14 +3,14 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState, type FormEvent } from "react";
-import { ArrowLeft, ArrowRight, Ban, Check, Copy, History, Link2, Pencil, Search, Trash2, UserPlus, Users, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Ban, Check, Copy, History, KeyRound, Link2, Pencil, Search, Trash2, UserPlus, Users, X } from "lucide-react";
 import { manageAccount } from "@/lib/data/actions/accounts";
 import type { readAccounts, Invited, Member } from "@/lib/data/accounts";
 import { AdminShell } from "./admin-shell";
 import { AccountAvatar } from "./account-avatar";
 import { field } from "./account-panel";
 
-type Command = "invite" | "renew" | "cancel" | "edit" | "ban" | "unban" | "delete";
+type Command = "invite" | "renew" | "cancel" | "edit" | "ban" | "unban" | "delete" | "recover";
 type Data = Awaited<ReturnType<typeof readAccounts>>;
 const button = "inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-4 text-sm font-semibold disabled:opacity-60";
 const primary = button + " bg-primary text-primary-foreground hover:bg-primary/90";
@@ -34,9 +34,10 @@ export function AccountDirectory({data}: {data: Data}) {
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
+  const resetting = command === "recover" || Boolean(member && "recovery" in member && member.recovery);
   const labels = {
     invite:staff ? "Invite staff member" : "Invite farmer", renew:"New link", cancel:"Cancel invitation",
-    edit:"Edit account", ban:"Ban account", unban:"Lift ban", delete:"Delete account",
+    edit:"Edit account", ban:"Ban account", unban:"Lift ban", delete:"Delete account", recover:"Reset sign-in",
   };
 
   function show(next: Command, target?: Member | Invited) {
@@ -69,7 +70,7 @@ export function AccountDirectory({data}: {data: Data}) {
       }
       if (result.invitation) setInvitation({link:`${window.location.origin}/join?token=${result.invitation.token}`,code:result.invitation.code});
       else modal.current?.close();
-      setNotice(({invite:"Invitation created.",renew:"New link created. The earlier link no longer works.",cancel:"Invitation cancelled.",edit:"Changes saved.",ban:"Account banned.",unban:"Ban lifted.",delete:"Account deleted."})[command]);
+      setNotice(({invite:"Invitation created.",renew:"New link created. The earlier link no longer works.",cancel:"Invitation cancelled.",edit:"Changes saved.",ban:"Account banned.",unban:"Ban lifted.",delete:"Account deleted.",recover:"Reset link created. They have been signed out."})[command]);
       router.refresh();
     } catch {
       setError("Couldn’t confirm this change. Refresh the page before trying again.");
@@ -77,7 +78,7 @@ export function AccountDirectory({data}: {data: Data}) {
   }
   return (
     <AdminShell title={staff ? "Admins" : "Farmers"} subtitle={staff
-      ? "Manage administrators and managers. Only administrators can change staff access."
+      ? "Manage administrators, managers and outside reviewers. Only administrators can change staff access."
       : "Find a farmer, update their details or manage access to Vunata."}>
       <section className="min-w-0 rounded-3xl border bg-card shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-3 px-5 pt-6 sm:px-7">
@@ -104,7 +105,7 @@ export function AccountDirectory({data}: {data: Data}) {
                 <div className="min-w-0 wrap-anywhere text-sm text-muted-foreground">
                   <p className="font-semibold text-foreground">{row.name}{staff && <span className="font-normal capitalize"> · {row.role}</span>}</p>
                   <p>{row.email}</p>
-                  <p>{invitationStates[row.state]}{row.state === "waiting" && ` · Link works until ${date.format(new Date(row.expires))}`}</p>
+                  <p>{row.recovery && row.state === "waiting" ? "Waiting to reset their sign-in" : invitationStates[row.state]}{row.state === "waiting" && ` · Link works until ${date.format(new Date(row.expires))}`}</p>
                 </div>
                 <div className="flex flex-wrap items-center gap-x-4">
                   <button className={actionLink} onClick={()=>show("renew",row)}><Link2 className="size-4" />New link</button>
@@ -130,7 +131,7 @@ export function AccountDirectory({data}: {data: Data}) {
                     <span className={"rounded-full px-2 py-0.5 text-xs font-semibold "+(row.banned?"bg-destructive/10 text-destructive":"bg-muted text-primary")}>{row.banned ? "Banned" : "Active"}</span>
                   </div>
                   <p className="mt-1 text-sm text-muted-foreground">{row.email}</p>
-                  <p className="mt-1 text-sm text-muted-foreground">{staff && <span className="capitalize">{row.role} · </span>}Joined {date.format(new Date(row.created))}</p>
+                  <p className="mt-1 text-sm text-muted-foreground">{staff && <span className="capitalize">{row.role} · </span>}Joined {date.format(new Date(row.created))}{staff && (row.secondStep ? " · Two-step sign-in on" : " · Two-step sign-in not set up")}</p>
                   {!staff && <p className="mt-1 text-sm text-muted-foreground">
                     {row.accepted ? "Accepted the current privacy policy" : "Has not accepted the current privacy policy"}
                     {" · "}{row.choices.length ? "Agreed to: "+row.choices.map(c=>choiceLabels[c]).join(", ") : "No optional choices"}
@@ -146,6 +147,7 @@ export function AccountDirectory({data}: {data: Data}) {
                   <button className={actionLink} onClick={()=>show(row.banned?"unban":"ban",row)}>
                     <Ban className="size-4" />{row.banned?"Unban":"Ban"}
                   </button>
+                  {staff && !row.banned && <button className={actionLink} onClick={()=>show("recover",row)}><KeyRound className="size-4" />Reset sign-in</button>}
                   <button className="inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-destructive hover:underline" onClick={()=>show("delete",row)}><Trash2 className="size-4" />Delete</button>
                 </>}
               </div>
@@ -160,7 +162,7 @@ export function AccountDirectory({data}: {data: Data}) {
       <dialog ref={modal} onCancel={event=>{if(pending) event.preventDefault()}} onClose={()=>setInvitation(undefined)}
         aria-labelledby="manage-title" className="fixed inset-0 m-auto max-h-[90dvh] w-[calc(100%-2rem)] max-w-md rounded-3xl border bg-card p-6 text-foreground shadow-xl backdrop:bg-black/50 sm:p-8">
         <div className="flex items-center justify-between gap-3">
-          <h2 id="manage-title" className="text-2xl font-semibold tracking-tight">{invitation ? "Send the invitation" : labels[command]}</h2>
+          <h2 id="manage-title" className="text-2xl font-semibold tracking-tight">{invitation ? resetting ? "Send the reset link" : "Send the invitation" : labels[command]}</h2>
           <button className="flex size-11 shrink-0 items-center justify-center rounded-full hover:bg-muted" disabled={pending} aria-label="Close" onClick={()=>modal.current?.close()}><X className="size-5" /></button>
         </div>
         {invitation ? <div className="mt-4 space-y-4 text-sm leading-relaxed">
@@ -168,7 +170,7 @@ export function AccountDirectory({data}: {data: Data}) {
           <code aria-label="Invitation link" className="block rounded-xl bg-muted p-4 wrap-anywhere">{invitation.link}</code>
           <p>Give them this code separately, in person or on a call, once you are sure who you are talking to. Do not send it with the link.</p>
           <code aria-label="Invitation code" className="block rounded-xl bg-muted p-4 text-center text-2xl font-semibold tracking-[0.3em]">{invitation.code}</code>
-          <p className="text-muted-foreground">Neither will be shown again. Vunata does not send them for you. They choose their own password, so never ask for it.</p>
+          <p className="text-muted-foreground">Neither will be shown again. Vunata does not send them for you. They choose their own password, so never ask for it.{staff && !resetting && " They will also need an authenticator app on their phone."}</p>
           <div className="flex flex-wrap justify-end gap-3">
             <button className={secondary} onClick={async()=>{try {await navigator.clipboard.writeText(invitation.link); setCopied(true)} catch {setError("Select and copy the link above.")}}}>
               {copied ? <Check className="size-4" /> : <Copy className="size-4" />}{copied?"Copied":"Copy link"}
@@ -183,8 +185,9 @@ export function AccountDirectory({data}: {data: Data}) {
             <label className="block font-semibold">Email address<input required name="email" type="email" maxLength={254} defaultValue={member?.email} autoComplete="off" className={field+" mt-2 font-normal"} /></label>
             {staff ? <label className="block font-semibold">Role
               <select name="role" defaultValue={member?.role ?? "manager"} className={field+" mt-2 font-normal"}>
-                <option value="manager">Manager</option><option value="admin">Admin</option>
+                <option value="manager">Manager</option><option value="admin">Admin</option><option value="reviewer">Outside reviewer</option>
               </select>
+              <span className="mt-2 block font-normal leading-relaxed text-muted-foreground">An outside reviewer sees only the cases and guidance assigned to them.</span>
             </label> : <input type="hidden" name="role" value="farmer" />}
             <p className="leading-relaxed text-muted-foreground">{command==="invite"?"You will get a link and a code to pass on. They use this email address to sign in, but they do not need to open an email to join.":"Changing the email address or role will sign this person out."}</p>
           </> : <div className="space-y-4 leading-relaxed wrap-anywhere">
@@ -193,7 +196,8 @@ export function AccountDirectory({data}: {data: Data}) {
               <p>This permanently deletes the account, chats and photos. Activity records remain subject to the retention policy.</p>
               <label className="block font-semibold">Type the account email to confirm<input required type="email" name="confirmation" autoComplete="off" className={field+" mt-2 font-normal"} /></label>
             </> : <p>{command==="renew" ? "This creates a new link and code. The earlier ones stop working."
-              : command==="cancel" ? "Their link will stop working and their name and email address will be deleted."
+              : command==="recover" ? "They will be signed out now. You will get a link and a code to pass on, so they can choose a new password and connect a new phone. Make sure you are really talking to them first."
+              : command==="cancel" ? member && "recovery" in member && member.recovery ? "The reset link will stop working. Their password and second step stay as they were." : "Their link will stop working and their name and email address will be deleted."
               : command==="ban" ? "This person will be signed out and cannot sign in until you lift the ban." : "This person will be able to sign in again."}</p>}
           </div>}
           {error && <p role="alert" className="font-semibold text-destructive">{error}</p>}

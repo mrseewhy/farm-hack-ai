@@ -4,11 +4,12 @@ import { useHydrated } from "@/lib/use-hydrated";
 import { useState } from "react";
 import { flushSync } from "react-dom";
 import Link from "next/link";
-import { isStaff } from "@/lib/roles";
+import { isTeam } from "@/lib/roles";
 import { authClient } from "@/lib/auth-client";
 import { ArrowRight, LoaderCircle } from "lucide-react";
 import { AccountPanel, PasswordField, field, submitButton } from "./account-panel";
 import { PolicyCheckbox } from "./consent-choices";
+import { TwoStepCode } from "./two-step-code";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -29,6 +30,7 @@ export function AuthScreen({ mode, fromChat }: { mode: "login" | "signup"; fromC
   const [progress, setProgress] = useState<"signingIn" | "pleaseWait" | "loadingDashboard" | "loadingChat" | null>(null);
   const busy = progress !== null;
   const [retryUser, setRetryUser] = useState<string | null>(null);
+  const [secondStep, setSecondStep] = useState(false);
   const preferredLanguage = usePreferredLanguage();
   const language = preferredLanguage;
   useDocumentLanguage(language);
@@ -52,6 +54,15 @@ export function AuthScreen({ mode, fromChat }: { mode: "login" | "signup"; fromC
       setRetryUser(userId);
       setProgress(null);
     }
+  }
+
+  if (secondStep) {
+    return (
+      <AccountPanel language="English" title="Enter your code">
+        {/* Only the team has a second step, so there is no guest chat to resume. */}
+        <TwoStepCode onDone={() => window.location.replace("/admin/dashboard")} />
+      </AccountPanel>
+    );
   }
 
   if (retryUser) {
@@ -105,12 +116,17 @@ export function AuthScreen({ mode, fromChat }: { mode: "login" | "signup"; fromC
               );
               return;
             }
+            if ("twoFactorRedirect" in result.data && result.data.twoFactorRedirect) {
+              setSecondStep(true);
+              setProgress(null);
+              return;
+            }
             const { id, role } = result.data.user;
-            if (fromChat && !isStaff(role)) return resumeChat(id);
+            if (fromChat && !isTeam(role)) return resumeChat(id);
 
             // Start a fresh document with the new cookie, bypassing any guest
             // prefetch. The destination still authorizes the session server-side.
-            const staff = isStaff(role);
+            const staff = isTeam(role);
             if (!staff && role !== "farmer") {
               window.location.replace("/redirect");
               return;

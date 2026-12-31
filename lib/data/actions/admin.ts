@@ -1,6 +1,6 @@
 "use server";
 
-import { isStaff } from "@/lib/roles";
+import { isReviewer, staffReady, teamReady } from "@/lib/roles";
 import { enquiries } from "@/lib/data/dal/schema";
 import { statuses } from "@/lib/enquiries";
 import { recordActivity } from "@/lib/data/activity";
@@ -16,6 +16,7 @@ import {
   adminAuditEvents,
   aiEvents,
   knowledgeArticles,
+  guidanceReviews,
   conversations,
   messages,
   messageImages,
@@ -37,7 +38,7 @@ import {
   lt,
   getTableColumns,
 } from "drizzle-orm";
-import { assignCase, readCases, reviewCases, reviewStaff } from "@/lib/data/review-cases";
+import { assignCase, readCases, reviewCases, reviewerCase, reviewStaff } from "@/lib/data/review-cases";
 import { saveReport } from "@/lib/data/answer-reports";
 import { saveReview } from "@/lib/data/safety-reviews";
 import { saveCaseUpdate } from "@/lib/data/case-updates";
@@ -49,27 +50,37 @@ import {
   guidanceForDeployment,
   GUIDANCE_STATUSES,
   normalizeProvenance,
-  EXPERT_REVIEWED,
 } from "@/lib/guidance";
 import {
-  createGuidance, GuidanceConflict, publishGuidance, retireGuidance, reviseGuidance, submitGuidance, type Tx,
+  assignGuidanceReview, createGuidance, GuidanceConflict, publishGuidance, retireGuidance, reviewGuidance, reviseGuidance,
+  submitGuidance, type Tx,
 } from "@/lib/data/guidance-revisions";
 import { isKnownCrop, normalizeCrop } from "@/lib/crops";
 import { parseInput } from "@/lib/errors";
 import { followUpReminderHours, reminderCutoff } from "@/lib/reminders";
 
 /**
- * Require an authenticated manager or administrator.
+ * Require a manager or administrator who has set up two-step sign-in. This
+ * refuses outside reviewers, so every action here is closed to them unless it
+ * calls `getCurrentMember` and limits what it returns.
  */
 async function getCurrentStaff() {
   const session = await getRequestSession();
   if (!session?.user) {
     throw new Error("Not authenticated");
   }
-  if (!isStaff(session.user.role)) {
+  if (!staffReady(session.user)) {
     throw new Error("Staff access required");
   }
   return session.user;
+}
+
+/** Staff, or an outside reviewer. The caller must limit a reviewer to their own work. */
+async function getCurrentMember() {
+  const session = await getRequestSession();
+  if (!session?.user) throw new Error("Not authenticated");
+  if (!teamReady(session.user)) throw new Error("Staff access required");
+  return { ...session.user, role: session.user.role!, outside: isReviewer(session.user.role) };
 }
 
 /**
@@ -88,18 +99,16 @@ async function getCurrentUser() {
 /**
  * Log an admin audit event.
  */
-async function logAdminAuditEvent(input: {
+async function logAdminAuditEvent(adminId: string, input: {
   action: string;
   targetType: string;
   targetId: string;
   metadata?: Record<string, unknown>;
 }) {
-  const admin = await getCurrentStaff();
-
   const [event] = await db
     .insert(adminAuditEvents)
     .values({
-      adminId: admin.id,
+      adminId,
       action: input.action,
       targetType: input.targetType,
       targetId: input.targetId,
@@ -134,8 +143,6 @@ const knowledgeArticleSchema = z.object({
   distinguishingQuestions: z.string().trim().min(1).max(2000),
   approvedActions: z.string().trim().min(1).max(2000),
   provenance: z.enum(["source_backed", "expert_reviewed"]).default("source_backed"),
-  reviewer: optionalText(200),
-  reviewedAt: optionalText(40),
   sourcePublisher: optionalText(300),
   sourceTitle: optionalText(300),
   sourceUrl: optionalText(2000),
@@ -161,17 +168,6 @@ function articleValues(validated: KnowledgeArticleInput) {
     distinguishingQuestions: validated.distinguishingQuestions,
     approvedActions: validated.approvedActions,
     provenance: normalizeProvenance(validated.provenance),
-    // Reviewer details are only meaningful for expert-reviewed content. They
-    // are cleared for source-backed articles so a reviewer name can never
-    // silently imply expert review of source-backed text.
-    reviewer:
-      normalizeProvenance(validated.provenance) === EXPERT_REVIEWED
-        ? validated.reviewer ?? null
-        : null,
-    reviewedAt:
-      normalizeProvenance(validated.provenance) === EXPERT_REVIEWED
-        ? parseOptionalDate(validated.reviewedAt)
-        : null,
     sourcePublisher: validated.sourcePublisher ?? null,
     sourceTitle: validated.sourceTitle ?? null,
     sourceUrl: validated.sourceUrl ?? null,
@@ -184,7 +180,7 @@ function articleValues(validated: KnowledgeArticleInput) {
  * List every guidance revision, by crop and problem, newest revision first.
  */
 export async function getKnowledgeArticles() {
-  await getCurrentStaff();
+  const staff = await getCurrentStaff();
 
   const articles = await db
     .select()
@@ -193,8 +189,15 @@ export async function getKnowledgeArticles() {
 
   // Reading the article list is not sensitive enough to audit on every load;
   // auditing every page view drowns out real access events.
-  return articles.map(article => ({
+  const people = new Map((await reviewStaff()).map(({ id, name }) => [id, name]));
+  const reviews = await db.selectDistinctOn([guidanceReviews.articleId]).from(guidanceReviews)
+    .orderBy(guidanceReviews.articleId, desc(guidanceReviews.id));
+  return articles.map(({ authorId, submittedBy, ...article }) => ({
     ...article,
+    /** Whoever wrote or submitted a revision cannot publish it. */
+    mine: authorId === staff.id || submittedBy === staff.id,
+    expert: article.expertId ? people.get(article.expertId) ?? "Former team member" : null,
+    review: reviews.find((review) => review.articleId === article.id && review.reviewerId === article.expertId) ?? null,
     status: z.enum(GUIDANCE_STATUSES).parse(article.status),
     provenance: knowledgeArticleSchema.shape.provenance.parse(article.provenance),
   }));
@@ -268,18 +271,56 @@ export async function setKnowledgeArticleInReview(id: number): Promise<GuidanceR
 
 /**
  * Publish a reviewed revision in place of `replacesId`, the published revision
- * it was compared with. Expert-reviewed text needs a named reviewer and date.
- * Source-backed text needs a publisher, title and URL, and never names one.
+ * it was compared with. The author and submitter are refused, and expert
+ * review comes only from the expert's own account.
  */
-export async function publishKnowledgeArticle(
-  id: number,
-  replacesId: number | null,
-  review?: { reviewer?: string; reviewedAt?: string }
-): Promise<GuidanceResult> {
-  return changeGuidance((tx, actor) => publishGuidance(
-    tx, actor, idSchema.parse(id), idSchema.nullable().parse(replacesId),
-    { reviewer: review?.reviewer, reviewedAt: parseOptionalDate(review?.reviewedAt) },
-  ));
+export async function publishKnowledgeArticle(id: number, replacesId: number | null): Promise<GuidanceResult> {
+  return changeGuidance((tx, actor) => publishGuidance(tx, actor, idSchema.parse(id), idSchema.nullable().parse(replacesId)));
+}
+
+/** People who can be asked to check guidance as an expert. */
+export async function getGuidanceExperts() {
+  await getCurrentStaff();
+  return reviewStaff();
+}
+
+export async function askGuidanceExpert(id: number, expertId: string): Promise<GuidanceResult> {
+  return changeGuidance((tx, actor) => assignGuidanceReview(tx, actor, idSchema.parse(id), z.string().min(1).max(200).parse(expertId)));
+}
+
+/** The revisions this person was asked to check, and nothing else from the library. */
+export async function getGuidanceToCheck() {
+  const member = await getCurrentMember();
+  const rows = await db.select().from(knowledgeArticles)
+    .where(and(eq(knowledgeArticles.expertId, member.id), eq(knowledgeArticles.status, "in_review")))
+    .orderBy(asc(knowledgeArticles.id));
+  if (!rows.length) return [];
+  const reviews = await db.select().from(guidanceReviews)
+    .where(and(eq(guidanceReviews.reviewerId, member.id), inArray(guidanceReviews.articleId, rows.map(({ id }) => id))))
+    .orderBy(desc(guidanceReviews.id));
+  return rows.map(({ id, crop, problem, revision, signs, distinguishingQuestions, approvedActions }) => ({
+    id, crop, problem, revision, signs, distinguishingQuestions, approvedActions,
+    decision: reviews.find((review) => review.articleId === id)?.decision ?? null,
+  }));
+}
+
+const guidanceReviewSchema = z.object({
+  id: idSchema, decision: z.enum(["approved", "changes"]), notes: z.string().trim().min(3).max(2000),
+});
+
+/** Record this person's own decision on a revision they were asked to check. */
+export async function recordGuidanceReview(input: z.infer<typeof guidanceReviewSchema>): Promise<GuidanceResult> {
+  const member = await getCurrentMember();
+  const parsed = guidanceReviewSchema.safeParse(input);
+  if (!parsed.success) return { error: "Choose a decision and say what you checked." };
+  const { id, decision, notes } = parsed.data;
+  try {
+    await db.transaction((tx) => reviewGuidance(tx, member, id, decision, notes));
+  } catch (error) {
+    if (!(error instanceof GuidanceConflict)) throw error;
+    return { error: error.message };
+  }
+  return {};
 }
 
 /** Withdraw published guidance or discard a draft, with no replacement. */
@@ -306,12 +347,15 @@ export async function getPublishedGuidance(crop: string = "tomato") {
 
 /**
  * Get the review queue: every answer staff should see, most pressing first.
- * Closed cases follow. Farmer details stay out of the list.
+ * Closed cases follow. Farmer details stay out of the list. An outside
+ * reviewer gets only their own open cases, without staff names.
  */
 export async function getReviewQueue() {
-  const staff = await getCurrentStaff();
+  const staff = await getCurrentMember();
 
-  const cases = await readCases();
+  const cases = staff.outside
+    ? (await readCases(reviewerCase(staff.id))).map((item) => ({ ...item, assignee_name: null, backup_name: null }))
+    : await readCases();
   if (!cases.length) return [];
   const ids = cases.map(({ id }) => id);
   const [answers, reviews] = await Promise.all([
@@ -360,10 +404,10 @@ export async function assignReview(input: z.infer<typeof assignmentSchema>): Pro
 
 /** Record a staff decision about one answer. Refusals are returned, not thrown. */
 export async function recordSafetyReview(input: ReviewInput): Promise<{ error?: string }> {
-  const staff = await getCurrentStaff();
+  const staff = await getCurrentMember();
   const parsed = reviewSchema.safeParse(input);
   if (!parsed.success) return { error: "Could not save the review. Check the decision, notes and correction." };
-  const error = await db.transaction((tx) => saveReview(tx, staff.id, parsed.data));
+  const error = await db.transaction((tx) => saveReview(tx, staff.id, parsed.data, staff.role));
   return error ? { error } : {};
 }
 
@@ -378,7 +422,8 @@ export async function recordCaseUpdate(input: CaseUpdateInput): Promise<{ error?
 
 /** List human safety reviews for one assessment, newest first. */
 export async function getSafetyReviews(assessmentId: number) {
-  await getCurrentStaff();
+  const member = await getCurrentMember();
+  if (member.outside && !(await readCases(sql`c.id = ${assessmentId} and ${reviewerCase(member.id)}`)).length) return [];
 
   return db
     .select({
@@ -393,14 +438,22 @@ export async function getSafetyReviews(assessmentId: number) {
 /**
  * Get an individual conversation for admin review.
  * Unlike the farmer-scoped getConversation, this does not require the
- * caller to own the conversation — admin access is already enforced by
- * getCurrentStaff. Logs an audit event for this access.
+ * caller to own the conversation. Logs an audit event for this access.
+ *
+ * An outside reviewer gets only the answers assigned to them and the messages
+ * that led to them. Later messages, other answers, contact numbers, staff
+ * follow-up notes and the owner's id are left out.
  */
 export async function getAdminConversation(conversationId: number) {
-  await getCurrentStaff();
+  const member = await getCurrentMember();
+  const own = member.outside
+    ? (await readCases(sql`c.conversation_id = ${conversationId} and ${reviewerCase(member.id)}`)).map(({ id }) => id) : null;
+  if (own && !own.length) return null;
 
   const conversation = await db
-    .select()
+    .select({
+      id: conversations.id, title: conversations.title, crop: conversations.crop, updatedAt: conversations.updatedAt,
+    })
     .from(conversations)
     .where(eq(conversations.id, conversationId))
     .limit(1);
@@ -412,7 +465,8 @@ export async function getAdminConversation(conversationId: number) {
   const conversationMessages = await db
     .select()
     .from(messages)
-    .where(eq(messages.conversationId, conversationId))
+    .where(and(eq(messages.conversationId, conversationId), own ? sql`${messages.id} <= (
+      select max(greatest(a.message_id, a.assistant_message_id)) from assessments a where ${inArray(sql`a.id`, own)})` : undefined))
     .orderBy(messages.createdAt);
 
   // Batched image query instead of one query per message (N+1).
@@ -449,7 +503,7 @@ export async function getAdminConversation(conversationId: number) {
   const assessmentsList = await db
     .select({ ...getTableColumns(assessments), withdrawn })
     .from(assessments)
-    .where(eq(assessments.conversationId, conversationId))
+    .where(and(eq(assessments.conversationId, conversationId), own ? inArray(assessments.id, own) : undefined))
     .orderBy(asc(assessments.createdAt));
   const sources = await db
     .select({
@@ -491,10 +545,11 @@ export async function getAdminConversation(conversationId: number) {
   ]);
 
   // Log audit event for individual report access
-  await logAdminAuditEvent({
+  await logAdminAuditEvent(member.id, {
     action: "view_report",
     targetType: "conversation",
     targetId: String(conversationId),
+    metadata: { role: member.role, scope: own ? "assigned cases" : "all cases", ...(own ? { assessments: own } : {}) },
   });
 
   return {
@@ -505,11 +560,12 @@ export async function getAdminConversation(conversationId: number) {
       sources: sources.filter((source) => source.assessmentId === assessment.id),
       reports: reports.filter((report) => report.assessmentId === assessment.id),
       feedback: feedback.filter((item) => item.messageId === assessment.assistantMessageId),
-      updates: updates.filter((item) => item.assessmentId === assessment.id),
-      permission: permissions.find((item) => item.assessmentId === assessment.id) ?? null,
+      updates: own ? [] : updates.filter((item) => item.assessmentId === assessment.id),
+      permission: own ? null : permissions.find((item) => item.assessmentId === assessment.id) ?? null,
       case: cases.find((item) => item.id === assessment.id) ?? null,
     })),
-    staff,
+    staff: own ? [] : staff,
+    outside: member.outside,
   };
 }
 

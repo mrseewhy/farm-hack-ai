@@ -1,4 +1,4 @@
-import { isStaff } from "@/lib/roles";
+import { isTeam } from "@/lib/roles";
 import { AdminWorkspace } from "@/components/app/admin-shell";
 import { redirect } from "next/navigation";
 import { getRequestSession } from "@/lib/request-session";
@@ -14,7 +14,7 @@ export default async function AdminLayout({
     redirect("/login");
   }
 
-  if (!isStaff(session.user.role)) {
+  if (!isTeam(session.user.role)) {
     if (session.user.role === "farmer") {
       redirect("/chat");
     }
@@ -22,5 +22,7 @@ export default async function AdminLayout({
     redirect("/login");
   }
 
-  return <AdminWorkspace name={session.user.name} admin={session.user.role === "admin"}>{children}</AdminWorkspace>;
+  if (!session.user.twoFactorEnabled) redirect("/two-step");
+
+  return <AdminWorkspace name={session.user.name} role={session.user.role}>{children}</AdminWorkspace>;
 }

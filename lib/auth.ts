@@ -1,5 +1,6 @@
 import { betterAuth } from "better-auth";
 import { APIError, createAuthMiddleware } from "better-auth/api";
+import { twoFactor } from "better-auth/plugins/two-factor";
 import { Pool } from "pg";
 import {
   CONSENT_HEADER,
@@ -29,6 +30,11 @@ export const pool = new Pool({
 
 export const auth = betterAuth({
   database: pool,
+  // An authenticator app is the second step for everyone who works in /admin.
+  // lib/roles.ts keeps an account out until it is set up. Setting it up ends
+  // every session opened with the password alone (migration 0022). Ten wrong
+  // codes in a row lock the second step for 15 minutes.
+  plugins: [twoFactor({ issuer: "Vunata" })],
   emailAndPassword: {
     enabled: true,
     revokeSessionsOnPasswordReset: true,
@@ -48,7 +54,7 @@ export const auth = betterAuth({
     window: 60,
     max: isE2eMode() ? 200 : 30,
     ...(isE2eMode()
-      ? { customRules: { "/sign-up/email": { window: 60, max: 200 } } }
+      ? { customRules: { "/sign-up/email": { window: 60, max: 200 }, "/two-factor/*": { window: 60, max: 200 } } }
       : {}),
   },
   databaseHooks: {
@@ -91,7 +97,7 @@ export const auth = betterAuth({
         returned: false,
       },
       role: {
-        type: ["farmer", "manager", "admin"],
+        type: ["farmer", "reviewer", "manager", "admin"],
         required: false,
         defaultValue: "farmer",
         input: false,
@@ -106,6 +112,15 @@ export const auth = betterAuth({
   },
   hooks: {
     before: createAuthMiddleware(async (ctx) => {
+      // A stolen session and password must not be able to remove the second
+      // step. A lost device is handled by a recovery code or an administrator.
+      if (ctx.path === "/two-factor/disable") {
+        throw new APIError("FORBIDDEN", { message: "The second step cannot be turned off." });
+      }
+      // The app never offers to remember a device, so a request cannot ask for it.
+      if (ctx.path?.startsWith("/two-factor/verify-") && (ctx.body as { trustDevice?: unknown } | undefined)?.trustDevice) {
+        throw new APIError("BAD_REQUEST", { message: "Enter a code each time you sign in." });
+      }
       if (ctx.path !== "/sign-up/email") return;
 
       // Consent is enforced server-side: a signup without the current policy

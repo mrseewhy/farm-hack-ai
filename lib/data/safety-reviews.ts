@@ -1,5 +1,7 @@
 import { sql } from "drizzle-orm";
 import type { db } from "./dal/db";
+import { isReviewer } from "@/lib/roles";
+import { reviewCases, reviewerCase } from "./review-cases";
 import { withdrawn } from "@/lib/review-policy";
 import type { ReviewInput } from "./validation/review";
 
@@ -7,18 +9,26 @@ type Tx = Pick<typeof db, "execute">;
 
 /**
  * Save one staff decision about an answer. Internal only: `actor` must come
- * from the staff session. Returns a message on refusal.
+ * from the signed-in session. Returns a message on refusal. An outside reviewer
+ * may decide only on a case that is still theirs when the decision is saved.
  *
  * Decisions on one answer are saved one at a time, and only by someone who has
  * seen the latest one. Withdrawn advice returns after two different people
  * agree: one asks to restore it, and another approves. Any other decision in
  * between ends the request.
  */
-export async function saveReview(tx: Tx, actor: string, input: ReviewInput): Promise<string | null> {
+export async function saveReview(tx: Tx, actor: string, input: ReviewInput, role: string): Promise<string | null> {
   const { assessmentId, decision, notes, correction, seenReviewId, seenReportId } = input;
   const { rows: [answer] } = await tx.execute<{ reply: number | null }>(sql`
     select assistant_message_id as reply from assessments where id = ${assessmentId} for update`);
   if (!answer) return "This answer no longer exists.";
+
+  // Assignments change under the same lock, so this cannot go out of date.
+  if (isReviewer(role)) {
+    const { rows } = await tx.execute(sql`
+      select 1 from ${reviewCases} c where c.id = ${assessmentId} and ${reviewerCase(actor)}`);
+    if (!rows.length) return "This case is no longer assigned to you.";
+  }
 
   // A separate query, so it sees whatever was saved while waiting for the lock.
   const { rows: [state] } = await tx.execute<{ withdrawn: boolean; id: number | null; decision: string | null; admin_id: string | null }>(sql`
@@ -49,6 +59,9 @@ export async function saveReview(tx: Tx, actor: string, input: ReviewInput): Pro
   await tx.execute(sql`
     insert into admin_audit_events (admin_id, action, target_type, target_id, metadata)
     values (${actor}, 'record_safety_review', 'assessment', ${String(assessmentId)},
-      ${JSON.stringify({ decision, reviewId: review.id, corrected: Boolean(correction) })})`);
+      ${JSON.stringify({
+        decision, reviewId: review.id, corrected: Boolean(correction), role,
+        scope: isReviewer(role) ? "assigned case" : "all cases", seenReviewId, seenReportId,
+      })})`);
   return null;
 }

@@ -2,12 +2,12 @@ import { sql } from "drizzle-orm";
 import type { db } from "./dal/db";
 
 export const categories = {
-  account: ["signup", "sign_in", "session_ended", "role_changed", "language_changed", "password_changed", "export", "policy_accepted", "policy_withdrawn", "choice_given", "choice_stopped"],
-  people: ["invite_farmer", "invite_staff", "cancel_invite", "create_farmer", "edit_farmer", "ban_farmer", "unban_farmer", "delete_farmer", "create_staff", "edit_staff", "ban_staff", "unban_staff", "delete_staff"],
+  account: ["signup", "sign_in", "session_ended", "role_changed", "language_changed", "password_changed", "export", "policy_accepted", "policy_withdrawn", "choice_given", "choice_stopped", "second_step_on", "sign_in_reset"],
+  people: ["invite_farmer", "invite_staff", "cancel_invite", "create_farmer", "edit_farmer", "ban_farmer", "unban_farmer", "delete_farmer", "create_staff", "edit_staff", "ban_staff", "unban_staff", "delete_staff", "recover_staff"],
   chat: ["question", "photo", "feedback", "report_answer", "contact_agreed", "contact_stopped", "chat_removed", "guest_saved"],
   enquiries: ["enquiry_sent", "enquiry_status"],
   reviews: ["view_report", "record_safety_review", "assign_review", "update_case"],
-  guidance: ["create_guidance", "update_guidance", "submit_guidance_for_review", "publish_guidance", "retire_guidance"],
+  guidance: ["create_guidance", "update_guidance", "submit_guidance_for_review", "publish_guidance", "retire_guidance", "assign_guidance_review", "review_guidance"],
 } as const;
 export type ActivityCategory = keyof typeof categories;
 export type ActivityCode = typeof categories[ActivityCategory][number];

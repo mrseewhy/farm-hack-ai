@@ -155,6 +155,13 @@
       "when": 1798711746127,
       "tag": "0021_account_invitations",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1798714324669,
+      "tag": "0022_staff_access",
+      "breakpoints": true
     }
   ]
 }
