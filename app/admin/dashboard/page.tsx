@@ -1,5 +1,6 @@
 import { isStaff } from "@/lib/roles";
 import { reviewDecisionLabel } from "@/lib/review-policy";
+import { dueText, duration, PRIORITIES, REASONS } from "@/lib/triage";
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import {
@@ -31,59 +32,75 @@ function Unavailable({ section }: { section: string }) {
   return <p role="alert" className="p-5 text-sm text-destructive">Couldn’t load {section}. Refresh the page to try again.</p>;
 }
 
-function ReviewQueue({ reports, history, page }: { reports: Reports; history: boolean; page: number }) {
-  const items = reports.filter(report => report.pending !== history);
+const views = { pending: "Pending", mine: "Mine", history: "History" } as const;
+type View = keyof typeof views;
+const priorityStyle = [
+  "bg-red-100 text-red-900 dark:bg-red-950 dark:text-red-200",
+  "bg-orange-100 text-orange-900 dark:bg-orange-950 dark:text-orange-200",
+  "bg-muted",
+];
+
+function ReviewQueue({ reports, view, page }: { reports: Reports; view: View; page: number }) {
+  const history = view === "history";
+  const overdue = reports.filter(report => report.pending && report.overdue).length;
+  const items = reports.filter(report => view === "mine" ? report.mine : report.pending !== history);
   const pages = Math.ceil(items.length / pageSize);
   const current = Math.min(pages || 1, Math.max(1, Number.isSafeInteger(page) ? page : 1));
   const start = (current - 1) * pageSize;
   const linkTo = (number: number) =>
-    `/admin/dashboard?queue=${history ? "history" : "pending"}&page=${number}#review-queue`;
+    `/admin/dashboard?queue=${view}&page=${number}#review-queue`;
   const filterStyle = "inline-flex min-h-11 items-center justify-center rounded-[10px] px-4 text-sm font-semibold text-muted-foreground hover:text-primary aria-[current]:bg-primary aria-[current]:text-primary-foreground";
 
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-6 sm:px-6">
-        <h2 className={heading}>Review queue</h2>
+        <div>
+          <h2 className={heading}>Review queue</h2>
+          {overdue > 0 && <p className="mt-1 text-sm font-semibold text-destructive">{overdue} overdue</p>}
+        </div>
         <nav aria-label="Review status" className="flex rounded-xl bg-muted p-1">
-          <Link href="/admin/dashboard#review-queue" className={filterStyle} aria-current={!history ? "page" : undefined}>Pending</Link>
-          <Link href="/admin/dashboard?queue=history#review-queue" className={filterStyle} aria-current={history ? "page" : undefined}>History</Link>
+          {(Object.keys(views) as View[]).map(key => (
+            <Link key={key} href={`/admin/dashboard${key === "pending" ? "" : `?queue=${key}`}#review-queue`}
+              className={filterStyle} aria-current={view === key ? "page" : undefined}>{views[key]}</Link>
+          ))}
         </nav>
       </div>
       {items.length === 0 ? (
         <div className="flex flex-col items-center border-t px-5 py-9 text-center">
           <Inbox className="mb-3 size-7 text-primary" aria-hidden />
-          <h3 className="font-semibold">{history ? "No completed reviews yet" : "No reports waiting for review"}</h3>
+          <h3 className="font-semibold">{history ? "No completed reviews yet" : view === "mine" ? "Nothing assigned to you" : "No reports waiting for review"}</h3>
           <p className="mt-1 max-w-sm text-sm leading-6 text-muted-foreground">
-            {history ? "Reports marked approved or unsafe will appear here." : "Answers with medium or high uncertainty, and any answer a farmer has a concern about, appear here when they need a decision."}
+            {history ? "Reports marked approved or unsafe will appear here." : view === "mine"
+              ? "Cases you review appear here, and overdue ones you are the backup for."
+              : "Uncertain answers, farmer concerns, spreading problems and a sample of other answers appear here when they need a decision."}
           </p>
         </div>
       ) : (
         <ul>
           {items.slice(start, start + pageSize).map(item => {
-            const decision = item.latestReview?.decision;
-            const status = decision ? reviewDecisionLabel(decision) : "Awaiting review";
-            const level = item.uncertainty.level;
-            const high = level === "high";
+            const status = item.decision ? reviewDecisionLabel(item.decision) : "Awaiting review";
             return (
               <li key={item.id} className="border-t">
-                <Link prefetch={false} href={`/admin/review/${item.conversationId}?assessmentId=${item.id}`}
+                <Link prefetch={false} href={`/admin/review/${item.conversation_id}?assessmentId=${item.id}`}
                   className="group grid gap-3 px-5 py-4 hover:bg-muted/50 focus-visible:outline-2 focus-visible:-outline-offset-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:px-6">
                   <div>
-                    <p className="text-sm text-muted-foreground">Conversation #{item.conversationId} · {date.format(item.createdAt)}</p>
+                    <p className="text-sm text-muted-foreground">Conversation #{item.conversation_id} · {item.waiting === null ? date.format(item.createdAt) : `Waiting ${duration(item.waiting)}`}</p>
                     <h3 className="mt-1 font-semibold">{item.observedSigns[0] || `Crop report #${item.id}`}</h3>
+                    <p className="mt-1 text-sm leading-5">{item.reasons.map(reason => REASONS[reason].label).join(" · ")}</p>
                     {item.possibleCauses.length > 0 && <p className="mt-1 line-clamp-2 text-sm leading-5 text-muted-foreground">{item.possibleCauses.slice(0, 3).join(" · ")}</p>}
                   </div>
                   <div className="flex flex-wrap items-center justify-between gap-3 sm:gap-6">
                     <div className="flex flex-col items-start gap-1 sm:items-end">
-                      <span className={`rounded-lg px-2.5 py-1 text-xs font-semibold ${high
-                        ? "bg-orange-100 text-orange-900 dark:bg-orange-950 dark:text-orange-200"
-                        : level === "medium" ? "bg-amber-50 text-amber-900 dark:bg-amber-950 dark:text-amber-200" : "bg-muted"}`}>
-                        {high ? "High" : level === "medium" ? "Medium" : "Low"} uncertainty
+                      <span className={`rounded-lg px-2.5 py-1 text-xs font-semibold ${priorityStyle[item.priority]}`}>
+                        {PRIORITIES[item.priority]}
                       </span>
-                      {item.reported && (
-                        <span className="rounded-lg bg-red-100 px-2.5 py-1 text-xs font-semibold text-red-900 dark:bg-red-950 dark:text-red-200">Farmer concern</span>
+                      {item.due_in !== null && (
+                        <span className={item.overdue ? "text-sm font-semibold text-destructive" : "text-sm text-muted-foreground"}>{dueText(item.due_in)}</span>
                       )}
                       <span className="text-sm text-muted-foreground">{status}</span>
+                      {item.pending && <span className="text-sm text-muted-foreground">
+                        {item.assignee_name ?? "Unassigned"}{item.overdue && item.backup_name ? ` · Backup ${item.backup_name}` : ""}
+                      </span>}
                     </div>
                     <span className="inline-flex items-center gap-2 text-sm font-semibold text-primary group-hover:underline">
                       View report <ArrowRight className="size-4" aria-hidden />
@@ -214,7 +231,7 @@ export default async function AdminDashboard({ searchParams }: PageProps<"/admin
         )}
         <section id="review-queue" aria-label="Review queue" className={panel}>
           {reviews.status === "fulfilled" ?
-            <ReviewQueue reports={reviews.value} history={queue === "history"} page={Number(page)} /> :
+            <ReviewQueue reports={reviews.value} view={queue === "history" || queue === "mine" ? queue : "pending"} page={Number(page)} /> :
             <Unavailable section="the review queue" />}
         </section>
         <section id="ai-health" aria-label="AI health" className={panel}>

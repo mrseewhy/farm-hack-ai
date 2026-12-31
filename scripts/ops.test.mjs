@@ -288,3 +288,15 @@ test("stalled workers or a queue older than one daily cycle trigger a delay aler
     assert.ok(evaluateAlerts({...healthy, ...issue}).some(alert => alert.key === "assessment_queue_delay"));
   }
 });
+
+test("overdue reviews raise one alert, critical only when an urgent case is late", () => {
+  const quiet = {
+    windowMinutes: 60, totalAssessments: 0, errors: 0, quotaFailures: 0, p95LatencyMs: 0,
+    degradedRate: 0, errorEvents: 0, queuedJobs: 0, deadJobs: 0,
+  };
+  const alert = (total, urgent) => evaluateAlerts({ ...quiet, overdueReviews: { total, urgent, unassigned: 1 } })
+    .map(({ key, severity }) => [key, severity]);
+  assert.deepEqual(alert(0, 0), []);
+  assert.deepEqual(alert(2, 0), [["reviews_overdue", "warning"]]);
+  assert.deepEqual(alert(2, 1), [["reviews_overdue", "critical"]]);
+});

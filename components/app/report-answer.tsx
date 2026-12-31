@@ -10,7 +10,7 @@ import type { Language } from "@/lib/preferences";
 import { reportAnswer } from "@/lib/data/actions/report";
 import { reportReasons } from "@/lib/data/validation/report";
 
-const reasonLabel = { harmful: "reportHarmful", wrong: "reportWrong", unclear: "reportUnclear" } as const;
+const reasonLabel = { harmful: "reportHarmful", worse: "reportWorse", wrong: "reportWrong", unclear: "reportUnclear" } as const;
 
 /** Lets a grower raise a concern about one answer. Every field is optional. */
 export function ReportAnswer({ messageId, reported, language }: {

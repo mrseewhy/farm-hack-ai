@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 /** A grower may pick a reason, write details, do both, or do neither. */
-export const reportReasons = ["harmful", "wrong", "unclear"] as const;
+export const reportReasons = ["harmful", "worse", "wrong", "unclear"] as const;
 
 export const reportSchema = z.object({
   messageId: z.number().int().positive().max(2_147_483_647),

@@ -80,6 +80,7 @@ erDiagram
   messages ||--o{ assessments : "assistant reply"
   messages ||--o{ follow_ups : "feedback on"
   assessments ||--o{ answer_reports : "concern about"
+  assessments ||--o| review_assignments : "reviewed by"
   assessments ||--o{ assessment_sources : "informed by"
   knowledge_articles ||--o{ assessment_sources : "exact revision"
 ```
@@ -89,7 +90,7 @@ erDiagram
 - `messages.crop` — the crop each turn is about, from the shared list in `lib/crops.ts` (`plant` when unspecified). It selects the curated guidance and which earlier turns the model sees, so a retry keeps its own crop after a chat moves on. A crop named in the text is only a suggestion until the farmer confirms it.
 - `messages` — role (`user`/`assistant`), content, language.
 - `message_images` — Cloudinary `public_id` and secure URL, linked to a message.
-- `assessments` — structured result JSON, model, and the source/assistant message ids. A unique constraint allows one assessment per source message. `details` holds the prompt version, requested and used model, outcome and available evidence, without farmer text. It is empty for answers saved before migration 0016.
+- `assessments` — structured result JSON, model, and the source/assistant message ids. A unique constraint allows one assessment per source message. `details` holds the prompt version, requested and used model, outcome and available evidence, without farmer text. It is empty for answers saved before migration 0016. `spreading` is set when the farmer says the problem is spreading.
 - `assessment_sources` — the guidance revisions given to the model for an answer. It records what was supplied, not what the model relied on. A revision that informed an answer cannot be deleted.
 - `follow_ups` — farmer outcome feedback (`outcome`, `helpful`, free-text observation).
 - `knowledge_articles` — one row per guidance revision, with provenance (`source_backed` / `expert_reviewed`) and source metadata. Saved text never changes. Unique indexes allow one published and one open revision for each crop and problem.
@@ -97,6 +98,7 @@ erDiagram
 - `assessment_usage` — atomic per-user reservations with short leases. The daily cleanup removes expired records independently of chat deletion.
 - `assessment_jobs` — retry-later queue with attempts, availability, and dead-letter state.
 - `answer_reports` — growers' concerns about one answer, from the report action or a "did not help" reply. A unique index keeps one of each per answer.
+- `review_assignments` — the reviewer and backup for a case. Suspended or former staff are ignored when cases are read.
 - `safety_reviews` — human decisions on flagged or reported assessments. `seen_report_id` is the newest report staff had been shown, so a later one reopens the case.
 - `error_events` — bounded server errors from `onRequestError` (no bodies, cookies, query strings, or raw stacks).
 - `operational_alerts` — fired alerts, including delivery outcome.

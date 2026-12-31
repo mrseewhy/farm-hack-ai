@@ -11,10 +11,10 @@ const skip = process.env.RUN_DB_INTEGRATION !== "1" ? "set RUN_DB_INTEGRATION=1 
   : !local ? "needs a disposable local database" : false;
 
 test("a concern is saved once, by its owner, and reopens the case for staff", { skip }, async (t) => {
-  const [{ db }, { pool }, { saveReport }, { loadConversation }, { pendingReview, withdrawn }, { reportSchema }, { sql }] =
+  const [{ db }, { pool }, { saveReport }, { loadConversation }, { withdrawn }, { readCases }, { reportSchema }, { sql }] =
     await Promise.all([
       import("@/lib/data/dal/db"), import("@/lib/auth"), import("@/lib/data/answer-reports"),
-      import("@/lib/data/load-conversation"), import("@/lib/review-policy"),
+      import("@/lib/data/load-conversation"), import("@/lib/review-policy"), import("@/lib/data/review-cases"),
       import("@/lib/data/validation/report"), import("drizzle-orm"),
     ]);
   const owner = `guest:report-test-${process.pid}-${Date.now()}`;
@@ -29,12 +29,16 @@ test("a concern is saved once, by its owner, and reopens the case for staff", { 
     values (${chat}, ${role}, 'Text', 'English') returning id`)).id;
   const question = await say("user");
   const reply = await say("assistant");
-  const { id: answer } = await one(sql`insert into assessments (conversation_id, message_id, assistant_message_id, structured_result, model)
-    values (${chat}, ${question}, ${reply}, ${JSON.stringify({ uncertainty: { level: "low", reason: "Clear" } })}, 'm') returning id`);
+  // An id that is never picked for the low-uncertainty sample.
+  const { id: answer } = await one(sql`insert into assessments (id, conversation_id, message_id, assistant_message_id, structured_result, model)
+    values (900000001, ${chat}, ${question}, ${reply}, ${JSON.stringify({ uncertainty: { level: "low", reason: "Clear" } })}, 'm') returning id`);
 
   const report = (who, messageId, source) => db.transaction((tx) =>
     saveReport(tx, who, reportSchema.parse({ messageId, reason: null, details: "" }), source));
-  const state = () => one(sql`select ${pendingReview} pending, ${withdrawn} withdrawn from assessments where id = ${answer}`);
+  const state = async () => ({
+    pending: (await readCases(sql`c.id = ${answer}`))[0]?.pending ?? false,
+    ...(await one(sql`select ${withdrawn} withdrawn from assessments where id = ${answer}`)),
+  });
   const newest = async () => (await one(sql`select coalesce(max(id), 0)::int id from answer_reports where assessment_id = ${answer}`)).id;
   const decide = (decision, seen) => db.execute(sql`insert into safety_reviews (assessment_id, admin_id, decision, notes, seen_report_id)
     values (${answer}, 'staff', ${decision}, 'Test', ${seen})`);

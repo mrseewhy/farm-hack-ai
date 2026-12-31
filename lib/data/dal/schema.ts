@@ -96,6 +96,8 @@ export const assessments = pgTable("assessments", {
   model: text("model").notNull(),
   // The conditions behind the answer. Null for answers saved before this existed.
   details: jsonb("details").$type<AnswerDetails>(),
+  // The farmer said the problem is spreading. False for answers before this existed.
+  spreading: boolean("spreading").notNull().default(false),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 }, (table) => [
   index("assessments_conversation_id_idx").on(table.conversationId),
@@ -273,12 +275,26 @@ export const answerReports = pgTable("answer_reports", {
   assessmentId: integer("assessment_id").notNull()
     .references(() => assessments.id, { onDelete: "cascade" }),
   source: text("source").notNull(), // report | feedback
-  reason: text("reason"), // harmful | wrong | unclear, or null when not given
+  reason: text("reason"), // harmful | worse | wrong | unclear, or null when not given
   details: text("details").notNull().default(""),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 }, (table) => [
   uniqueIndex("answer_reports_assessment_source_unique").on(table.assessmentId, table.source),
 ]);
+
+/**
+ * Who reviews a case, and who takes over once it is overdue. Like admin_id
+ * elsewhere, these are account ids without a foreign key. A person who has left
+ * or been suspended is ignored when cases are read.
+ */
+export const reviewAssignments = pgTable("review_assignments", {
+  assessmentId: integer("assessment_id").primaryKey()
+    .references(() => assessments.id, { onDelete: "cascade" }),
+  assigneeId: text("assignee_id"),
+  backupId: text("backup_id"),
+  assignedBy: text("assigned_by").notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
 
 /**
  * Server error tracking captured by Next's `onRequestError` instrumentation.

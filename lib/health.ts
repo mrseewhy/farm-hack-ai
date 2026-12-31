@@ -1,5 +1,6 @@
 import { db } from "@/lib/data/dal";
 import { sql } from "drizzle-orm";
+import { countCases } from "@/lib/data/review-cases";
 import type { AlertSnapshot } from "@/lib/alerts";
 
 /**
@@ -52,6 +53,8 @@ export async function getOperationalSnapshot(
     FROM assessment_jobs
   `);
 
+  const cases = await countCases();
+
   const jobRow = (jobs.rows[0] ?? {}) as Record<string, unknown>;
 
   return {
@@ -66,5 +69,6 @@ export async function getOperationalSnapshot(
     deadJobs: Number(jobRow.dead ?? 0),
     stalledJobs: Number(jobRow.stalled ?? 0),
     oldestJobMinutes: Number(jobRow.oldest ?? 0),
+    overdueReviews: { total: cases.overdue, urgent: cases.urgentOverdue, unassigned: cases.unassignedOverdue },
   };
 }

@@ -292,6 +292,8 @@ Run those commands from a linked Vercel project with permission to read its prod
 
 **Migration 0017** adds growers' concerns about answers, and records which of them each staff decision covered. Apply it before deploying the code that uses it. The previous version keeps working with it.
 
+**Migration 0018** adds review assignments and marks answers where the farmer said the problem is spreading. Answers already saved are not checked for spread. Apply it before deploying the code that uses it. The previous version keeps working with it.
+
 **Migration 0014** gives each message its own crop and tidies existing crop names. Apply it before deploying the code that uses it. The previous version keeps working with it.
 
 Apply migrations 0012 and 0013 before deploying this version. Both depend on the Better Auth tables. Users who register publicly start as farmers.
@@ -328,6 +330,16 @@ Saved guidance text never changes. Each edit becomes the next revision, in draft
 Each answer keeps the exact revisions given to the AI (`assessment_sources`), and the staff review page lists them with the model, prompt version and evidence. Growers see one plain label (`lib/answer-basis.ts`): general AI advice, AI advice with unreviewed or expert-checked notes, or checked by a Vunata team member. Only the latest staff decision counts as a check. A fallback message has no label and records no sources.
 
 **Concerns.** Farmers and guests can choose Report a concern below any answer, including a withdrawn one. The reason and details are optional. The server finds the owner from the session or guest receipt (`lib/data/answer-reports.ts`), and a repeat keeps the first report. A report, or a "did not help" reply, puts the answer in the staff review queue whatever its uncertainty. A report that staff had not seen reopens a closed case, but never restores withdrawn advice.
+
+**Review queue.** `lib/data/review-cases.ts` decides which answers staff see, and the queue, dashboard counts and overdue alert all read it. Priorities, due times and the sampling rate are set in `lib/triage.ts`:
+
+| Priority | Reasons | Due |
+| --- | --- | --- |
+| Urgent | A farmer says it could be harmful, the crop got worse or the problem is spreading | 24 hours |
+| High | High uncertainty, another concern, or advice that did not help | 3 days |
+| Routine | Medium uncertainty, or the one in ten low-uncertainty answers that are sampled | 7 days |
+
+Each reason has its own clock and the earliest due time counts. An overdue case moves up one level and appears in the backup's Mine list. "Needs follow-up" restarts the clock. The daily health check sends a `reviews_overdue` alert with counts only, if an alert channel is configured.
 
 Retrieval is plant-scoped: an assessment receives only guidance matching the selected plant, and an unspecified plant receives no curated reference block rather than tomato advice. The farmer view no longer renders source links; provenance stays available to admins.
 

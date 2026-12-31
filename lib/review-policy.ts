@@ -14,6 +14,7 @@ export function reportLabel({ source, reason }: { source: string; reason: string
   if (source === "feedback") return "Said the advice did not help";
   switch (reason) {
     case "harmful": return "It could be harmful";
+    case "worse": return "The crop got worse";
     case "wrong": return "It looks wrong";
     case "unclear": return "Hard to understand";
     default: return "No reason given";
@@ -34,23 +35,6 @@ export const approved = sql<boolean>`coalesce((
   where r.assessment_id = assessments.id
   order by r.id desc limit 1
 ), false)`;
-
-// Staff see every uncertain answer and every answer a grower was unhappy with.
-export const needsStaff = sql<boolean>`(
-  (assessments.structured_result)::jsonb -> 'uncertainty' ->> 'level' in ('medium','high')
-  or exists (select 1 from answer_reports p where p.assessment_id = assessments.id)
-)`;
-
-// Approved or unsafe closes a case, until a report arrives that staff had not
-// seen. Reopening a case never restores withdrawn advice.
-export const pendingReview = sql<boolean>`(${needsStaff} and (
-  coalesce((select r.decision from safety_reviews r
-    where r.assessment_id = assessments.id order by r.id desc limit 1),
-    'pending') in ('pending', 'needs_follow_up')
-  or exists (select 1 from answer_reports p where p.assessment_id = assessments.id
-    and p.id > coalesce((select r.seen_report_id from safety_reviews r
-      where r.assessment_id = assessments.id order by r.id desc limit 1), 0))
-))`;
 
 // Legacy assessments may have no reply link. In that case hide all unlinked
 // assistant text in that conversation rather than guessing from adjacency.

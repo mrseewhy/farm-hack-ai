@@ -71,7 +71,8 @@ test("low-uncertainty and withdrawn answers can be reported, and staff see each 
   await signUpAdmin(admin, { email: uniqueAdminEmail() });
   const row = admin.getByRole("link", { name: new RegExp(`Conversation #${chat} ·`) });
   await expect(admin.getByRole("heading", { name: "Review queue" })).toBeVisible();
-  await expect(row).toHaveCount(0);
+  // One in ten low-uncertainty answers is sampled, so allow for that.
+  if (answer.id % 10) await expect(row).toHaveCount(0);
 
   // "Did not help" reaches staff without any writing.
   await page.reload();
@@ -80,8 +81,8 @@ test("low-uncertainty and withdrawn answers can be reported, and staff see each 
   await page.getByRole("button", { name: /submit feedback/i }).click();
   await expect(page.getByText(/thank you for your feedback/i)).toBeVisible();
   await admin.reload();
-  await expect(row).toContainText("Low uncertainty");
-  await expect(row).toContainText("Farmer concern");
+  await expect(row).toContainText("Advice did not help");
+  await expect(row).toContainText("High");
   await row.click();
   const concerns = admin.locator('[data-slot="card"]').filter({ hasText: "Concerns from the farmer" });
   await expect(concerns).toContainText("Said the advice did not help · New");
@@ -103,6 +104,7 @@ test("low-uncertainty and withdrawn answers can be reported, and staff see each 
 
   await admin.goto("/admin/dashboard");
   await expect(row).toContainText("Unsafe");
+  await expect(row).toContainText("Urgent");
   await row.click();
   await expect(concerns.getByRole("listitem").filter({ hasText: "It could be harmful · New" })).toContainText("I already sprayed it.");
   await admin.context().close();

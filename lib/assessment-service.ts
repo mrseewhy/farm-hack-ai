@@ -26,6 +26,7 @@ import {
   type AiEvent,
 } from "@/lib/monitoring";
 import { buildGuidanceCitations, formatGuidanceContext, guidanceForDeployment, usableGuidanceArticles } from "@/lib/guidance";
+import { describesSpread } from "@/lib/triage";
 import { turnsForCrop, UNSPECIFIED_CROP } from "@/lib/crops";
 import { reserveUsage, releaseUsage } from "@/lib/assessment-usage";
 import { aiEventToRow } from "@/lib/data/ai-event-row";
@@ -467,6 +468,7 @@ async function runReservedAssessment(
           structuredResult: JSON.stringify(assessment),
           model: assessmentModel,
           details,
+          spreading: describesSpread(symptoms),
         })
         .returning({ id: assessments.id });
       if (sourceIds.length) {

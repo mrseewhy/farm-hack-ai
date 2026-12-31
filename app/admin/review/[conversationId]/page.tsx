@@ -10,6 +10,8 @@ import {
   getAdminConversation,
   getSafetyReviews,
 } from "@/lib/data/actions/admin";
+import { AssignReview } from "@/components/app/assign-review";
+import { dueText, duration, PRIORITIES, REASONS } from "@/lib/triage";
 import { SafetyReviewForm } from "@/components/app/safety-review-form";
 import { AdminShell } from "@/components/app/admin-shell";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -297,6 +299,51 @@ export default async function AdminReviewPage({
       )}
 
       {assessmentRecord && <AnswerRecord record={assessmentRecord} citations={parsedAssessment?.citations?.map(({ problem }) => problem) ?? []} />}
+
+      {assessmentRecord?.case && (
+        <Card className="mb-6 rounded-3xl shadow-sm sm:[--card-spacing:1.5rem]">
+          <CardHeader>
+            <CardTitle className="text-xl font-semibold tracking-tight">Case</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-5 text-sm">
+            <dl className="grid gap-x-5 gap-y-3 sm:grid-cols-2">
+              <div>
+                <dt className="font-semibold text-primary">Priority</dt>
+                <dd className="text-muted-foreground">{PRIORITIES[assessmentRecord.case.priority]}</dd>
+              </div>
+              <div>
+                <dt className="font-semibold text-primary">Why it is here</dt>
+                <dd className="text-muted-foreground">{assessmentRecord.case.reasons.map((reason) => REASONS[reason].label).join(", ")}</dd>
+              </div>
+              {assessmentRecord.case.due_in !== null && (
+                <>
+                  <div>
+                    <dt className="font-semibold text-primary">Waiting</dt>
+                    <dd className="text-muted-foreground">{duration(assessmentRecord.case.waiting ?? 0)}</dd>
+                  </div>
+                  <div>
+                    <dt className="font-semibold text-primary">Due</dt>
+                    <dd className={assessmentRecord.case.overdue ? "font-semibold text-destructive" : "text-muted-foreground"}>
+                      {dueText(assessmentRecord.case.due_in)}
+                    </dd>
+                  </div>
+                </>
+              )}
+              {/* Shown apart from the form, so a competing change is visible. */}
+              <div>
+                <dt className="font-semibold text-primary">Assigned to</dt>
+                <dd className="text-muted-foreground">
+                  {assessmentRecord.case.assignee_name ?? "Nobody yet"}
+                  {assessmentRecord.case.backup_name && `, with ${assessmentRecord.case.backup_name} as backup`}
+                </dd>
+              </div>
+            </dl>
+            <AssignReview
+              assessmentId={assessmentRecord.id} staff={conversation.staff} me={session.user.id}
+              assignee={assessmentRecord.case.assignee} backup={assessmentRecord.case.backup} />
+          </CardContent>
+        </Card>
+      )}
 
       {assessmentRecord && assessmentRecord.reports.length > 0 && (
         <Card className="mb-6 rounded-3xl border-l-4 border-l-amber-500 shadow-sm sm:[--card-spacing:1.5rem]">

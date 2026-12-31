@@ -6,7 +6,7 @@ export const categories = {
   people: ["create_farmer", "edit_farmer", "ban_farmer", "unban_farmer", "delete_farmer", "create_staff", "edit_staff", "ban_staff", "unban_staff", "delete_staff"],
   chat: ["question", "photo", "feedback", "report_answer", "chat_removed", "guest_saved"],
   enquiries: ["enquiry_sent", "enquiry_status"],
-  reviews: ["view_report", "record_safety_review"],
+  reviews: ["view_report", "record_safety_review", "assign_review"],
   guidance: ["create_guidance", "update_guidance", "submit_guidance_for_review", "publish_guidance", "retire_guidance"],
 } as const;
 export type ActivityCategory = keyof typeof categories;

@@ -19,6 +19,8 @@ export type AlertSnapshot = {
   deadJobs: number;
   stalledJobs?: number;
   oldestJobMinutes?: number;
+  /** Counts only. An alert never carries farmer text or staff names. */
+  overdueReviews?: { total: number; urgent: number; unassigned: number };
 };
 
 export type OperationalAlert = {
@@ -144,6 +146,18 @@ export function evaluateAlerts(snapshot: AlertSnapshot): OperationalAlert[] {
       value: String(snapshot.oldestJobMinutes ?? 0),
       threshold: "expired lease or over 25 hours",
       message: `Oldest job is ${snapshot.oldestJobMinutes ?? 0} minutes old. Expired leases: ${snapshot.stalledJobs ?? 0}.`,
+    });
+  }
+
+  const overdue = snapshot.overdueReviews;
+  if (overdue && overdue.total > 0) {
+    alerts.push({
+      key: "reviews_overdue",
+      severity: overdue.urgent > 0 ? "critical" : "warning",
+      metric: "reviews_overdue",
+      value: String(overdue.total),
+      threshold: ">= 1",
+      message: `${overdue.total} safety review(s) are overdue: ${overdue.urgent} urgent, ${overdue.unassigned} with no reviewer.`,
     });
   }
   return alerts;

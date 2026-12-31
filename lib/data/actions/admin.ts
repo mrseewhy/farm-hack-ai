@@ -34,8 +34,9 @@ import {
   isNotNull,
   lt,
 } from "drizzle-orm";
+import { assignCase, readCases, reviewCases, reviewStaff } from "@/lib/data/review-cases";
 import { saveReport } from "@/lib/data/answer-reports";
-import { hiddenReply, needsStaff, pendingReview, withdrawn } from "@/lib/review-policy";
+import { hiddenReply, withdrawn } from "@/lib/review-policy";
 import { z } from "zod";
 import {
   guidanceForDeployment,
@@ -297,101 +298,57 @@ export async function getPublishedGuidance(crop: string = "tomato") {
 }
 
 /**
- * Get the review queue — assessments flagged as needing human attention.
- * Returns aggregate data without exposing personal farmer details by default.
+ * Get the review queue: every answer staff should see, most pressing first.
+ * Closed cases follow. Farmer details stay out of the list.
  */
 export async function getReviewQueue() {
-  await getCurrentStaff();
+  const staff = await getCurrentStaff();
 
-  const results = await db
-    .select({
-      id: assessments.id,
-      conversationId: assessments.conversationId,
-      messageId: assessments.messageId,
-      structuredResult: assessments.structuredResult,
-      model: assessments.model,
-      createdAt: assessments.createdAt,
-      // The same rule as the dashboard count, so the two always agree.
-      pending: pendingReview,
-      reported: sql<boolean>`exists (select 1 from answer_reports p where p.assessment_id = assessments.id)`,
-    })
-    .from(assessments)
-    // Filter in the database so older reports needing attention are never
-    // hidden behind a fixed-size recent window.
-    .where(needsStaff)
-    // A new concern about an old answer must not be buried on a later page.
-    .orderBy(sql`greatest(${assessments.createdAt}, (
-      select max(p.created_at) from answer_reports p where p.assessment_id = assessments.id
-    )) desc`, desc(assessments.id));
+  const cases = await readCases();
+  if (!cases.length) return [];
+  const ids = cases.map(({ id }) => id);
+  const [answers, reviews] = await Promise.all([
+    db.select({ id: assessments.id, result: assessments.structuredResult, createdAt: assessments.createdAt })
+      .from(assessments).where(inArray(assessments.id, ids)),
+    db.selectDistinctOn([safetyReviews.assessmentId], {
+      assessmentId: safetyReviews.assessmentId, decision: safetyReviews.decision,
+    }).from(safetyReviews).where(inArray(safetyReviews.assessmentId, ids))
+      .orderBy(safetyReviews.assessmentId, desc(safetyReviews.id)),
+  ]);
+  const answerById = new Map(answers.map((row) => [row.id, row]));
+  const decisionById = new Map(reviews.map((row) => [row.assessmentId, row.decision]));
 
-  const flagged = results
-    .map((row) => {
-      try {
-        const parsed = JSON.parse(row.structuredResult);
-        const uncertainty = parsed.uncertainty ?? {};
-        return {
-          id: row.id,
-          conversationId: row.conversationId,
-          messageId: row.messageId,
-          uncertainty: uncertainty,
-          pending: row.pending,
-          reported: row.reported,
-          observedSigns: parsed.observedSigns ?? [],
-          possibleCauses: parsed.possibleCauses ?? [],
-          createdAt: row.createdAt,
-          model: row.model,
-          latestReview: null as {
-            decision: string;
-            notes: string;
-            createdAt: Date;
-          } | null,
-        };
-      } catch {
-        return null;
-      }
-    })
-    .filter(
-      (item): item is NonNullable<typeof item> => item !== null
-    );
+  return cases.flatMap((item) => {
+    const answer = answerById.get(item.id);
+    // Deleted between the two queries.
+    if (!answer) return [];
+    const parsed = JSON.parse(answer.result);
+    return [{
+      ...item,
+      observedSigns: (parsed.observedSigns ?? []) as string[],
+      possibleCauses: (parsed.possibleCauses ?? []) as string[],
+      createdAt: answer.createdAt,
+      decision: decisionById.get(item.id) ?? null,
+      // An overdue case also belongs to its backup.
+      mine: item.pending && (item.assignee === staff.id || (item.overdue === true && item.backup === staff.id)),
+    }];
+  });
+}
 
-  // Attach the most recent human review to each flagged assessment so the
-  // dashboard can distinguish unreviewed cases from closed ones.
-  if (flagged.length > 0) {
-    const reviews = await db
-      .select({
-        assessmentId: safetyReviews.assessmentId,
-        decision: safetyReviews.decision,
-        notes: safetyReviews.notes,
-        createdAt: safetyReviews.createdAt,
-      })
-      .from(safetyReviews)
-      .where(
-        inArray(
-          safetyReviews.assessmentId,
-          flagged.map((item) => item.id)
-        )
-      )
-      .orderBy(desc(safetyReviews.id));
+const personSchema = z.string().min(1).max(200).nullable();
+const assignmentSchema = z.object({
+  assessmentId: z.number().int().positive().max(2_147_483_647),
+  assignee: personSchema,
+  backup: personSchema,
+  was: z.object({ assignee: personSchema, backup: personSchema }),
+});
 
-    const latestByAssessment = new Map<
-      number,
-      { decision: string; notes: string; createdAt: Date }
-    >();
-    for (const review of reviews) {
-      if (!latestByAssessment.has(review.assessmentId)) {
-        latestByAssessment.set(review.assessmentId, {
-          decision: review.decision,
-          notes: review.notes,
-          createdAt: review.createdAt,
-        });
-      }
-    }
-    for (const item of flagged) {
-      item.latestReview = latestByAssessment.get(item.id) ?? null;
-    }
-  }
-
-  return flagged;
+/** Choose a case's reviewer and backup. Refusals are returned, not thrown. */
+export async function assignReview(input: z.infer<typeof assignmentSchema>): Promise<{ error?: string }> {
+  const staff = await getCurrentStaff();
+  const { assessmentId, was, ...next } = assignmentSchema.parse(input);
+  const error = await db.transaction((tx) => assignCase(tx, staff.id, assessmentId, next, was));
+  return error ? { error } : {};
 }
 
 const safetyReviewSchema = z.object({
@@ -548,6 +505,10 @@ export async function getAdminConversation(conversationId: number) {
     .where(eq(assessments.conversationId, conversationId))
     .orderBy(asc(answerReports.id));
 
+  const [cases, staff] = await Promise.all([
+    readCases(sql`c.conversation_id = ${conversationId}`), reviewStaff(),
+  ]);
+
   // Log audit event for individual report access
   await logAdminAuditEvent({
     action: "view_report",
@@ -562,7 +523,9 @@ export async function getAdminConversation(conversationId: number) {
       ...assessment,
       sources: sources.filter((source) => source.assessmentId === assessment.id),
       reports: reports.filter((report) => report.assessmentId === assessment.id),
+      case: cases.find((item) => item.id === assessment.id) ?? null,
     })),
+    staff,
   };
 }
 
@@ -721,7 +684,8 @@ export async function getAdminOverview() {
       (SELECT count(DISTINCT m.conversation_id)
          FROM messages m JOIN message_images mi ON mi.message_id = m.id
         WHERE m.role = 'user') AS crop_reports,
-      (SELECT count(*) FROM assessments WHERE ${pendingReview}) AS needs_review,
+      (SELECT count(*) FROM ${reviewCases} c WHERE c.pending) AS needs_review,
+      (SELECT count(*) FROM ${reviewCases} c WHERE c.pending AND c.overdue) AS overdue,
       (SELECT count(*) FROM ${enquiries} WHERE ${enquiries.status} = 'new') AS new_enquiries
   `);
   return {
@@ -730,6 +694,7 @@ export async function getAdminOverview() {
     conversations: Number(counts.conversations),
     cropReports: Number(counts.crop_reports),
     needsReview: Number(counts.needs_review),
+    overdue: Number(counts.overdue),
   };
 }
 

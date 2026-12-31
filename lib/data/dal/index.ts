@@ -6,6 +6,7 @@ export {
   assessments,
   assessmentSources,
   answerReports,
+  reviewAssignments,
   adminAuditEvents,
   aiEvents,
   assessmentJobs,
