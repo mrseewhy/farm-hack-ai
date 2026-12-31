@@ -146,9 +146,9 @@ function formatDate(value: Date | string | null | undefined): string {
  * prompt context and the farmer-facing citations use this exact filter so the
  * two never disagree about which references were provided.
  */
-export function usableGuidanceArticles(
-  articles: GuidanceArticle[]
-): GuidanceArticle[] {
+export function usableGuidanceArticles<T extends GuidanceArticle>(
+  articles: T[]
+): T[] {
   return articles.filter(
     (article) => clean(article.problem) && clean(article.approvedActions)
   );

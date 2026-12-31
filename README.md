@@ -288,6 +288,8 @@ Run those commands from a linked Vercel project with permission to read its prod
 
 **Migration 0015** numbers guidance revisions and enforces one published and one open revision for each crop and problem. Extra published or open rows become history, keeping the latest. Apply it before deploying the code that uses it. The previous version keeps working with it.
 
+**Migration 0016** records the guidance revisions, prompt version and evidence behind each new answer. Existing answers are left unchanged, and staff see only what was saved with them. Apply it before deploying the code that uses it. The previous version keeps working with it.
+
 **Migration 0014** gives each message its own crop and tidies existing crop names. Apply it before deploying the code that uses it. The previous version keeps working with it.
 
 Apply migrations 0012 and 0013 before deploying this version. Both depend on the Better Auth tables. Users who register publicly start as farmers.
@@ -320,6 +322,8 @@ The script accepts a single email, changes only an existing farmer account, and 
 Published guidance lives in `content/guidance/` (currently `uc-ipm-tomato.json`, five articles sourced from the University of California IPM tomato pest-management program). Each row records publisher, title, URL, access date, licence, and provenance. The admin guidance screen moves articles through `draft → in_review → published`, then `superseded` or `retired`. A publication gate (`lib/guidance.ts`) blocks publication unless provenance, source metadata, and review fields are present, and keeps `source_backed` distinct from `expert_reviewed`. No article is currently `expert_reviewed`.
 
 Saved guidance text never changes. Each edit becomes the next revision, in draft, while the published one stays in use. Publishing shows what changed, replaces the previous revision and records the action in one transaction (`lib/data/guidance-revisions.ts`). The database allows one published and one open revision for each crop and problem. A save based on an out-of-date revision is refused. Published guidance can be retired without a replacement, and an expert's name is not carried over to changed text.
+
+Each answer keeps the exact revisions given to the AI (`assessment_sources`), and the staff review page lists them with the model, prompt version and evidence. Growers see one plain label (`lib/answer-basis.ts`): general AI advice, AI advice with unreviewed or expert-checked notes, or checked by a Vunata team member. Only the latest staff decision counts as a check. A fallback message has no label and records no sources.
 
 Retrieval is plant-scoped: an assessment receives only guidance matching the selected plant, and an unspecified plant receives no curated reference block rather than tomato advice. The farmer view no longer renders source links; provenance stays available to admins.
 

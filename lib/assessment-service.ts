@@ -1,7 +1,9 @@
-import { hiddenReply, withdrawn } from "@/lib/review-policy";
+import { answerBasis, type AnswerBasis, type AnswerDetails } from "@/lib/answer-basis";
+import { approved, hiddenReply, withdrawn } from "@/lib/review-policy";
 import { db } from "@/lib/data/dal";
 import {
   assessments,
+  assessmentSources,
   assessmentJobs,
   conversations,
   knowledgeArticles,
@@ -23,7 +25,7 @@ import {
   logAiEvent,
   type AiEvent,
 } from "@/lib/monitoring";
-import { buildGuidanceCitations, formatGuidanceContext, guidanceForDeployment } from "@/lib/guidance";
+import { buildGuidanceCitations, formatGuidanceContext, guidanceForDeployment, usableGuidanceArticles } from "@/lib/guidance";
 import { turnsForCrop, UNSPECIFIED_CROP } from "@/lib/crops";
 import { reserveUsage, releaseUsage } from "@/lib/assessment-usage";
 import { aiEventToRow } from "@/lib/data/ai-event-row";
@@ -44,7 +46,7 @@ import {
  */
 
 export type AssessmentSuccess = {
-  assessment: AssessmentResult;
+  assessment: AssessmentResult & { basis: AnswerBasis | null };
   assessmentId: number;
   assistantMessage: { id: number; content: string };
   queued?: false;
@@ -149,6 +151,8 @@ async function resolveExistingAssessment(
       id: assessments.id,
       structuredResult: assessments.structuredResult,
       withdrawn,
+      approved,
+      details: assessments.details,
       assistantMessageId: assessments.assistantMessageId,
     })
     .from(assessments)
@@ -190,7 +194,7 @@ async function resolveExistingAssessment(
   }
 
   return {
-    assessment,
+    assessment: { ...assessment, basis: answerBasis(assessment, existing.details, existing.approved) },
     assessmentId: existing.id,
     assistantMessage,
   };
@@ -342,6 +346,7 @@ async function runReservedAssessment(
       ? []
       : await db
           .select({
+            id: knowledgeArticles.id,
             problem: knowledgeArticles.problem,
             signs: knowledgeArticles.signs,
             distinguishingQuestions: knowledgeArticles.distinguishingQuestions,
@@ -363,7 +368,8 @@ async function runReservedAssessment(
             )
           );
 
-  const guidanceArticles = guidanceForDeployment(published);
+  // Exactly the articles that reach the prompt, so the record matches it.
+  const guidanceArticles = usableGuidanceArticles(guidanceForDeployment(published));
   const guidanceContext = formatGuidanceContext(guidanceArticles);
   const guidanceCitations = buildGuidanceCitations(guidanceArticles);
 
@@ -430,6 +436,22 @@ async function runReservedAssessment(
 
   const { assessment, model: assessmentModel, telemetry } = aiResult;
   const assistantContent = buildAssistantContent(assessment);
+  const details: AnswerDetails = {
+    promptVersion: telemetry.promptVersion,
+    modelRequested: telemetry.modelRequested,
+    modelUsed: telemetry.modelUsed,
+    attempts: telemetry.fallbackAttempts,
+    outcome: telemetry.outcome === "ok" || telemetry.outcome === "filtered" ? telemetry.outcome : "fallback",
+    crop: plant,
+    hasText: symptoms.trim().length > 0,
+    photos: {
+      total: images.length,
+      examined: telemetry.modelUsed ? images.length - telemetry.imageFailed : 0,
+    },
+    earlierMessages: history.length,
+  };
+  // A standard message used no sources, even if some were sent to the AI.
+  const sourceIds = details.outcome === "fallback" ? [] : guidanceArticles.map(({ id }) => id);
 
   let saved: {
     assessmentId: number;
@@ -444,8 +466,13 @@ async function runReservedAssessment(
           messageId: input.messageId,
           structuredResult: JSON.stringify(assessment),
           model: assessmentModel,
+          details,
         })
         .returning({ id: assessments.id });
+      if (sourceIds.length) {
+        await tx.insert(assessmentSources)
+          .values(sourceIds.map((articleId) => ({ assessmentId: record.id, articleId })));
+      }
 
       const [assistantMessage] = await tx
         .insert(messages)
@@ -503,7 +530,7 @@ async function runReservedAssessment(
     input.conversationId
   );
 
-  return { assessment, ...saved };
+  return { assessment: { ...assessment, basis: answerBasis(assessment, details, false) }, ...saved };
 }
 
 type ClaimedJob = {

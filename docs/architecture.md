@@ -61,7 +61,7 @@ flowchart TB
 7. **Validation.** The response is parsed with Zod. The server tries local coercion and validates the resulting object again. An unrecoverable response uses the safe fallback and is recorded as `validation_outcome = invalid`, `outcome = fallback`.
 8. **Safety audit.** `lib/safety.ts` removes or refuses restricted content (pesticide names, dosages, definite-diagnosis language) in all four languages, forcing escalation where required. The prompt limits immediate steps to reversible measures and directs unobserved symptoms to follow-up questions. An additional English phrase check filters instructions to destroy whole plants. The post-filter output is audited again so the filter cannot reintroduce unsafe text.
 9. **Evidence policy.** In English, a sign repeated in a question asking the farmer to confirm its presence is kept as a question. `applyEvidencePolicy` enforces the no-evidence rules: no text and no image → safe fallback; no findings → high uncertainty plus escalation; empty follow-up list → a clarifying question is added.
-10. **Persistence and monitoring.** The assessment is stored against the message (one assessment per message) with the model. The prompt version is recorded in telemetry. An `ai_events` row records model, prompt version, validation outcome, fallback/error state, latency, image-failure count, and safety-flag count. Telemetry is best-effort and outside the assessment transaction, so it can never block a farmer.
+10. **Persistence and monitoring.** The assessment is stored against the message (one assessment per message) with the model. The same transaction saves the prompt version, evidence and exact guidance revisions given to the model. A fallback saves no sources. An `ai_events` row records model, prompt version, validation outcome, fallback/error state, latency, image-failure count, and safety-flag count. Telemetry is best-effort and outside the assessment transaction, so it can never block a farmer.
 11. **Rendering.** The client renders the structured assessment card: observed signs, possible causes, questions to check, suggested actions, when to seek help, uncertainty, and a limitations notice. The farmer can submit outcome feedback. Saved responses show the feedback confirmation when reopened.
 
 ## Data model
@@ -79,7 +79,8 @@ erDiagram
   messages ||--o| assessments : "assessed from"
   messages ||--o{ assessments : "assistant reply"
   messages ||--o{ follow_ups : "feedback on"
-  knowledge_articles }o--|| assessments : "guidance used"
+  assessments ||--o{ assessment_sources : "informed by"
+  knowledge_articles ||--o{ assessment_sources : "exact revision"
 ```
 
 - `user`, `session`, `account`, `verification` — Better Auth.
@@ -87,7 +88,8 @@ erDiagram
 - `messages.crop` — the crop each turn is about, from the shared list in `lib/crops.ts` (`plant` when unspecified). It selects the curated guidance and which earlier turns the model sees, so a retry keeps its own crop after a chat moves on. A crop named in the text is only a suggestion until the farmer confirms it.
 - `messages` — role (`user`/`assistant`), content, language.
 - `message_images` — Cloudinary `public_id` and secure URL, linked to a message.
-- `assessments` — structured result JSON, model, and the source/assistant message ids. A unique constraint allows one assessment per source message.
+- `assessments` — structured result JSON, model, and the source/assistant message ids. A unique constraint allows one assessment per source message. `details` holds the prompt version, requested and used model, outcome and available evidence, without farmer text. It is empty for answers saved before migration 0016.
+- `assessment_sources` — the guidance revisions given to the model for an answer. It records what was supplied, not what the model relied on. A revision that informed an answer cannot be deleted.
 - `follow_ups` — farmer outcome feedback (`outcome`, `helpful`, free-text observation).
 - `knowledge_articles` — one row per guidance revision, with provenance (`source_backed` / `expert_reviewed`) and source metadata. Saved text never changes. Unique indexes allow one published and one open revision for each crop and problem.
 - `ai_events` — privacy-conscious telemetry (no farmer text, prompts, model output, or image URLs), including token counts, estimated cost, and image byte savings.

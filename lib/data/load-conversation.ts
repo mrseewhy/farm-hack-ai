@@ -1,5 +1,6 @@
 import { db, conversations, messages, messageImages, assessments, assessmentJobs } from "@/lib/data/dal";
-import { hiddenReply, withdrawn, redactReply } from "@/lib/review-policy";
+import { answerBasis } from "@/lib/answer-basis";
+import { approved, hiddenReply, withdrawn, redactReply } from "@/lib/review-policy";
 import { getTableColumns, sql, eq, and, inArray } from "drizzle-orm";
 
 // Internal only. The caller must derive the owner from the session or guest receipt.
@@ -65,7 +66,7 @@ export async function loadConversation(ownerId: string, conversationId: number) 
   }));
 
   const assessmentsList = await db
-    .select()
+    .select({ ...getTableColumns(assessments), approved })
     .from(assessments)
     .where(and(eq(assessments.conversationId, conversationId), sql`not ${withdrawn}`))
     .orderBy(assessments.createdAt);
@@ -77,7 +78,8 @@ export async function loadConversation(ownerId: string, conversationId: number) 
     const row = linked.get(message.id) ?? legacy.get(messagesWithImages[index - 1]?.id);
     if (!row) return message;
     try {
-      return { ...message, assessment: JSON.parse(row.structuredResult) };
+      const assessment = JSON.parse(row.structuredResult);
+      return { ...message, assessment: { ...assessment, basis: answerBasis(assessment, row.details, row.approved) } };
     } catch {
       return message;
     }

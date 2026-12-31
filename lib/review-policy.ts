@@ -18,6 +18,13 @@ export const withdrawn = sql<boolean>`coalesce((
   order by r.id desc limit 1
 ), false)`;
 
+// Any later decision ends an approval, so the farmer never sees a stale one.
+export const approved = sql<boolean>`coalesce((
+  select r.decision = 'approved' from safety_reviews r
+  where r.assessment_id = assessments.id
+  order by r.id desc limit 1
+), false)`;
+
 export const pendingReview = sql`(
   (assessments.structured_result)::jsonb -> 'uncertainty' ->> 'level' in ('medium','high')
   and coalesce((select r.decision from safety_reviews r

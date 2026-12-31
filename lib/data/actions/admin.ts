@@ -11,6 +11,7 @@ import { getRequestSession } from "@/lib/request-session";
 import { db } from "@/lib/data/dal";
 import {
   assessments,
+  assessmentSources,
   adminAuditEvents,
   aiEvents,
   knowledgeArticles,
@@ -504,6 +505,23 @@ export async function getAdminConversation(conversationId: number) {
     .from(assessments)
     .where(eq(assessments.conversationId, conversationId))
     .orderBy(asc(assessments.createdAt));
+  const sources = await db
+    .select({
+      assessmentId: assessmentSources.assessmentId,
+      id: knowledgeArticles.id,
+      problem: knowledgeArticles.problem,
+      revision: knowledgeArticles.revision,
+      status: knowledgeArticles.status,
+      provenance: knowledgeArticles.provenance,
+      reviewer: knowledgeArticles.reviewer,
+      sourcePublisher: knowledgeArticles.sourcePublisher,
+      sourceTitle: knowledgeArticles.sourceTitle,
+    })
+    .from(assessmentSources)
+    .innerJoin(assessments, eq(assessments.id, assessmentSources.assessmentId))
+    .innerJoin(knowledgeArticles, eq(knowledgeArticles.id, assessmentSources.articleId))
+    .where(eq(assessments.conversationId, conversationId))
+    .orderBy(asc(knowledgeArticles.problem));
 
   // Log audit event for individual report access
   await logAdminAuditEvent({
@@ -515,7 +533,10 @@ export async function getAdminConversation(conversationId: number) {
   return {
     ...conversation[0],
     messages: messagesWithImages,
-    assessments: assessmentsList,
+    assessments: assessmentsList.map((assessment) => ({
+      ...assessment,
+      sources: sources.filter((source) => source.assessmentId === assessment.id),
+    })),
   };
 }
 

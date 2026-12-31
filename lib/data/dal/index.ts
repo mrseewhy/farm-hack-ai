@@ -4,6 +4,7 @@ export {
   messages,
   messageImages,
   assessments,
+  assessmentSources,
   adminAuditEvents,
   aiEvents,
   assessmentJobs,

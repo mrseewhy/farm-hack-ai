@@ -4,6 +4,8 @@ import {
   text,
   timestamp,
   integer,
+  jsonb,
+  primaryKey,
   inet,
   boolean,
   index,
@@ -11,6 +13,7 @@ import {
   check,
 } from "drizzle-orm/pg-core";
 import { relations, sql } from "drizzle-orm";
+import type { AnswerDetails } from "@/lib/answer-basis";
 
 /**
  * Conversations table
@@ -91,6 +94,8 @@ export const assessments = pgTable("assessments", {
   ),
   structuredResult: text("structured_result").notNull(), // JSON string
   model: text("model").notNull(),
+  // The conditions behind the answer. Null for answers saved before this existed.
+  details: jsonb("details").$type<AnswerDetails>(),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 }, (table) => [
   index("assessments_conversation_id_idx").on(table.conversationId),
@@ -401,6 +406,20 @@ export const knowledgeArticles = pgTable("knowledge_articles", {
     .where(sql`${table.status} in ('draft', 'in_review')`),
   check("knowledge_articles_status_known",
     sql`${table.status} in ('draft', 'in_review', 'published', 'superseded', 'retired')`),
+]);
+
+/**
+ * The exact guidance revisions given to the AI for an answer. Revision text
+ * never changes, so the article id is enough to recover what the AI was given.
+ */
+export const assessmentSources = pgTable("assessment_sources", {
+  assessmentId: integer("assessment_id").notNull()
+    .references(() => assessments.id, { onDelete: "cascade" }),
+  articleId: integer("article_id").notNull()
+    .references(() => knowledgeArticles.id, { onDelete: "restrict" }),
+}, (table) => [
+  primaryKey({ columns: [table.assessmentId, table.articleId] }),
+  index("assessment_sources_article_id_idx").on(table.articleId),
 ]);
 
 export const knowledgeArticlesRelations = relations(knowledgeArticles, ({}) => ({}));

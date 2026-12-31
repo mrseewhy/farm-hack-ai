@@ -38,6 +38,7 @@ import { useDocumentLanguage } from "@/lib/preferences";
 import { cropLabelKey, cropsToConfirm, UNSPECIFIED_CROP } from "@/lib/crops";
 import { t } from "@/lib/i18n";
 import { helpfulToOutcome } from "@/lib/follow-up";
+import { BASIS_LABEL, type AnswerBasis } from "@/lib/answer-basis";
 import { useHydrated } from "@/lib/use-hydrated";
 import { prepareCropUpload } from "@/lib/prepare-upload";
 import { safeErrorMessage } from "@/lib/errors";
@@ -85,6 +86,7 @@ export type Message = {
       total: number;
       failed: number;
     };
+    basis?: AnswerBasis | null;
   };
 };
 
@@ -819,9 +821,12 @@ export function ChatScreen({
                     </AssessmentRow>
                   </div>
                 )}
-                <p className="mt-5 border-t pt-4 text-sm leading-6 text-muted-foreground">
-                  {t("limitationsNotice", language)}
-                </p>
+                <div className="mt-5 space-y-2 border-t pt-4 text-sm leading-6 text-muted-foreground">
+                  {message.assessment.basis && (
+                    <p className="font-medium text-foreground">{t(BASIS_LABEL[message.assessment.basis], language)}</p>
+                  )}
+                  <p>{t("limitationsNotice", language)}</p>
+                </div>
                 {!guest && !message.feedbackSubmitted &&
                   (feedbackStage?.messageId === message.id ? (
                     <div className="mt-3 pt-3 border-t border-border/50">

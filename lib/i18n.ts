@@ -249,11 +249,11 @@ export const translations: Record<Language, Record<string, string>> = {
     limitationsNotice:
       "AI can suggest possible causes, but it can’t confirm a diagnosis. Check important decisions with a local agricultural extension worker.",
 
-    // Sources (citations attached to an assessment)
-    sourcesTitle: "Sources for this guidance",
-    sourceBackedLabel: "Source-backed (not expert-reviewed)",
-    sourceExpertReviewed: "Expert-reviewed",
-    sourceAccessed: "Accessed",
+    // What informed an answer
+    basisGeneral: "General AI advice. No crop guide was used.",
+    basisSource: "AI advice. The AI was also given notes from a published crop guide. No expert has checked those notes.",
+    basisReviewed: "AI advice. The AI was also given crop notes checked by an expert.",
+    basisApproved: "A Vunata team member checked this answer for safety.",
 
     // Guided symptom intake
     guidedTitle: "Common signs — tap to add",
@@ -503,10 +503,10 @@ export const translations: Record<Language, Record<string, string>> = {
       "Èyí jẹ́ ìtọ́sọ́nà AI alakọbẹ̀rẹ̀, kì í ṣe ìdánilójú àrùn. Máa gbà àwọn ìpinnu pàtàkì ní ìmọ̀ràn lọ́wọ́ òṣìṣẹ́ ìtẹ̀numọ́síṣẹ́ àgbẹ̀.",
 
     // Sources
-    sourcesTitle: "Àwọn orísun fún ìtọ́sọ́nà yìí",
-    sourceBackedLabel: "Láti orísun (a kò ṣàyẹ̀wò pẹ̀lú ògbógi)",
-    sourceExpertReviewed: "A ṣàyẹ̀wò pẹ̀lú ògbógi",
-    sourceAccessed: "A wọlé sí",
+    basisGeneral: "Ìmọ̀ràn gbogbogbò láti ọ̀dọ̀ AI. A kò lo ìwé ìtọ́sọ́nà ọ̀gbìn kankan.",
+    basisSource: "Ìmọ̀ràn láti ọ̀dọ̀ AI. A tún fún AI ní àkọsílẹ̀ láti inú ìwé ìtọ́sọ́nà ọ̀gbìn tí a ti tẹ̀ jáde. Ògbógi kankan kò tíì ṣàyẹ̀wò àkọsílẹ̀ náà.",
+    basisReviewed: "Ìmọ̀ràn láti ọ̀dọ̀ AI. A tún fún AI ní àkọsílẹ̀ ọ̀gbìn tí ògbógi ti ṣàyẹ̀wò.",
+    basisApproved: "Ọmọ ẹgbẹ́ Vunata kan ti ṣàyẹ̀wò ìdáhùn yìí fún ààbò.",
 
     // Guided symptom intake
     guidedTitle: "Àwọn àmì tí ó wọ́pọ̀ — tẹ̀ láti fi kún",
@@ -754,10 +754,10 @@ export const translations: Record<Language, Record<string, string>> = {
       "Wannan jagora ce ta farko ta AI, ba tabbatacciyar ganewar asali ba. Tabbatar da muhimman shawarwari da ma'aikacin aikin gona na gida.",
 
     // Sources
-    sourcesTitle: "Tushen wannan jagora",
-    sourceBackedLabel: "Daga tushe (ba ƙwararren masani ya duba ba)",
-    sourceExpertReviewed: "Ƙwararren masani ya duba",
-    sourceAccessed: "An shiga",
+    basisGeneral: "Shawarar AI ta gaba ɗaya. Ba a yi amfani da jagorar amfanin gona ba.",
+    basisSource: "Shawarar AI. An kuma ba AI bayanai daga jagorar amfanin gona da aka wallafa. Babu ƙwararren da ya duba waɗannan bayanan.",
+    basisReviewed: "Shawarar AI. An kuma ba AI bayanan amfanin gona da ƙwararre ya duba.",
+    basisApproved: "Wani ma'aikacin Vunata ya duba wannan amsar don tabbatar da aminci.",
 
     // Guided symptom intake
     guidedTitle: "Alamun da suka zama ruwan dare — matsa don ƙarawa",
@@ -1005,10 +1005,10 @@ export const translations: Record<Language, Record<string, string>> = {
       "Nke a bụ nduzi AI mbido, ọ bụghị nchọpụta ọrịa doro anya. Kwenye mkpebi ndị dị mkpa na onye ọrụ ugbo mpaghara.",
 
     // Sources
-    sourcesTitle: "Isi mmalite maka ntuziaka a",
-    sourceBackedLabel: "Site n'isi mmalite (ọ bụghị ọkachamara nyochara ya)",
-    sourceExpertReviewed: "Ọkachamara nyochara ya",
-    sourceAccessed: "Enyochara ya",
+    basisGeneral: "Ndụmọdụ izugbe sitere n'aka AI. E jighị akwụkwọ ntuziaka ihe ọkụkụ ọ bụla.",
+    basisSource: "Ndụmọdụ sitere n'aka AI. E nyekwara AI ihe edeturu site n'akwụkwọ ntuziaka ihe ọkụkụ e bipụtara. Ọ nweghị ọkachamara nyochara ihe ndị ahụ e dere.",
+    basisReviewed: "Ndụmọdụ sitere n'aka AI. E nyekwara AI ihe edeturu gbasara ihe ọkụkụ nke ọkachamara nyochara.",
+    basisApproved: "Otu onye otu Vunata enyochaala azịza a maka nchekwa.",
 
     // Guided symptom intake
     guidedTitle: "Ihe ịrịba ama ndị a na-ahụkarị — pịa iji tinye",

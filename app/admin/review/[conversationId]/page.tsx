@@ -37,6 +37,82 @@ type Image = {
   secureUrl: string;
 };
 
+type AssessmentRecord = NonNullable<Awaited<ReturnType<typeof getAdminConversation>>>["assessments"][number];
+
+/** The recorded facts behind an answer. Nothing here comes from the AI's text. */
+function AnswerRecord({ record, citations }: { record: AssessmentRecord; citations: string[] }) {
+  const { details, sources } = record;
+  const standard = details?.outcome === "fallback";
+  const facts = details ? [
+    ["Answer", standard ? "Standard message. The farmer did not see any AI advice."
+      : details.outcome === "filtered" ? "AI advice, with unsafe parts removed" : "AI advice"],
+    ["AI model", !details.modelUsed ? "None was called"
+      : details.modelUsed === details.modelRequested ? details.modelUsed
+        : `${details.modelUsed} (backup for ${details.modelRequested})`],
+    ["Instructions", details.promptVersion],
+    ["Crop", details.crop === UNSPECIFIED_CROP ? "Not specified" : details.crop],
+    ["Farmer’s description", details.hasText ? "Yes" : "None"],
+    ["Photos", details.photos.total ? `${details.photos.examined} of ${details.photos.total} examined` : "None"],
+    ["Earlier messages used", String(details.earlierMessages)],
+  ] : [["AI model", record.model]];
+
+  return (
+    <Card className="mb-6 rounded-3xl shadow-sm sm:[--card-spacing:1.5rem]">
+      <CardHeader>
+        <CardTitle className="text-xl font-semibold tracking-tight">What informed this answer</CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-5 text-sm">
+        <dl className="grid gap-x-5 gap-y-3 sm:grid-cols-2">
+          {facts.map(([label, value]) => (
+            <div key={label}>
+              <dt className="font-semibold text-primary">{label}</dt>
+              <dd className="text-muted-foreground wrap-anywhere">{value}</dd>
+            </div>
+          ))}
+        </dl>
+        <div>
+          <h3 className="mb-1 font-semibold text-primary">Guidance given to the AI</h3>
+          {!details ? (
+            <p className="text-muted-foreground">
+              {citations.length
+                ? `${citations.join(", ")}. This answer was saved before revisions were tracked, so the exact text is not known.`
+                : "Not recorded. This answer was saved before sources were tracked."}
+            </p>
+          ) : !sources.length ? (
+            <p className="text-muted-foreground">
+              {standard ? "None is claimed for a standard message." : "None. This is general AI advice."}
+            </p>
+          ) : (
+            <>
+              <p className="mb-3 text-muted-foreground">
+                The AI received these as background. This does not show which ones it relied on.
+              </p>
+              <ul className="space-y-3">
+                {sources.map((source) => (
+                  <li key={source.id} className="rounded-lg border border-border/70 p-3 wrap-anywhere">
+                    <p className="font-semibold">{source.problem}</p>
+                    <p className="text-muted-foreground">
+                      Revision {source.revision}
+                      {source.status === "published" ? "" : ` (now ${source.status})`} ·{" "}
+                      {source.provenance === "expert_reviewed"
+                        ? `Expert-reviewed by ${source.reviewer}` : "Source-backed, not expert-reviewed"}
+                    </p>
+                    {source.sourceTitle && (
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        {source.sourcePublisher ? `${source.sourcePublisher} — ` : ""}{source.sourceTitle}
+                      </p>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
 type Message = {
   id: number;
   conversationId: number;
@@ -55,6 +131,7 @@ type Assessment = {
   immediateActions: string[];
   whenToSeekHelp: string;
   uncertainty: { level: string; reason: string };
+  citations?: Array<{ problem: string }>;
 };
 
 export default async function AdminReviewPage({
@@ -218,6 +295,8 @@ export default async function AdminReviewPage({
           </CardContent>
         </Card>
       )}
+
+      {assessmentRecord && <AnswerRecord record={assessmentRecord} citations={parsedAssessment?.citations?.map(({ problem }) => problem) ?? []} />}
 
       {assessmentRecord && (
         <Card className="mb-6 rounded-3xl shadow-sm sm:[--card-spacing:1.5rem]">
