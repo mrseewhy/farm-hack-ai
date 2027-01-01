@@ -210,6 +210,13 @@ and 6 hours apart), all inside the 24 hours a guest can open their chat. If the 
 down longer than about 12 hours, a question can run out of tries. A guest may press
 **Retry analysis** for up to three of the five. Jobs for closed guest chats are not run.
 
+**Interrupted sends.** A question is queued in the transaction that makes it ready: when
+it is saved, or when its photo arrives. The browser asks for the answer first, and the
+worker takes over after three minutes if the browser has gone. A question still waiting
+for its photo is never sent to the AI. After two minutes the farmer can send it without
+the photo or take it back, which frees its place in the daily limit. Guests get their
+private cookie before they send, so a lost reply does not lock them out.
+
 **One limit per question.** `messages.ai_attempts` counts the first try and every retry,
 whoever starts it: six in all, of which people can start four. It is never reset. A
 wrong key, billing or permission, or a set of retired model names, does not use up a

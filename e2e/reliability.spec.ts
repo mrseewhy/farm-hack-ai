@@ -219,7 +219,7 @@ test("a safety block saves one referral and no retry job", async ({ page }) => {
   const id = Number(page.url().split("/").at(-1));
   const { rows } = await db.query(
     `SELECT outcome, failure_kind, fallback_attempts, safety_flag_count,
-       (SELECT count(*)::int FROM assessment_jobs WHERE conversation_id=$1) jobs,
+       (SELECT count(*)::int FROM assessment_jobs WHERE conversation_id=$1 AND status <> 'succeeded') jobs,
        (SELECT count(*)::int FROM assessments WHERE conversation_id=$1) replies
      FROM ai_events WHERE conversation_id=$1`, [id]
   );

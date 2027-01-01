@@ -4,6 +4,7 @@ import {
   serial,
   text,
   timestamp,
+  uuid,
   integer,
   jsonb,
   primaryKey,
@@ -54,6 +55,11 @@ export const messages = pgTable("messages", {
   // Times this question was sent to the AI, by anyone. Never reset, so the
   // farmer's own retries and the worker share one limit.
   aiAttempts: integer("ai_attempts").notNull().default(0),
+  // Chosen by the browser for one press of Send, so sending it again after a
+  // lost reply finds this question instead of saving a second one.
+  submissionId: uuid("submission_id").unique(),
+  // A photo was promised and has not arrived. The AI is not asked until it does.
+  awaitingPhoto: boolean("awaiting_photo").notNull().default(false),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 }, (table) => [
   index("messages_conversation_id_idx").on(table.conversationId),

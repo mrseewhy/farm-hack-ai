@@ -50,13 +50,14 @@ import {
   getConversation,
   createMessage,
   deleteMessage,
+  sendWithoutPhoto,
   uploadCropImage,
   deleteConversation,
   runAssessment,
   recordFollowUp,
   getFollowUpReminders,
 } from "@/lib/data/actions";
-import { askGuest, retryGuest } from "@/lib/data/actions/guest";
+import { askGuest, guestStartAgain, guestWithoutPhoto, prepareGuest, retryGuest } from "@/lib/data/actions/guest";
 import { lagosTime } from "@/lib/clock";
 import { cn } from "@/lib/utils";
 
@@ -233,7 +234,7 @@ export function ChatScreen({
   const [submittingFeedback, setSubmittingFeedback] = useState(false);
   useDocumentLanguage(language);
   const [progress, setProgress] = useState("");
-  const waiting = messages.some(m => m.jobStatus === "queued" || m.jobStatus === "running");
+  const waiting = messages.some(m => ["queued", "running", "uploading"].includes(m.jobStatus ?? ""));
   const latestMessage = useRef<HTMLElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
@@ -429,7 +430,29 @@ export function ChatScreen({
     sendMessage(crop);
   }
 
+  // State updates too late to stop a second tap in the same moment.
+  const locked = useRef(false);
+  // The press of Send that is not finished. Sending the same thing again reuses
+  // its ID, so the server finds the first one.
+  const submission = useRef<{ id: string; of: string } | null>(null);
+
+  function submissionId(crop: string) {
+    const of = JSON.stringify([draft.trim(), crop, language, uploadingFile?.name, uploadingFile?.size, uploadingFile?.lastModified]);
+    if (submission.current?.of !== of) submission.current = { id: crypto.randomUUID(), of };
+    return submission.current.id;
+  }
+
   async function sendMessage(confirmedCrop?: string) {
+    if (locked.current) return;
+    locked.current = true;
+    try {
+      await send(confirmedCrop);
+    } finally {
+      locked.current = false;
+    }
+  }
+
+  async function send(confirmedCrop?: string) {
     if (gated || needsPolicy || sending || (!draft.trim() && !uploadingFile)) return;
     if (guest === "answered") {
       saveFollowUp();
@@ -467,11 +490,19 @@ export function ChatScreen({
         form.set("language", language);
         if (photo) form.set("file", photo);
         setProgress("analyzing");
-        const result = await askGuest(form);
+        await prepareGuest();
+        const result = await askGuest(form).catch(() => "lost" as const);
         if (result === "used") {
           setGuestBlocked(true);
           setDraft("");
           removeUpload();
+          router.refresh();
+        } else if (result === "saved") {
+          // An earlier press arrived. Open that chat.
+          router.refresh();
+        } else if (result === "lost") {
+          // It may have arrived even though the reply did not.
+          setError(t("errorSendFailed", language));
           router.refresh();
         } else if (result === "paused") {
           setPaused(true);
@@ -487,6 +518,8 @@ export function ChatScreen({
         role: "user",
         content: draft.trim(),
         language,
+        submissionId: submissionId(crop),
+        awaitingPhoto: Boolean(photo),
       });
       if ("policy" in result) {
         // Keep the draft and photo while they read and accept.
@@ -515,7 +548,8 @@ export function ChatScreen({
       // Upload image if present. The upload and its binding to the message
       // happen server-side; the caller never supplies Cloudinary IDs directly.
       let imageId: number | null = null;
-      if (photo) {
+      // False when an earlier press already delivered the photo.
+      if (photo && userMessage.awaitingPhoto) {
         setProgress("uploading");
         const formData = new FormData();
         formData.append("file", photo);
@@ -524,30 +558,23 @@ export function ChatScreen({
         const uploadResult = await uploadCropImage(formData, userMessage.id)
           .catch(() => ({error: t("errorSendFailed", language)}));
         if ("error" in uploadResult) {
-          // Roll back the message saved before the upload so a retry does not
-          // leave a duplicate text-only message behind. Keep the draft and photo
-          // so the user can retry the attachment.
-          try {
-            const rollback = await deleteMessage({
-              messageId: userMessage.id,
-              conversationId: convId,
-            });
-            if (rollback.removedConversation) {
-              setCurrentConversationId(null);
-              setActiveConversation(null);
-              setConversations((rows) => rows.filter((row) => row.id !== convId));
-              window.history.replaceState(null, "", "/chat");
-            }
-          } catch {
-            // Ignore rollback failures; the upload error is the primary signal.
+          // Take the question back, so nothing is answered without its photo.
+          // If that fails too, the draft stays here and Send picks up this one.
+          const undo = await deleteMessage({ messageId: userMessage.id, conversationId: convId }).catch(() => null);
+          if (undo?.removedConversation) {
+            setCurrentConversationId(null);
+            setActiveConversation(null);
+            setConversations((rows) => rows.filter((row) => row.id !== convId));
+            window.history.replaceState(null, "", "/chat");
           }
-          setError(
-            "unreadable" in uploadResult ? t("photoPrepareFailed", language)
-              : safeErrorMessage(uploadResult.error, t("errorInvalidImage", language))
-          );
-          // Do not assess a photo message without its photo — a photo-only
-          // message would otherwise be assessed against empty evidence.
-          return;
+          // Not removed means the photo did arrive and only the reply was lost.
+          if (!undo || undo.success) {
+            setError(
+              "unreadable" in uploadResult ? t("photoPrepareFailed", language)
+                : safeErrorMessage(uploadResult.error, t("errorInvalidImage", language))
+            );
+            return;
+          }
         } else {
           imageId = uploadResult.imageId;
         }
@@ -565,7 +592,8 @@ export function ChatScreen({
         images: imageId ? [{ id: imageId }] : [],
       };
 
-      setMessages((prev) => [...prev, newMessage]);
+      submission.current = null;
+      setMessages((prev) => [...prev.filter((m) => m.id !== newMessage.id), newMessage]);
       setDraft("");
       setUploadingFile(null);
       setUploadPreview(null);
@@ -601,11 +629,44 @@ export function ChatScreen({
       if (saved) setMessages(saved.messages as Message[]);
       if (!result.queued) await loadConversations();
     } catch {
+      // The reply was lost, but the question is saved and queued. Keep checking.
       setMessages(prev => prev.map(m => m.id === messageId
-        ? {...m, jobStatus: "failed"} : m));
+        ? {...m, jobStatus: "queued"} : m));
     } finally {
       setSending(false);
       setProgress("");
+    }
+  }
+
+  /** The photo never arrived. Go on without it, or take the question back. */
+  async function resolvePhoto(message: Message, keep: boolean) {
+    setSending(true);
+    setError(null);
+    const target = { messageId: message.id, conversationId: message.conversationId };
+    try {
+      if (guest) {
+        await (keep ? guestWithoutPhoto() : guestStartAgain());
+        router.refresh();
+      } else if (keep) {
+        await sendWithoutPhoto(target);
+        await assessMessage(target.conversationId, target.messageId);
+      } else {
+        const { success, removedConversation } = await deleteMessage(target);
+        if (success) {
+          setMessages((prev) => prev.filter((m) => m.id !== message.id));
+          setDraft((current) => current || message.content);
+        }
+        if (removedConversation) {
+          setCurrentConversationId(null);
+          setActiveConversation(null);
+          window.history.replaceState(null, "", "/chat");
+          await loadConversations();
+        }
+      }
+    } catch {
+      setError(t("errorSendFailed", language));
+    } finally {
+      setSending(false);
     }
   }
 
@@ -773,6 +834,8 @@ export function ChatScreen({
                 <p>{t(message.jobStatus === "queued" ? (message.retry?.nextTryAt ? "queuedUntil" : "queuedWaiting") :
                   message.jobStatus === "cooldown" ? "retryLater" :
                   message.jobStatus === "running" ? "analyzing" :
+                  message.jobStatus === "uploading" ? "uploading" :
+                  message.jobStatus === "photo" ? "photoMissing" :
                   message.jobStatus === "policy" ? "policyNeeded" :
                   message.jobStatus === "limited" ? "limitReached" : guest ? "guestFailed" :
                   message.retry?.canTryNow === false && !paused ? "noMoreTries" : "errorAssessmentFailed", language)
@@ -780,7 +843,15 @@ export function ChatScreen({
                 {guest && message.jobStatus === "queued" && guestClosesAt && (
                   <p className="mt-2">{t("guestOpenUntil", language).replace("{time}", lagosTime(guestClosesAt, t("tomorrow", language)))}</p>
                 )}
-                {(guest ? message.jobStatus === "queued" && message.retry?.canTryNow : message.jobStatus !== "running" && message.retry?.canTryNow !== false) && (
+                {message.jobStatus === "photo" && (
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    {[...(message.content.trim() ? [true] : []), false].map((keep) => (
+                      <Button key={String(keep)} size="sm" variant="secondary" className="min-h-11" disabled={!hydrated || sending}
+                        onClick={() => resolvePhoto(message, keep)}>{t(keep ? "sendWithoutPhoto" : "startAgain", language)}</Button>
+                    ))}
+                  </div>
+                )}
+                {!["photo", "uploading"].includes(message.jobStatus) && (guest ? message.jobStatus === "queued" && message.retry?.canTryNow : message.jobStatus !== "running" && message.retry?.canTryNow !== false) && (
                   <Button size="sm" variant="secondary" className="mt-2"
                     onClick={() => guest ? retryAsGuest() : assessMessage(message.conversationId, message.id)}
                     disabled={!hydrated || sending}>

@@ -3,30 +3,48 @@
 import { redirect, RedirectType } from "next/navigation";
 import { randomBytes } from "node:crypto";
 import { cookies, headers } from "next/headers";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { auth } from "@/lib/auth";
-import { db, conversations } from "@/lib/data/dal";
-import { assessmentUsage, guestPrompts } from "@/lib/data/dal/schema";
+import { db, messages } from "@/lib/data/dal";
+import { guestPrompts } from "@/lib/data/dal/schema";
 import { createMessageSchema } from "@/lib/data/validation/chat";
 import { guestIp } from "@/lib/guest-ip";
 import { guestCookie, guestOwner, guestReceipt } from "@/lib/data/guest";
-import { savePrompt } from "@/lib/data/prompt";
+import { continueWithoutPhoto, removeUnsent, savePrompt } from "@/lib/data/prompt";
 import { answersPaused } from "@/lib/data/answer-pause";
 import { storePhoto } from "@/lib/data/store-photo";
 import { GUEST_ACCESS_HOURS } from "@/lib/jobs";
 import { executeAssessment, retryNow } from "@/lib/assessment-service";
 
+const receiptPattern = /^[a-f0-9]{64}$/;
+
+/**
+ * Give this browser its private receipt before it sends anything. If the reply
+ * to the question is then lost, the browser can still open its own chat.
+ */
+export async function prepareGuest() {
+  const jar = await cookies();
+  // Keep one that is already here. Another tab may be using it right now.
+  const held = jar.get(guestCookie)?.value;
+  jar.set(guestCookie, held && receiptPattern.test(held) ? held : randomBytes(32).toString("hex"), {
+    httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production",
+    path: "/", maxAge: GUEST_ACCESS_HOURS * 60 * 60,
+  });
+}
+
 export async function askGuest(form: FormData) {
   const request = await headers();
-  if (await auth.api.getSession({ headers: request }) || await guestReceipt()) {
-    return "used";
-  }
+  if (await auth.api.getSession({ headers: request })) return "used";
+  // Already saved by an earlier press of Send.
+  if (await guestReceipt()) return "saved";
+  const token = (await cookies()).get(guestCookie)?.value;
+  if (!token || !receiptPattern.test(token)) return "unavailable";
   const ip = guestIp(request);
   if (!ip) return "unavailable";
   const file = form.get("file");
   const input = createMessageSchema.safeParse({
     conversationId: null, role: "user", content: form.get("content"),
-    language: form.get("language"), crop: form.get("crop"),
+    language: form.get("language"), crop: form.get("crop"), awaitingPhoto: Boolean(file),
   });
   if (!input.success || (!input.data.content.trim() && !file)) return "invalid";
   if (file !== null && (!(file instanceof File) || !file.size || file.size > 10 * 1024 * 1024)) {
@@ -36,7 +54,6 @@ export async function askGuest(form: FormData) {
   // Before the reservation, so a pause never uses up the one guest question.
   if (await answersPaused()) return "paused";
 
-  const token = randomBytes(32).toString("hex");
   const userId = guestOwner(token);
   // The unique IP reservation, prompt and usage slot commit together. A
   // competing tab cannot reach storage or the model even with a stale UI.
@@ -57,19 +74,11 @@ export async function askGuest(form: FormData) {
     const photo = await storePhoto(file, conversationId, messageId);
     if ("error" in photo) {
       // A failed upload never reached the provider. Release only our own slot.
-      await db.transaction(async tx => {
-        await tx.delete(guestPrompts).where(eq(guestPrompts.messageId, messageId));
-        await tx.delete(assessmentUsage).where(eq(assessmentUsage.messageId, messageId));
-        await tx.delete(conversations).where(eq(conversations.id, conversationId));
-      });
+      await releaseGuest(userId, conversationId, messageId);
       return "photo";
     }
   }
 
-  (await cookies()).set(guestCookie, token, {
-    httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production",
-    path: "/", maxAge: GUEST_ACCESS_HOURS * 60 * 60,
-  });
   // Use the same safeguards, guidance, media, review and retry queue as a farmer.
   try {
     await executeAssessment({ userId, conversationId, messageId, language: input.data.language });
@@ -85,4 +94,35 @@ export async function retryGuest(): Promise<"done" | "failed" | "wait"> {
   if (!receipt) return "done";
   const outcome = await retryNow(receipt.id);
   return outcome === "succeeded" || outcome === "paused" ? "done" : outcome === "busy" ? "wait" : "failed";
+}
+
+async function releaseGuest(owner: string, conversationId: number, messageId: number) {
+  await db.transaction(async (tx) => {
+    // Before the message goes, because removing it clears this link.
+    await tx.delete(guestPrompts).where(eq(guestPrompts.messageId, messageId));
+    const { success } = await removeUnsent(tx, owner, conversationId, messageId);
+    if (!success) tx.rollback();
+  });
+}
+
+/** This browser's own question whose photo did not arrive, if there is one. */
+async function unsentGuest() {
+  const receipt = await guestReceipt();
+  if (!receipt) return null;
+  const [message] = await db.select({ id: messages.id }).from(messages)
+    .where(and(eq(messages.conversationId, receipt.id), eq(messages.awaitingPhoto, true)));
+  return message ? { ...receipt, messageId: message.id } : null;
+}
+
+export async function guestWithoutPhoto() {
+  const unsent = await unsentGuest();
+  if (unsent && await db.transaction((tx) => continueWithoutPhoto(tx, unsent.owner, unsent.id, unsent.messageId))) {
+    await retryNow(unsent.id);
+  }
+}
+
+/** Nothing was sent to the AI, so the guest gets their one question back. */
+export async function guestStartAgain() {
+  const unsent = await unsentGuest();
+  if (unsent) await releaseGuest(unsent.owner, unsent.id, unsent.messageId);
 }

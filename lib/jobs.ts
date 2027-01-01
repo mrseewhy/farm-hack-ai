@@ -20,6 +20,9 @@ export const CONFIG_WAIT_HOURS = 24;
 /** Retries a farmer or guest may use by pressing Retry. The rest are kept for the worker. */
 export const MANUAL_ATTEMPTS = 3;
 
+/** The browser asks first. After this the worker may take a question it left behind. */
+export const HANDOVER_MINUTES = 3;
+
 /** Jobs one worker run may take, and how many it works on at a time. */
 export const RETRY_BATCH = 10;
 export const RETRY_LANES = 3;

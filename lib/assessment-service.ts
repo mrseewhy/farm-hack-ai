@@ -272,6 +272,7 @@ export async function executeAssessment(
       role: messages.role,
       language: messages.language,
       crop: messages.crop,
+      awaitingPhoto: messages.awaitingPhoto,
     })
     .from(messages)
     .where(eq(messages.id, input.messageId))
@@ -296,6 +297,8 @@ export async function executeAssessment(
   }
 
   input = { ...input, language: message[0].language };
+  // Never answer a photo question without the photo.
+  if (message[0].awaitingPhoto) throw new UsageUnavailable("photo");
 
   // Do not reassess a message that already has an assessment.
   const existing = await resolveExistingAssessment(

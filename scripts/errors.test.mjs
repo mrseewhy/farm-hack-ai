@@ -104,3 +104,9 @@ test("isUnsafeErrorMessage treats long strings as internal", () => {
   assert.equal(isUnsafeErrorMessage("All good."), false);
   assert.equal(isUnsafeErrorMessage("a".repeat(301)), true);
 });
+
+test("a dropped connection never shows the browser's own words", () => {
+  for (const message of ["Failed to fetch", "Load failed", "NetworkError when attempting to fetch resource."]) {
+    assert.equal(safeErrorMessage(new TypeError(message), "Could not send"), "Could not send");
+  }
+});

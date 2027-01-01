@@ -37,6 +37,8 @@ export async function loadConversation(ownerId: string, conversationId: number) 
       )`,
       jobStatus: sql<string | null>`case
         when messages.role <> 'user' then null
+        when messages.awaiting_photo and messages.created_at > now() - interval '2 minutes' then 'uploading'
+        when messages.awaiting_photo then 'photo'
         when exists (select 1 from assessments where message_id = messages.id) then 'succeeded'
         when exists (select 1 from assessment_usage u where u.message_id = messages.id and u.lease_until >= now()) then 'running'
         else coalesce(assessment_jobs.status, 'failed') end`,

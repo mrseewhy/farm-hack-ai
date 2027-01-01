@@ -33,6 +33,10 @@ export const createMessageSchema = z.object({
   // message server-side when the photo is uploaded via uploadCropImage.
   content: z.string().max(10000).default(""),
   language: z.enum(["English", "Yoruba", "Hausa", "Igbo"]).default("English"),
+  // One per press of Send. See messages.submission_id.
+  submissionId: z.string().uuid().optional(),
+  // A photo will follow. The question waits for it.
+  awaitingPhoto: z.boolean().default(false),
   // Message status is server-owned: every persisted message is "sent".
 });
 

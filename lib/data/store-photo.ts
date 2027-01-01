@@ -1,5 +1,7 @@
 import { recordActivity } from "@/lib/data/activity";
-import { db, messageImages } from "@/lib/data/dal";
+import { db, messageImages, messages } from "@/lib/data/dal";
+import { lockChat, queueQuestion } from "@/lib/data/prompt";
+import { and, eq } from "drizzle-orm";
 import { UnreadablePhotoError } from "@/lib/clean-photo";
 import { deleteStoredImage, storeCropImage } from "@/lib/media";
 
@@ -22,11 +24,17 @@ export async function storePhoto(file: File, conversationId: number, messageId: 
     let imageId: number | null = null;
     try {
       imageId = await db.transaction(async tx => {
+        await lockChat(tx, conversationId);
+        // One photo for each question. The question becomes ready in the same step.
+        const [ready] = await tx.update(messages).set({ awaitingPhoto: false })
+          .where(and(eq(messages.id, messageId), eq(messages.awaitingPhoto, true))).returning({ id: messages.id });
+        if (!ready) throw new Error("This question is not waiting for a photo");
         const [image] = await tx.insert(messageImages).values({
           messageId,
           cloudinaryPublicId: publicId,
         }).returning();
         if (owner) await recordActivity(tx, owner, "photo", conversationId);
+        await queueQuestion(tx, messageId);
         return image.id;
       });
     } catch (insertError) {

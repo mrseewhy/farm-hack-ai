@@ -51,6 +51,8 @@ const UNSAFE_MESSAGE_PATTERNS: RegExp[] = [
   // Next.js generic server failure copy; never useful to a farmer.
   /server components render/i,
   /omitted in production/i,
+  // A browser's own words for a dropped connection (Chrome, Safari, Firefox).
+  /failed to fetch|load failed|networkerror/i,
 ];
 
 /** True when a value parses as a JSON object or array, i.e. a raw dump. */

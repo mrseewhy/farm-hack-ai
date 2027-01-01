@@ -3,6 +3,7 @@ export {
   getConversation,
   createMessage,
   deleteMessage,
+  sendWithoutPhoto,
   deleteConversation,
   runAssessment,
 } from "./chat";
