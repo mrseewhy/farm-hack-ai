@@ -215,6 +215,10 @@ export const questionMetrics = pgTable("question_metrics", {
   // From pressing Send to the answer on screen, measured by the browser. Null
   // when nobody was still looking at the page.
   visibleMs: integer("visible_ms"),
+  // On a person's first question only: when they asked another, and when they
+  // first asked one at least a day later.
+  nextAt: timestamp("next_at", { withTimezone: true }),
+  returnedAt: timestamp("returned_at", { withTimezone: true }),
   // Copies of the person's choices, so that totals outlive the chat. Null means
   // they did not say, which is counted and never read as good news.
   helpful: text("helpful"),
@@ -223,6 +227,25 @@ export const questionMetrics = pgTable("question_metrics", {
   visit: text("visit"),
 }, (table) => [
   index("question_metrics_asked_idx").on(table.askedAt),
+]);
+
+/**
+ * What the service really cost, from bills and timesheets, in naira. Model costs
+ * in ai_events are estimates in dollars and are never added to these.
+ */
+export const serviceCosts = pgTable("service_costs", {
+  id: serial("id").primaryKey(),
+  day: date("day").notNull(),
+  kind: text("kind").notNull(), // see COST_KINDS in lib/results.ts
+  naira: integer("naira").notNull(),
+  // Staff time, when this is for reviewing or answering.
+  minutes: integer("minutes"),
+  note: text("note").notNull().default(""),
+  addedBy: text("added_by").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+}, (table) => [
+  index("service_costs_day_idx").on(table.day),
+  check("service_costs_amount_check", sql`${table.naira} >= 0 and (${table.minutes} is null or ${table.minutes} >= 0)`),
 ]);
 
 /** The latest run of each scheduled job. A late one means the schedule is being missed. */
@@ -793,6 +816,7 @@ export const tables = {
   errorEvents,
   operationalAlerts,
   questionMetrics,
+  serviceCosts,
   scheduledRuns,
   serviceOperators,
   retentionRuns,

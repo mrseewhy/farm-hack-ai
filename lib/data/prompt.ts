@@ -106,6 +106,10 @@ export async function savePrompt(tx: Transaction, userId: string, input: CreateM
     conversationId: conversation.id, role: "user", status: "sent", content, language, crop, submissionId, awaitingPhoto,
   }).returning();
   await tx.insert(assessmentUsage).values({ userId, messageId: message.id });
+  // Mark the person's first question, so that coming back can be counted without keeping who they are.
+  await tx.execute(sql`update question_metrics q set next_at = coalesce(next_at, now()),
+      returned_at = case when returned_at is null and asked_at < now() - interval '1 day' then now() else returned_at end
+    from messages m join conversations c on c.id = m.conversation_id where q.first and q.message_id = m.id and c.user_id = ${userId}`);
   const guest = userId.startsWith("guest:");
   await tx.execute(sql`insert into question_metrics (message_id, channel, language, first) values (${message.id}, ${guest ? "guest" : "account"}, ${language},
     not exists (select 1 from messages m join conversations c on c.id = m.conversation_id where c.user_id = ${userId} and m.role = 'user' and m.id <> ${message.id}))`);

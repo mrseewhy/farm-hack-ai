@@ -116,6 +116,7 @@ erDiagram
 - `service_operators` — who gets service alerts, and the backup.
 - `question_metrics` — one row per question: channel, language, time of each step. Its link to the message is cleared when the chat is deleted.
 - `retention_runs` — audit trail for scheduled deletion.
+- `service_costs` — real spending in naira, entered by an administrator on the Results page. Estimated AI cost is kept apart.
 - `deletion_log` — deletions people asked for, kept for 35 days so they can be repeated after a backup is restored ([guide](data-recovery.md)).
 - `user_consents` — consent records with policy version and source. `data_processing` is the privacy policy. `pilot`, `research` and `follow_up` are optional choices. A decision adds a row, and withdrawing fills in `revoked_at`.
 - `guidance_reviews` — an assigned expert's decision on one guidance revision, with their name, role, notes and time.

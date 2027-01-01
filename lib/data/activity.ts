@@ -6,7 +6,7 @@ export const categories = {
   people: ["invite_farmer", "invite_staff", "cancel_invite", "create_farmer", "edit_farmer", "ban_farmer", "unban_farmer", "delete_farmer", "create_staff", "edit_staff", "ban_staff", "unban_staff", "delete_staff", "recover_staff"],
   chat: ["question", "photo", "feedback", "report_answer", "contact_agreed", "contact_stopped", "chat_removed", "guest_saved"],
   enquiries: ["enquiry_sent", "enquiry_status", "delete_enquiry"],
-  reviews: ["view_report", "view_photo", "pause_answers", "resume_answers", "set_operators", "record_safety_review", "assign_review", "update_case", "delete_guest_chat"],
+  reviews: ["view_report", "view_photo", "pause_answers", "resume_answers", "set_operators", "add_cost", "delete_cost", "record_safety_review", "assign_review", "update_case", "delete_guest_chat"],
   guidance: ["create_guidance", "update_guidance", "submit_guidance_for_review", "publish_guidance", "retire_guidance", "assign_guidance_review", "review_guidance"],
 } as const;
 /** Codes whose target is an answer, or a chat. Staff see these as the chat's reference. */

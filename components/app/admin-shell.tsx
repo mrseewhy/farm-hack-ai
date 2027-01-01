@@ -3,7 +3,7 @@
 import { useLayoutEffect, useState, useSyncExternalStore } from "react";
 import Link, { useLinkStatus } from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { LoaderCircle, History, UsersRound, ShieldCheck, Activity, BookOpen, ClipboardCheck, LayoutDashboard, Mail, LogOut, PanelLeft, Settings } from "lucide-react";
+import { ChartNoAxesColumn, LoaderCircle, History, UsersRound, ShieldCheck, Activity, BookOpen, ClipboardCheck, LayoutDashboard, Mail, LogOut, PanelLeft, Settings } from "lucide-react";
 import { authClient } from "@/lib/auth-client";
 import { useHydrated } from "@/lib/use-hydrated";
 import { isReviewer } from "@/lib/roles";
@@ -21,6 +21,7 @@ const links = [
   { label: "Enquiries", href: "/admin/enquiries", icon: Mail },
   { label: "Review queue", href: "/admin/dashboard#review-queue", icon: ClipboardCheck },
   { label: "Crop guidance", href: "/admin/guidance", icon: BookOpen },
+  { label: "Results", href: "/admin/results", icon: ChartNoAxesColumn },
   { label: "AI health", href: "/admin/dashboard#ai-health", icon: Activity },
 ];
 
