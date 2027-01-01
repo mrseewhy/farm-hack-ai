@@ -1,5 +1,6 @@
 import { auth } from "@/lib/auth";
 import { guestReceipt } from "@/lib/data/guest";
+import { photoNumber } from "@/lib/data/public-chat";
 import { findPhoto } from "@/lib/data/photo-access";
 import { readStoredPhoto } from "@/lib/media";
 
@@ -19,13 +20,14 @@ export async function GET(request: Request, { params }: RouteContext<"/api/photo
   const { id } = await params;
   // The same reply whether the photo is missing or belongs to someone else.
   const missing = () => new Response(null, { status: 404, headers: { ...headers, "Cache-Control": "no-store" } });
-  if (!/^[1-9]\d{0,8}$/.test(id)) return missing();
+  const photoId = await photoNumber(id);
+  if (!photoId) return missing();
 
   const session = await auth.api.getSession({ headers: request.headers });
-  const photo = await findPhoto({ user: session?.user, guest: session ? null : await guestReceipt() }, Number(id));
+  const photo = await findPhoto({ user: session?.user, guest: session ? null : await guestReceipt() }, photoId);
   if (!photo) return missing();
 
-  // A stored photo never changes, so its number is enough to recognise it.
+  // A stored photo never changes, so its id is enough to recognise it.
   const etag = `"photo-${id}"`;
   if (request.headers.get("if-none-match") === etag) return new Response(null, { status: 304, headers: { ...headers, ETag: etag } });
   try {

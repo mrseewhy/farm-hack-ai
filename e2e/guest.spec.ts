@@ -1,6 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { Pool } from "pg";
-import { expectCleanPhoto, taggedPhoto, answerCrop, sendSymptom, signUp, signUpAdmin, uniqueAdminEmail, uniqueEmail, networkKey, testIp } from "./helpers";
+import { expectCleanPhoto, taggedPhoto, answerCrop, sendSymptom, signUp, signUpAdmin, uniqueAdminEmail, uniqueEmail, networkKey, testIp, reference, publicId } from "./helpers";
 
 const local = ["localhost", "127.0.0.1", "[::1]"];
 test.skip(
@@ -49,7 +49,7 @@ test("signup automatically reopens the same private guest question and photo", a
   );
   expect(saved.rows[0].content).toBe(question);
   const id = saved.rows[0].conversation_id;
-  const photos = await db.query("select i.id, i.secure_url from message_images i join messages m on m.id=i.message_id where m.conversation_id=$1", [id]);
+  const photos = await db.query("select i.public_id as id, i.secure_url from message_images i join messages m on m.id=i.message_id where m.conversation_id=$1", [id]);
   expect(photos.rows[0].secure_url).toBeNull();
   const photo = `/api/photos/${photos.rows[0].id}`;
   await expectCleanPhoto(page, photo);
@@ -81,7 +81,7 @@ test("signup automatically reopens the same private guest question and photo", a
   await page.getByLabel(/^password$/i).fill("Vunata-e2e-2026");
   await page.getByRole("checkbox").check();
   await page.getByRole("button", { name: "Create account" }).click();
-  await expect(page).toHaveURL(new RegExp(`/chat/${id}$`));
+  await expect(page).toHaveURL(new RegExp(`/chat/${await publicId("conversations", id)}$`));
   await expect(page.getByRole("main").getByText(question)).toBeVisible();
   await expect(page.getByText(/test crop photo was attached/i)).toBeVisible();
   expect((await page.context().cookies()).some(c => c.name === "farmhack-guest")).toBe(false);
@@ -225,7 +225,7 @@ test("a returning farmer can sign in after one guest question and keep the reply
   await page.getByLabel(/email address/i).fill(email);
   await page.getByLabel(/^password$/i).fill(password);
   await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page).toHaveURL(/\/chat\/\d+$/);
+  await expect(page).toHaveURL(/\/chat\/[0-9a-f-]{36}$/);
   await expect(page.getByRole("main").getByText("My pepper leaves turned yellow.", { exact: true })).toBeVisible();
   await expect(page.locator("textarea")).toHaveValue(followUp);
   await expect(page.getByText(/observed signs/i)).toHaveCount(1);
@@ -277,7 +277,7 @@ test("a returning farmer opens saved chats, and the guest chat here stays where 
   await main.getByRole("link", { name: "Sign in", exact: true }).click();
   await expect(page).toHaveURL("/login?from=chat");
   await signIn();
-  await expect(page).toHaveURL(/\/chat\/\d+$/);
+  await expect(page).toHaveURL(/\/chat\/[0-9a-f-]{36}$/);
   await expect(main.getByText("Is my tomato thirsty?", { exact: true })).toBeVisible();
   expect(await receipt()).toBeFalsy();
   // Once signed in, the menu on public pages goes straight to the chats.
@@ -390,7 +390,7 @@ test("a guest's language survives a reload, and a saved chat or account keeps it
   await page.locator("#email").fill(email);
   await page.locator("#password").fill(password);
   await page.locator('button[type="submit"]').click();
-  await expect(page).toHaveURL(/\/chat\/\d+$/);
+  await expect(page).toHaveURL(/\/chat\/[0-9a-f-]{36}$/);
   await lang(page, "yo");
   await expect(chooser(page)).toHaveValue("Yoruba");
   await page.reload();
@@ -457,9 +457,9 @@ test("two phones on one connection each get a question, and deleting does what i
   expect(await second.content()).not.toContain("Spots on the lower leaves");
 
   await page.getByText("Sharing this phone?").click();
-  await expect(page.getByText(`Chat number ${id}.`)).toBeVisible();
+  await expect(page.getByText(`Chat number ${await reference(id)}.`)).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
-  const { rows: [{ photo, file }] } = await db.query("select i.id photo, i.cloudinary_public_id file from message_images i join messages m on m.id = i.message_id where m.conversation_id = $1", [id]);
+  const { rows: [{ photo, file }] } = await db.query("select i.public_id photo, i.cloudinary_public_id file from message_images i join messages m on m.id = i.message_id where m.conversation_id = $1", [id]);
   expect((await page.request.get(`/api/photos/${photo}`)).status()).toBe(200);
 
   // Saying no changes nothing. Saying yes removes the words, photo and answer.
@@ -515,7 +515,9 @@ test("closing a guest chat hides it here, and an administrator can delete it on 
   const admin = await (await browser.newContext()).newPage();
   await signUpAdmin(admin, { email: uniqueAdminEmail() });
   admin.on("dialog", (dialog) => dialog.accept());
-  const open = async () => { await admin.goto(`/admin/review/${id}`); await admin.getByText("Delete this guest chat").click(); };
+  // The guest reads out the number from their chat. Spaces and small letters are fine.
+  const code = (await reference(id)).toLowerCase().replace("-", "%20");
+  const open = async () => { await admin.goto(`/admin/review/${code}`); await admin.getByText("Delete this guest chat").click(); };
   // A reported answer cannot be made to disappear.
   const { rows: [{ answer }] } = await db.query("select id answer from assessments where conversation_id = $1", [id]);
   await db.query("insert into answer_reports (assessment_id, source, reason) values ($1, 'report', 'harmful')", [answer]);
@@ -533,7 +535,7 @@ test("closing a guest chat hides it here, and an administrator can delete it on 
   await expect(admin).toHaveURL("/admin/dashboard");
   expect(await exists(id)).toBe(false);
   await admin.goto("/admin/activity?view=mine");
-  await expect(admin.locator("main li").filter({ hasText: "Deleted a guest chat" })).toContainText(`#${id}`);
+  await expect(admin.locator("main li").filter({ hasText: "Deleted a guest chat" })).toContainText("Deleted chat");
 
   // A farmer's own chat never offers this.
   const farmer = await (await browser.newContext()).newPage();

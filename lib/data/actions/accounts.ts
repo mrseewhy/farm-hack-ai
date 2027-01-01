@@ -1,11 +1,13 @@
 "use server";
 
 import { headers } from "next/headers";
+import { after } from "next/server";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { auth } from "@/lib/auth";
 import { isTeam, staffReady } from "@/lib/roles";
-import { deleteStoredImage } from "@/lib/media";
+import { removeAccount } from "@/lib/data/delete-account";
+import { clearPhotos } from "@/lib/data/photo-deletion";
 import { db } from "@/lib/data/dal";
 import { activityEvents } from "@/lib/data/dal/schema";
 import { createInvitation, createRecovery, renewInvitation } from "@/lib/data/invitations";
@@ -43,7 +45,7 @@ export async function manageAccount(form: FormData): Promise<Result> {
   if (action !== "invite" && (!id || id === session.user.id || !version)) return denied;
 
   try {
-    return await db.transaction(async (tx): Promise<Result> => {
+    const result = await db.transaction(async (tx): Promise<Result> => {
       // Serialize staff changes. Re-read both roles under lock so a stale
       // browser or a forged directory cannot turn farmer access into staff access.
       if (staff) await tx.execute(sql`select pg_advisory_xact_lock(832005110)`);
@@ -95,16 +97,7 @@ export async function manageAccount(form: FormData): Promise<Result> {
           invitation = {token, code};
         } else if (action === "delete") {
           if (confirmation !== member.email) return {error:"Enter the account email to confirm deletion."};
-          const photos = await tx.execute<{publicId:string}>(sql`
-            SELECT i.cloudinary_public_id AS "publicId" FROM message_images i
-            JOIN messages m ON m.id=i.message_id JOIN conversations c ON c.id=m.conversation_id
-            WHERE c.user_id=${target} FOR UPDATE OF c,m,i
-          `);
-          for (const image of photos.rows) await deleteStoredImage(image.publicId);
-          await tx.execute(sql`DELETE FROM conversations WHERE user_id=${target}`);
-          await tx.execute(sql`DELETE FROM assessment_usage WHERE user_id=${target}`);
-          await tx.execute(sql`DELETE FROM user_consents WHERE user_id=${target}`);
-          await tx.execute(sql`DELETE FROM "user" WHERE id=${target}`);
+          await removeAccount(tx, target);
         } else return denied;
         if (action !== "recover" && (action !== "edit" || values?.email !== member.email || values?.role !== member.role)) {
           await tx.execute(sql`DELETE FROM "session" WHERE "userId"=${target}`);
@@ -119,6 +112,9 @@ export async function manageAccount(form: FormData): Promise<Result> {
       });
       return {success:true,invitation};
     });
+    // Storage is slow, so it is never called while the account is locked. The hourly job takes what is left.
+    if (action === "delete" && "success" in result) after(() => clearPhotos().catch(() => {}));
+    return result;
   } catch (error) {
     // Never log a query or its parameters here. It may include an invitation secret.
     const cause = error instanceof Error ? error.cause : null;

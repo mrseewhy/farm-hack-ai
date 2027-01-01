@@ -3,7 +3,8 @@ import {
   ArrowLeft, BookOpen, CheckCheck, ChevronRight, History, Inbox,
   MessagesSquare, Search, ShieldCheck, SlidersHorizontal, UserRound, X,
 } from "lucide-react";
-import { categories, categoryFor } from "@/lib/data/activity";
+import { aboutAnswer, aboutChat, categories, categoryFor } from "@/lib/data/activity";
+import { chatReference } from "@/lib/public-id";
 import type { activityFeed } from "@/lib/data/activity-feed";
 import { t } from "@/lib/i18n";
 import { AdminShell } from "./admin-shell";
@@ -11,10 +12,8 @@ import { AdminShell } from "./admin-shell";
 const icons = { people: UserRound, account: UserRound, chat: MessagesSquare, enquiries: Inbox, reviews: ShieldCheck, guidance: BookOpen };
 const control = "min-h-11 min-w-0 w-full rounded-xl border bg-background px-3 text-base sm:text-sm focus-visible:outline-2 focus-visible:outline-primary";
 const link = "inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-primary hover:underline";
-const references: Record<string, string> = {
-  question: "Question", photo: "Chat", chat_removed: "Chat", guest_saved: "Chat", feedback: "Chat",
-  view_report: "Chat", view_photo: "Chat", delete_guest_chat: "Chat", record_safety_review: "Assessment", enquiry_status: "Enquiry", enquiry_sent: "Enquiry",
-};
+const references: Record<string, string> = { enquiry_status: "Enquiry", enquiry_sent: "Enquiry" };
+const chats: readonly string[] = ["question", ...aboutAnswer, ...aboutChat];
 
 export function ActivityLog({ feed }: { feed: Awaited<ReturnType<typeof activityFeed>> }) {
   const { staff, admin, platform, page, rows, days, query, category, actor } = feed;
@@ -108,7 +107,9 @@ export function ActivityLog({ feed }: { feed: Awaited<ReturnType<typeof activity
                       </Link>
                     ) : <p className="text-sm text-muted-foreground">Former account</p>)}
                     {row.subject && <p className="mt-1 text-sm text-muted-foreground">Affected account · {row.subject}</p>}
-                    {staff && row.targetId && ref && <p className="mt-1 text-xs text-muted-foreground">{ref} #{row.targetId}</p>}
+                    {staff && row.targetId && (ref || chats.includes(row.action)) && <p className="mt-1 text-xs text-muted-foreground">
+                      {ref ? `${ref} #${row.targetId}` : row.chat ? `Chat ${chatReference(row.chat)}` : "Deleted chat"}
+                    </p>}
                   </div>
                   <time dateTime={row.at.toISOString()} className="shrink-0 text-sm whitespace-nowrap text-muted-foreground tabular-nums">
                     {time.format(row.at)} WAT

@@ -29,6 +29,7 @@ import {
   safeJobError,
 } from "../lib/jobs.ts";
 import { lagosTime } from "../lib/clock.ts";
+import { chatReference, isPublicId, readReference } from "../lib/public-id.ts";
 import {
   ALERT_COOLDOWN_MINUTES,
   buildAlertWebhookPayload,
@@ -345,4 +346,30 @@ test("overdue reviews raise one alert, critical only when an urgent case is late
   assert.deepEqual(alert(0, 0), []);
   assert.deepEqual(alert(2, 0), [["reviews_overdue", "warning"]]);
   assert.deepEqual(alert(2, 1), [["reviews_overdue", "critical"]]);
+});
+
+test("alerts: a cleanup that failed, stopped or never came is reported, and so are stuck photo files", () => {
+  const quiet = { windowMinutes: 60, totalAssessments: 0, errors: 0, quotaFailures: 0, p95LatencyMs: 0, degradedRate: 0, errorEvents: 0, queuedJobs: 0, deadJobs: 0 };
+  const keys = (extra) => evaluateAlerts({ ...quiet, ...extra }).map(({ key }) => key);
+  const cleanup = (status, hours, chats = 0) => keys({ cleanup: { status, hours, chats } });
+  assert.deepEqual(keys({}), []);
+  assert.deepEqual(keys({ cleanup: null, photosWaiting: { count: 0, hours: null } }), []);
+  assert.deepEqual(cleanup("succeeded", 1), []);
+  assert.deepEqual(cleanup("running", 0), []);
+  assert.deepEqual(cleanup("succeeded", 30), ["cleanup_failed"]);
+  assert.deepEqual(cleanup("running", 1), ["cleanup_failed"]);
+  assert.deepEqual(cleanup("failed", 1), ["cleanup_failed"]);
+  assert.deepEqual(cleanup("incomplete", 1, 4), ["cleanup_incomplete"]);
+  // One slow file is normal. A day is not.
+  assert.deepEqual(keys({ photosWaiting: { count: 1, hours: 3 } }), []);
+  assert.deepEqual(keys({ photosWaiting: { count: 1, hours: 24 } }), ["photos_not_deleted"]);
+});
+
+test("public ids: only a whole id is accepted, and a reference can be typed loosely", () => {
+  const id = "a1b2c3d4-0000-4000-8000-00000000000f";
+  assert.equal(isPublicId(id), true);
+  for (const bad of ["27", 27, "", null, undefined, id.toUpperCase(), `${id} `, `${id}x`, "a1b2c3d4", ["x"], `${id}' or 1=1`]) assert.equal(isPublicId(bad), false, String(bad));
+  assert.equal(chatReference(id), "A1B2-C3D4");
+  for (const typed of ["A1B2-C3D4", "a1b2c3d4", " a1b2 c3d4 ", "a1b2%20c3d4"]) assert.equal(readReference(typed), "a1b2c3d4");
+  for (const bad of ["27", "A1B2", "A1B2-C3DZ", id]) assert.equal(readReference(bad), null, bad);
 });

@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { Pool } from "pg";
-import { answerCrop, sendSymptom, signUp, uniqueEmail } from "./helpers";
+import { answerCrop, sendSymptom, signUp, uniqueEmail, chatNumber } from "./helpers";
 
 const db = new Pool({ connectionString: process.env.DATABASE_URL });
 test.afterAll(() => db.end());
@@ -35,7 +35,7 @@ test("a typed crop is confirmed, can change in a follow-up and can be corrected"
   await page.reload();
   await expect(page.getByRole("button", { name: "Maize", exact: true })).toBeVisible();
 
-  const id = Number(new URL(page.url()).pathname.split("/").pop());
+  const id = await chatNumber(page);
   const { rows } = await db.query("select role, crop from messages where conversation_id=$1 order by id", [id]);
   expect(rows.map(({ role, crop }) => `${role}:${crop}`)).toEqual([
     "user:tomato", "assistant:tomato", "user:pepper", "assistant:pepper", "user:maize", "assistant:maize",

@@ -143,9 +143,8 @@ export async function noteRefusal() {
 }
 
 /** Delete this browser's own guest chat. Its place stays taken, so this does not give another question. */
-export async function deleteGuest(): Promise<boolean> {
+export async function deleteGuest() {
   const receipt = await guestReceipt();
-  if (receipt && !await deleteChat(receipt.owner, receipt.id)) return false;
+  if (receipt) await deleteChat(receipt.owner, receipt.id);
   await forgetGuest(receipt?.createdAt);
-  return true;
 }

@@ -6,11 +6,13 @@ import { redirect } from "next/navigation";
 import { sql } from "drizzle-orm";
 import { auth } from "@/lib/auth";
 import { db } from "./dal";
-import { categories, type ActivityCategory } from "./activity";
+import { aboutAnswer, aboutChat, categories, type ActivityCategory } from "./activity";
 
 export type Filters = Record<string, string | string[] | undefined>;
 type Entry = {
   id: number; role: string; action: string; targetId: number | null; at: Date;
+  /** The chat this was about, for staff. Null once it is deleted. */
+  chat: string | null;
   subject: string | null; actor: string | null; name: string | null; email: string | null;
 };
 
@@ -47,7 +49,11 @@ export async function activityFeed(route: "profile" | "admin", filters: Filters)
       || right(e.subject_id, 8)) AS subject` : sql`null AS name, null AS email, null AS actor, null AS subject`;
   const join = platform ? sql`LEFT JOIN "user" u ON e.user_id = u.id LEFT JOIN "user" s ON s.id = e.subject_id` : sql``;
   const result = await db.execute<Entry>(sql`
-    SELECT e.id, e.action, e.role, e.target_id AS "targetId", e.created_at AS at, ${fields}
+    SELECT e.id, e.action, e.role, e.target_id AS "targetId", e.created_at AS at, ${fields},
+      ${staff ? sql`(select c.public_id from conversations c where c.id = case
+        when e.action = 'question' then (select m.conversation_id from messages m where m.id = e.target_id)
+        when e.action in (${sql.join(aboutAnswer.map((code) => sql`${code}`), sql`, `)}) then (select a.conversation_id from assessments a where a.id = e.target_id)
+        when e.action in (${sql.join(aboutChat.map((code) => sql`${code}`), sql`, `)}) then e.target_id end)` : sql`null`} AS chat
     FROM activity_events e ${join}
     WHERE ${sql.join(clauses, sql` AND `)}
     ORDER BY e.created_at DESC, e.id DESC LIMIT ${size + 1} OFFSET ${(page - 1) * size}

@@ -23,6 +23,8 @@ import type { AnswerDetails } from "@/lib/answer-basis";
  */
 export const conversations = pgTable("conversations", {
   id: serial("id").primaryKey(),
+  // For links and browsers. The number above never leaves the server.
+  publicId: uuid("public_id").defaultRandom().notNull().unique(),
   userId: text("user_id").notNull(),
   title: text("title").notNull().default("New conversation"),
   // The latest crop chosen in this chat. Each message keeps its own.
@@ -32,7 +34,7 @@ export const conversations = pgTable("conversations", {
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 }, (table) => [
   // The order of a farmer's chat list, so each page is read straight from the index.
-  index("conversations_history_idx").on(table.userId, table.updatedAt.desc().nullsFirst(), table.id.desc().nullsFirst()),
+  index("conversations_history_idx").on(table.userId, table.updatedAt.desc().nullsFirst(), table.publicId.desc().nullsFirst()),
   index("conversations_updated_at_idx").on(table.updatedAt),
 ]);
 
@@ -42,6 +44,8 @@ export const conversations = pgTable("conversations", {
  */
 export const messages = pgTable("messages", {
   id: serial("id").primaryKey(),
+  // For links and browsers. The number above never leaves the server.
+  publicId: uuid("public_id").defaultRandom().notNull().unique(),
   conversationId: integer("conversation_id")
     .notNull()
     .references(() => conversations.id, { onDelete: "cascade" }),
@@ -72,6 +76,8 @@ export const messages = pgTable("messages", {
  */
 export const messageImages = pgTable("message_images", {
   id: serial("id").primaryKey(),
+  // For links and browsers. The number above never leaves the server.
+  publicId: uuid("public_id").defaultRandom().notNull().unique(),
   messageId: integer("message_id")
     .notNull()
     .references(() => messages.id, { onDelete: "cascade" }),
@@ -298,6 +304,8 @@ export const userConsents = pgTable("user_consents", {
  */
 export const safetyReviews = pgTable("safety_reviews", {
   id: serial("id").primaryKey(),
+  // For links and browsers. The number above never leaves the server.
+  publicId: uuid("public_id").defaultRandom().notNull().unique(),
   assessmentId: integer("assessment_id")
     .notNull()
     .references(() => assessments.id, { onDelete: "cascade" }),
@@ -451,7 +459,10 @@ export const operationalAlerts = pgTable("operational_alerts", {
  */
 export const retentionRuns = pgTable("retention_runs", {
   id: serial("id").primaryKey(),
-  status: text("status").notNull().default("running"), // running | succeeded | failed
+  status: text("status").notNull().default("running"), // running | succeeded | incomplete | failed
+  // Old chats and photo files still there when the run ended.
+  chatsWaiting: integer("chats_waiting").notNull().default(0),
+  photosWaiting: integer("photos_waiting").notNull().default(0),
   conversationsDeleted: integer("conversations_deleted").notNull().default(0),
   imagesDeleted: integer("images_deleted").notNull().default(0),
   telemetryDeleted: integer("telemetry_deleted").notNull().default(0),
@@ -461,6 +472,20 @@ export const retentionRuns = pgTable("retention_runs", {
   createdAt: timestamp("created_at").defaultNow().notNull(),
 }, (table) => [
   index("retention_runs_created_at_idx").on(table.createdAt),
+]);
+
+/**
+ * Photo files still to be deleted from storage. The trigger in migration 0030
+ * adds one whenever a message_images row is deleted, by any route. See
+ * lib/data/photo-deletion.ts.
+ */
+export const photoDeletions = pgTable("photo_deletions", {
+  publicId: text("public_id").primaryKey(),
+  attempts: integer("attempts").notNull().default(0),
+  nextTryAt: timestamp("next_try_at", { withTimezone: true }).defaultNow().notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+}, (table) => [
+  index("photo_deletions_next_try_idx").on(table.nextTryAt),
 ]);
 
 /**
@@ -673,6 +698,7 @@ export const tables = {
   errorEvents,
   operationalAlerts,
   retentionRuns,
+  photoDeletions,
   knowledgeArticles,
   followUps,
 } as const;

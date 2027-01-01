@@ -21,6 +21,10 @@ export type AlertSnapshot = {
   deadJobs: number;
   stalledJobs?: number;
   oldestJobMinutes?: number;
+  /** The latest daily cleanup, or null before the first one. */
+  cleanup?: { status: string; hours: number; chats: number } | null;
+  /** Photo files storage has not deleted yet, and the age of the oldest. */
+  photosWaiting?: { count: number; hours: number | null };
   /** How long staff have paused AI answers, or null. */
   pausedMinutes?: number | null;
   /** Counts only. An alert never carries farmer text or staff names. */
@@ -172,6 +176,38 @@ export function evaluateAlerts(snapshot: AlertSnapshot): OperationalAlert[] {
       value: String(snapshot.pausedMinutes),
       threshold: "paused",
       message: `AI answers have been paused by staff for ${snapshot.pausedMinutes} minute(s). Farmers cannot get new answers.`,
+    });
+  }
+
+  const { cleanup, photosWaiting: photos } = snapshot;
+  // It runs once a day. One still "running" after an hour was cut off.
+  if (cleanup && (cleanup.status === "failed" || cleanup.hours >= 30 || (cleanup.status === "running" && cleanup.hours >= 1))) {
+    alerts.push({
+      key: "cleanup_failed",
+      severity: "critical",
+      metric: "cleanup_age_hours",
+      value: String(cleanup.hours),
+      threshold: "a finished run each day",
+      message: `The daily cleanup has not finished. Its last run started ${cleanup.hours} hour(s) ago and is marked "${cleanup.status}". Old data may be kept for too long.`,
+    });
+  } else if (cleanup && cleanup.chats > 0) {
+    alerts.push({
+      key: "cleanup_incomplete",
+      severity: "warning",
+      metric: "expired_chats",
+      value: String(cleanup.chats),
+      threshold: ">= 1",
+      message: `The daily cleanup left ${cleanup.chats} expired chat(s). It tries again tomorrow.`,
+    });
+  }
+  if (photos && photos.count > 0 && (photos.hours ?? 0) >= 24) {
+    alerts.push({
+      key: "photos_not_deleted",
+      severity: "critical",
+      metric: "photo_files_waiting",
+      value: String(photos.count),
+      threshold: "24 hours",
+      message: `${photos.count} photo file(s) could not be deleted from storage. The oldest has waited ${photos.hours} hour(s). Check the Cloudinary account.`,
     });
   }
 

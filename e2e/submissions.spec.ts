@@ -1,6 +1,6 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
 import { Pool } from "pg";
-import { signUp, taggedPhoto, uniqueEmail, networkKey, testIp } from "./helpers";
+import { signUp, taggedPhoto, uniqueEmail, networkKey, testIp, chatNumber, publicId } from "./helpers";
 
 test.skip(process.env.E2E_DISPOSABLE_DB !== "1" || Boolean(process.env.E2E_BASE_URL), "Disposable local database required");
 const db = new Pool({ connectionString: process.env.DATABASE_URL });
@@ -78,11 +78,11 @@ test("a question whose photo never arrived waits for the farmer to decide", asyn
   await sendButton(page).click();
   await expect(sendButton(page)).toBeEnabled();
   await expect(page.locator("textarea")).toHaveValue("Holes in the leaves");
-  const chat = Number(page.url().split("/").at(-1));
+  const chat = await chatNumber(page);
   await page.unrouteAll();
 
   const missing = page.getByText("Your photo didn’t arrive, so we haven’t checked this question yet.");
-  await page.goto(`/chat/${chat}`);
+  await page.goto(`/chat/${await publicId("conversations", chat)}`);
   await expect(page.getByText("Uploading photo…")).toBeVisible();
   await expect(missing).toHaveCount(0);
   await db.query("update messages set created_at = created_at - interval '3 minutes' where conversation_id = $1", [chat]);
@@ -98,7 +98,7 @@ test("a question whose photo never arrived waits for the farmer to decide", asyn
 
   // Take it back in one tab. The words return and the daily place is free again.
   const other = await page.context().newPage();
-  await other.goto(`/chat/${chat}`);
+  await other.goto(`/chat/${await publicId("conversations", chat)}`);
   await expect(other.getByRole("button", { name: "Send without the photo" })).toBeEnabled();
   await page.getByRole("button", { name: "Remove and start again" }).click();
   await expect(page).toHaveURL(/\/chat$/);
@@ -119,10 +119,10 @@ test("a farmer can go on without a missing photo", async ({ page }) => {
   await page.locator("input[type=file]").setInputFiles(await taggedPhoto());
   await sendButton(page).click();
   await expect(sendButton(page)).toBeEnabled();
-  const chat = Number(page.url().split("/").at(-1));
+  const chat = await chatNumber(page);
   await page.unrouteAll();
   await db.query("update messages set created_at = created_at - interval '3 minutes' where conversation_id = $1", [chat]);
-  await page.goto(`/chat/${chat}`);
+  await page.goto(`/chat/${await publicId("conversations", chat)}`);
   await page.getByRole("button", { name: "Send without the photo" }).click();
   await expect(answer(page)).toBeVisible();
   expect(await count()).toEqual({ questions: 1, replies: 1, photos: 0, charged: 1 });
@@ -145,7 +145,7 @@ test("a question is answered even if the farmer's phone goes off after sending",
 
   await db.query("update assessment_jobs set available_at = (now() at time zone 'UTC') - interval '1 minute' where conversation_id = $1", [id]);
   expect((await request.get("/api/cron/retry-assessments", { headers })).ok()).toBe(true);
-  await page.goto(`/chat/${id}`);
+  await page.goto(`/chat/${await publicId("conversations", id)}`);
   await expect(answer(page)).toBeVisible();
   expect(await count()).toEqual({ questions: 1, replies: 1, photos: 0, charged: 1 });
 });

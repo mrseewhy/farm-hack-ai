@@ -1,12 +1,13 @@
 import { db, conversations, messages, messageImages, assessments, assessmentJobs } from "@/lib/data/dal";
 import { answerBasis } from "@/lib/answer-basis";
-import { approved, correction, noticeId, noticeRead, permission, hiddenReply, withdrawn, redactReply } from "@/lib/review-policy";
+import { approved, correction, noticeId, noticePublicId, noticeRead, permission, hiddenReply, withdrawn, redactReply } from "@/lib/review-policy";
 import { isUrgent } from "@/lib/intake";
 import { chatVersion } from "@/lib/data/chat-history";
 import { retryStatus } from "@/lib/data/retry-status";
 import { getTableColumns, sql, eq, and, inArray } from "drizzle-orm";
 
-// Internal only. The caller must derive the owner from the session or guest receipt.
+// Internal only. The caller must derive the owner from the session or guest receipt,
+// and send the result through publicChat before it reaches a browser.
 export async function loadConversation(ownerId: string, conversationId: number) {
   // Read first. A change made while the rest loads is then picked up by the next check.
   const version = await chatVersion(ownerId, conversationId);
@@ -28,6 +29,7 @@ export async function loadConversation(ownerId: string, conversationId: number) 
       withdrawn: hiddenReply,
       correction,
       noticeId,
+      noticePublicId,
       noticeRead,
       permission,
       feedbackSubmitted: sql<boolean>`exists (
@@ -55,11 +57,11 @@ export async function loadConversation(ownerId: string, conversationId: number) 
   // One batched image query instead of one query per message (N+1).
   const imagesByMessage = new Map<
     number,
-    Array<{ id: number }>
+    Array<{ id: number; publicId: string }>
   >();
   if (conversationMessages.length > 0) {
     const imageRows = await db
-      .select({ id: messageImages.id, messageId: messageImages.messageId })
+      .select({ id: messageImages.id, publicId: messageImages.publicId, messageId: messageImages.messageId })
       .from(messageImages)
       .where(
         inArray(
@@ -71,7 +73,7 @@ export async function loadConversation(ownerId: string, conversationId: number) 
 
     for (const image of imageRows) {
       const list = imagesByMessage.get(image.messageId) ?? [];
-      list.push({ id: image.id });
+      list.push({ id: image.id, publicId: image.publicId });
       imagesByMessage.set(image.messageId, list);
     }
   }

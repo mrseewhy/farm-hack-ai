@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { Pool } from "pg";
-import { answerCrop, invite, join, sendSymptom, setUpSecondStep, signUp, signUpAdmin, taggedPhoto, uniqueAdminEmail, uniqueEmail, testIp } from "./helpers";
+import { answerCrop, invite, join, sendSymptom, setUpSecondStep, signUp, signUpAdmin, taggedPhoto, uniqueAdminEmail, uniqueEmail, testIp, chatNumber, reference } from "./helpers";
 
 test.skip(process.env.E2E_DISPOSABLE_DB !== "1", "Disposable local database required");
 const db = new Pool({ connectionString: process.env.DATABASE_URL });
@@ -89,9 +89,9 @@ test("a stolen staff account is shut out at once, and what it opened can be trac
   await signUp(page, { email: uniqueEmail("disclosure-farmer") });
   await page.locator("input[type=file]").setInputFiles(await taggedPhoto());
   await sendSymptom(page, "Spots on my tomato leaves", "Tomato");
-  const chat = Number(page.url().split("/").at(-1));
+  const chat = await chatNumber(page);
   const { rows: [{ id: photo }] } = await db.query(
-    "select i.id from message_images i join messages m on m.id = i.message_id where m.conversation_id = $1", [chat]);
+    "select i.public_id as id from message_images i join messages m on m.id = i.message_id where m.conversation_id = $1", [chat]);
 
   await signUpAdmin(admin, { email: uniqueAdminEmail() });
   await admin.goto("/admin/admins");
@@ -116,6 +116,6 @@ test("a stolen staff account is shut out at once, and what it opened can be trac
   await admin.getByRole("button", { name: "Filter", exact: true }).click();
   const entry = admin.locator("main li").filter({ hasText: "Opened a crop photo" });
   await expect(entry).toHaveCount(1);
-  await expect(entry).toContainText(`#${chat}`);
+  await expect(entry).toContainText(`Chat ${await reference(chat)}`);
   await Promise.all([admin, stolen].map((tab) => tab.context().close()));
 });

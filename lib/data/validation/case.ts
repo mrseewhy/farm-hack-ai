@@ -6,18 +6,18 @@ export const contactMethods = ["call", "whatsapp"] as const;
 export const contactResults = ["none", "reached", "failed"] as const;
 export const visitDecisions = ["undecided", "not_needed", "planned", "done"] as const;
 
-/** The farmer opened a withdrawn answer, or confirmed reading the notice. */
-export const receiptSchema = z.object({ messageId: id.positive(), reviewId: id.positive(), read: z.boolean() });
-export type ReceiptInput = z.infer<typeof receiptSchema>;
+/** The farmer opened a withdrawn answer, or confirmed reading the notice. Browsers name both by public id. */
+export const receiptSchema = z.object({ messageId: z.uuid(), reviewId: z.uuid(), read: z.boolean() });
+export type ReceiptInput = { messageId: number; reviewId: string; read: boolean };
 
 /** Permission to phone or message about one answer, with the number to use. */
 export const permissionSchema = z.object({
-  messageId: id.positive(),
+  messageId: z.uuid(),
   method: z.enum(contactMethods),
   contact: z.string().trim().max(40).regex(/^[\d\s()+.-]+$/).transform((text) => text.replace(/(?!^\+)\D/g, ""))
     .pipe(z.string().regex(/^\+?\d{8,15}$/)),
 });
-export type PermissionInput = z.infer<typeof permissionSchema>;
+export type PermissionInput = Omit<z.infer<typeof permissionSchema>, "messageId"> & { messageId: number };
 
 export const caseUpdateSchema = z.object({
   assessmentId: id.positive(),

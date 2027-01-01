@@ -58,26 +58,27 @@ import {
 import { askGuest, closeGuest, deleteGuest, guestStartAgain, guestWithoutPhoto, noteRefusal, prepareGuest, retryGuest } from "@/lib/data/actions/guest";
 import { readQuietly } from "@/lib/background";
 import type { HistoryPage } from "@/lib/data/chat-history";
+import { chatReference } from "@/lib/public-id";
 import { lagosTime } from "@/lib/clock";
 import { INTAKE, nextQuestion, type IntakeKind } from "@/lib/intake";
 import { cn } from "@/lib/utils";
 
 export type Message = {
-  id: number;
-  conversationId: number;
+  /** Public ids. See lib/public-id.ts. */
+  id: string;
   role: "user" | "assistant";
   content: string;
   language: string;
   status: "pending" | "sent" | "failed";
   createdAt: Date;
   images: Array<{
-    id: number;
+    id: string;
   }>;
   withdrawn?: boolean;
   /** What staff wrote in place of withdrawn advice. */
   correction?: string | null;
   /** The withdrawal to confirm, and whether the farmer already has. */
-  noticeId?: number | null;
+  noticeId?: string | null;
   noticeRead?: boolean | null;
   /** Set while staff may contact the farmer about this answer. */
   permission?: { method: "call" | "whatsapp"; ending: string } | null;
@@ -107,12 +108,9 @@ export type Message = {
 };
 
 type Conversation = {
-  id: number;
-  userId: string;
+  id: string;
   title: string;
   crop: string;
-  createdAt: Date;
-  updatedAt: Date;
 };
 
 /** One compact, icon-led section of an assessment. */
@@ -151,10 +149,7 @@ function AssessmentRow({
   );
 }
 
-type Reminder = {
-  conversationId: number;
-  messageId: number;
-};
+type Reminder = { conversationId: string };
 
 export function ChatScreen({
   guest,
@@ -175,7 +170,7 @@ export function ChatScreen({
   guestClosesAt?: Date;
   guest?: "ready" | "answered" | "used" | "network" | "full" | "unavailable";
   initialLanguage: Language | null | undefined;
-  conversationId?: number;
+  conversationId?: string;
   initialConversation?: Conversation & {
     version: string | null;
     messages: Message[];
@@ -203,7 +198,7 @@ export function ChatScreen({
   const [olderFrom, setOlderFrom] = useState<string | null>(null);
   const [historyFailed, setHistoryFailed] = useState(false);
   const signingOut = useRef(false);
-  const [currentConversationId, setCurrentConversationId] = useState<number | null>(conversationId ?? null);
+  const [currentConversationId, setCurrentConversationId] = useState<string | null>(conversationId ?? null);
   // This tab alone keeps an unsent follow-up. Restore it only when the
   // server returns the matching private or claimed conversation.
   const draftKey = initialConversation ? `farmhack:reply:${initialConversation.id}` : null;
@@ -240,7 +235,7 @@ export function ChatScreen({
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [feedbackStage, setFeedbackStage] = useState<{
-    messageId: number;
+    messageId: string;
     helpful: string;
   } | null>(null);
   const [observation, setObservation] = useState("");
@@ -426,7 +421,7 @@ export function ChatScreen({
     router.push("/chat");
   }
 
-  function selectConversation(id: number) {
+  function selectConversation(id: string) {
     if (sending) return;
     setMobileDrawerOpen(false);
     // The saved-chat route loads the messages. Rendering a second copy here
@@ -618,20 +613,19 @@ export function ChatScreen({
 
       // Upload image if present. The upload and its binding to the message
       // happen server-side; the caller never supplies Cloudinary IDs directly.
-      let imageId: number | null = null;
+      let imageId: string | null = null;
       // False when an earlier press already delivered the photo.
       if (photo && userMessage.awaitingPhoto) {
         setProgress("uploading");
         const formData = new FormData();
         formData.append("file", photo);
-        formData.append("conversationId", String(convId));
 
         const uploadResult = await uploadCropImage(formData, userMessage.id)
           .catch(() => ({error: t("errorSendFailed", language)}));
         if ("error" in uploadResult) {
           // Take the question back, so nothing is answered without its photo.
           // If that fails too, the draft stays here and Send picks up this one.
-          const undo = await deleteMessage({ messageId: userMessage.id, conversationId: convId }).catch(() => null);
+          const undo = await deleteMessage(userMessage.id).catch(() => null);
           if (undo?.removedConversation) {
             setCurrentConversationId(null);
             setActiveConversation(null);
@@ -654,7 +648,6 @@ export function ChatScreen({
       // Add user message to local state
       const newMessage: Message = {
         id: userMessage.id,
-        conversationId: convId,
         role: "user",
         content: text,
         language,
@@ -679,12 +672,12 @@ export function ChatScreen({
     }
   }
 
-  async function assessMessage(convId: number, messageId: number) {
+  async function assessMessage(convId: string, messageId: string) {
     setSending(true);
     setProgress("analyzing");
     setError(null);
     try {
-      const result = await runAssessment({conversationId: convId, messageId, language});
+      const result = await runAssessment(messageId);
       if ("unavailable" in result) {
         if (result.unavailable === "policy") setNeedsPolicy(true);
         if (result.unavailable === "exhausted") {
@@ -714,16 +707,16 @@ export function ChatScreen({
   async function resolvePhoto(message: Message, keep: boolean) {
     setSending(true);
     setError(null);
-    const target = { messageId: message.id, conversationId: message.conversationId };
+    const chat = currentConversationId;
     try {
       if (guest) {
         await (keep ? guestWithoutPhoto() : guestStartAgain());
         router.refresh();
       } else if (keep) {
-        await sendWithoutPhoto(target);
-        await assessMessage(target.conversationId, target.messageId);
+        await sendWithoutPhoto(message.id);
+        if (chat) await assessMessage(chat, message.id);
       } else {
-        const { success, removedConversation } = await deleteMessage(target);
+        const { success, removedConversation } = await deleteMessage(message.id);
         if (success) {
           setMessages((prev) => prev.filter((m) => m.id !== message.id));
           setDraft((current) => current || message.content);
@@ -732,7 +725,7 @@ export function ChatScreen({
           setCurrentConversationId(null);
           setActiveConversation(null);
           window.history.replaceState(null, "", "/chat");
-          setConversations((rows) => rows.filter((row) => row.id !== message.conversationId));
+          setConversations((rows) => rows.filter((row) => row.id !== chat));
         }
       }
     } catch {
@@ -748,11 +741,7 @@ export function ChatScreen({
     setSending(true);
     setError(null);
     try {
-      if (forGood && !await deleteGuest()) {
-        setError(t("photoDeleteFailed", language));
-        return;
-      }
-      if (!forGood) await closeGuest();
+      await (forGood ? deleteGuest() : closeGuest());
       if (draftKey) try { sessionStorage.removeItem(draftKey); } catch {}
       router.refresh();
     } catch {
@@ -778,15 +767,10 @@ export function ChatScreen({
     }
   }
 
-  async function handleDeleteConversation(id: number) {
+  async function handleDeleteConversation(id: string) {
     if (!window.confirm(t("deleteConfirm", language))) return;
     try {
-      const result = await deleteConversation(id);
-      if (!result.success) {
-        setMobileDrawerOpen(false);
-        setError(t("photoDeleteFailed", language));
-        return;
-      }
+      await deleteConversation(id);
       setConversations((rows) => rows.filter((row) => row.id !== id));
       if (currentConversationId === id) {
         newChat();
@@ -796,12 +780,12 @@ export function ChatScreen({
     }
   }
 
-  function openFeedback(messageId: number) {
+  function openFeedback(messageId: string) {
     setFeedbackStage({ messageId, helpful: "" });
     setObservation("");
   }
 
-  function submitFollowUp(messageId: number, helpful: string) {
+  function submitFollowUp(messageId: string, helpful: string) {
     setFeedbackStage({ messageId, helpful });
   }
 
@@ -816,7 +800,6 @@ export function ChatScreen({
       // column expects helped | not_helped | unsure.
       const outcome = helpfulToOutcome(feedbackStage.helpful);
       await recordFollowUp({
-        conversationId: currentConversationId,
         messageId: feedbackStage.messageId,
         farmerObservation: observation.trim(),
         outcome,
@@ -946,7 +929,7 @@ export function ChatScreen({
                 )}
                 {!["photo", "uploading"].includes(message.jobStatus) && (guest ? message.jobStatus === "queued" && message.retry?.canTryNow : message.jobStatus !== "running" && message.retry?.canTryNow !== false) && (
                   <Button size="sm" variant="secondary" className="mt-2"
-                    onClick={() => guest ? retryAsGuest() : assessMessage(message.conversationId, message.id)}
+                    onClick={() => guest ? retryAsGuest() : currentConversationId && assessMessage(currentConversationId, message.id)}
                     disabled={!hydrated || sending}>
                     <RefreshCw className="size-3.5" />{t("retry", language)}
                   </Button>
@@ -1521,7 +1504,7 @@ export function ChatScreen({
                               onClick={() => leaveGuest(forGood)}>{t(forGood ? "deleteConversation" : "closeHere", language)}</Button>
                           </div>
                         ))}
-                        <p className="text-muted-foreground sm:col-span-2">{t("chatNumber", language).replace("{id}", String(initialConversation.id))}</p>
+                        <p className="text-muted-foreground sm:col-span-2">{t("chatNumber", language).replace("{id}", chatReference(initialConversation.id))}</p>
                       </div>
                     </details>
                   )}

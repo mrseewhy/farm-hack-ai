@@ -98,6 +98,7 @@ erDiagram
 - `follow_ups` — farmer outcome feedback (`outcome`, `helpful`, free-text observation).
 - `knowledge_articles` — one row per guidance revision, with provenance (`source_backed` / `expert_reviewed`) and source metadata. Saved text never changes. Unique indexes allow one published and one open revision for each crop and problem.
 - `ai_events` — privacy-conscious telemetry (no farmer text, prompts, model output, or image URLs), including token counts, estimated cost, and image byte savings.
+- `public_id` on chats, messages, photos and review decisions — a random id for links, pages and requests. Row numbers stay on the server. `publicChat` in `lib/data/public-chat.ts` lists every field a farmer's browser may receive.
 - `messages.submission_id` — one per press of Send. Sending again after a lost reply finds the same question.
 - `messages.awaiting_photo` — a promised photo has not arrived. The AI is not asked until it does, or the farmer goes on without it.
 - `messages.ai_attempts` — how many times a question went to the AI. The one limit for first tries, manual retries and the worker.
@@ -140,7 +141,7 @@ Deletions cascade: removing a conversation removes its messages, assessments, an
 | Cost/percentiles | `ai_events` carries provider tokens and estimated micro-USD; the admin summary computes p50/p95 and cost per assessment in SQL. |
 | Image handling | The model receives a downscaled JPEG (1280 px long edge, q82) after quality checks, not the original asset. |
 | Headers | CSP, HSTS, framing, referrer, permissions, and content-type policies are applied in `next.config.ts`. |
-| Retention | The daily retention worker deletes media before rows and audits each batch in `retention_runs`. |
+| Retention | The daily worker deletes expired chats in one checked statement per batch. A trigger lists their photo files in `photo_deletions`, and they are deleted from storage afterwards, with hourly retries. Each run is recorded in `retention_runs`. |
 | Consent | Signup is rejected without the current policy version; the user insert trigger writes `user_consents` using the actual user ID. Questions, photos and AI requests check it again (`lib/data/consents.ts`) under the lock that a withdrawal takes. Farmers can export their data from Profile. |
 
 All scheduled routes require `Authorization: Bearer $CRON_SECRET` and return 503 when the secret is absent.

@@ -1,7 +1,7 @@
 import { test, expect } from "@playwright/test";
 import { Pool } from "pg";
 import path from "node:path";
-import { answerCrop, expectCleanPhoto, sendSymptom, signUp, taggedPhoto, uniqueEmail } from "./helpers";
+import { answerCrop, expectCleanPhoto, sendSymptom, signUp, taggedPhoto, uniqueEmail, chatNumber } from "./helpers";
 
 /**
  * Farmer chat journeys.
@@ -83,7 +83,7 @@ test("after the last try, the farmer is told to ask again and Retry is gone", as
   await page.getByRole("button", { name: /send message/i }).click();
   const retry = page.getByRole("button", { name: /retry analysis/i });
   await expect(retry).toBeVisible({ timeout: 60_000 });
-  const chat = Number(page.url().split("/").at(-1));
+  const chat = await chatNumber(page);
 
   // The open page still shows Retry. The server refuses, and the page catches up.
   await db.query("update messages set ai_attempts = 6 where conversation_id = $1", [chat]);
@@ -226,7 +226,7 @@ test("large phone photos fit the upload envelope and invalid files keep the draf
   // Verify the exact bytes received by the local storage adapter instead.
   const cropPhoto = page.getByRole("img", { name: "Crop photo", exact: true });
   const src = await cropPhoto.getAttribute("src");
-  expect(src).toMatch(/^\/api\/photos\/\d+$/);
+  expect(src).toMatch(/^\/api\/photos\/[0-9a-f-]{36}$/);
   const stored = await (await page.request.get(src!)).body();
   expect(stored.length).toBeLessThanOrEqual(4 * 1024 * 1024);
   const metadata = await sharp(stored).metadata();

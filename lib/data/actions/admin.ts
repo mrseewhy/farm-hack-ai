@@ -38,6 +38,7 @@ import {
 import { assignCase, readCases, reviewCases, reviewerCase, reviewStaff } from "@/lib/data/review-cases";
 import { upToAssigned } from "@/lib/data/photo-access";
 import { guestUse } from "@/lib/data/guest-limit";
+import { findChat, ownMessage } from "@/lib/data/public-chat";
 import { deleteChat } from "@/lib/data/delete-chat";
 import { saveReport } from "@/lib/data/answer-reports";
 import { saveReview } from "@/lib/data/safety-reviews";
@@ -358,8 +359,11 @@ export async function getReviewQueue() {
   if (!cases.length) return [];
   const ids = cases.map(({ id }) => id);
   const [answers, reviews] = await Promise.all([
-    db.select({ id: assessments.id, result: assessments.structuredResult, createdAt: assessments.createdAt })
-      .from(assessments).where(inArray(assessments.id, ids)),
+    db.select({
+      id: assessments.id, result: assessments.structuredResult, createdAt: assessments.createdAt,
+      chat: conversations.publicId, question: messages.publicId,
+    }).from(assessments).innerJoin(conversations, eq(conversations.id, assessments.conversationId))
+      .innerJoin(messages, eq(messages.id, assessments.messageId)).where(inArray(assessments.id, ids)),
     db.selectDistinctOn([safetyReviews.assessmentId], {
       assessmentId: safetyReviews.assessmentId, decision: safetyReviews.decision,
     }).from(safetyReviews).where(inArray(safetyReviews.assessmentId, ids))
@@ -378,6 +382,7 @@ export async function getReviewQueue() {
       observedSigns: (parsed.observedSigns ?? []) as string[],
       possibleCauses: (parsed.possibleCauses ?? []) as string[],
       createdAt: answer.createdAt,
+      chat: answer.chat, question: answer.question,
       decision: decisionById.get(item.id) ?? null,
       // An overdue case also belongs to its backup.
       mine: item.pending && (item.assignee === staff.id || (item.overdue === true && item.backup === staff.id)),
@@ -439,17 +444,17 @@ export async function getSafetyReviews(assessmentId: number) {
  * farmer deletes their own. An open case must be closed first, so a report of
  * harm cannot disappear this way.
  */
-export async function deleteGuestChat(id: number): Promise<{ error?: string }> {
+export async function deleteGuestChat(link: string): Promise<{ error?: string }> {
   const staff = await getCurrentStaff();
   if (staff.role !== "admin") return { error: "Only an administrator can delete a guest chat." };
-  const chat = z.number().int().positive().safeParse(id);
-  const [found] = chat.success ? await db.select({ owner: conversations.userId }).from(conversations).where(eq(conversations.id, chat.data)) : [];
-  if (!found?.owner.startsWith("guest:")) return { error: "This is not a guest chat, or it has already been deleted." };
+  const id = await findChat(link);
+  const [found] = id ? await db.select({ owner: conversations.userId }).from(conversations).where(eq(conversations.id, id)) : [];
+  if (!id || !found?.owner.startsWith("guest:")) return { error: "This is not a guest chat, or it has already been deleted." };
   if ((await readCases(sql`c.pending and c.conversation_id = ${id}`)).length) return { error: "This chat has an open case. Close the case first." };
-  const done = await deleteChat(found.owner, id, (tx) => tx.insert(adminAuditEvents).values({
+  await deleteChat(found.owner, id, (tx) => tx.insert(adminAuditEvents).values({
     adminId: staff.id, action: "delete_guest_chat", targetType: "conversation", targetId: String(id),
   }));
-  return done ? {} : { error: "A photo could not be removed, so the chat is still here. Please try again." };
+  return {};
 }
 
 /**
@@ -461,15 +466,17 @@ export async function deleteGuestChat(id: number): Promise<{ error?: string }> {
  * that led to them. Later messages, other answers, contact numbers, staff
  * follow-up notes and the owner's id are left out.
  */
-export async function getAdminConversation(conversationId: number) {
+export async function getAdminConversation(link: string) {
   const member = await getCurrentMember();
+  const conversationId = await findChat(link);
+  if (!conversationId) return null;
   const own = member.outside
     ? (await readCases(sql`c.conversation_id = ${conversationId} and ${reviewerCase(member.id)}`)).map(({ id }) => id) : null;
   if (own && !own.length) return null;
 
   const conversation = await db
     .select({
-      id: conversations.id, title: conversations.title, crop: conversations.crop, updatedAt: conversations.updatedAt,
+      publicId: conversations.publicId, title: conversations.title, crop: conversations.crop, updatedAt: conversations.updatedAt,
       guest: sql<boolean>`${conversations.userId} like 'guest:%'`,
     })
     .from(conversations)
@@ -489,11 +496,11 @@ export async function getAdminConversation(conversationId: number) {
   // Batched image query instead of one query per message (N+1).
   const imagesByMessage = new Map<
     number,
-    Array<{ id: number }>
+    Array<{ id: string }>
   >();
   if (conversationMessages.length > 0) {
     const imageRows = await db
-      .select({ id: messageImages.id, messageId: messageImages.messageId })
+      .select({ id: messageImages.publicId, messageId: messageImages.messageId })
       .from(messageImages)
       .where(
         inArray(
@@ -574,6 +581,8 @@ export async function getAdminConversation(conversationId: number) {
     messages: messagesWithImages,
     assessments: assessmentsList.map((assessment) => ({
       ...assessment,
+      // Names this answer in a link.
+      question: conversationMessages.find((message) => message.id === assessment.messageId)?.publicId,
       sources: sources.filter((source) => source.assessmentId === assessment.id),
       reports: reports.filter((report) => report.assessmentId === assessment.id),
       feedback: feedback.filter((item) => item.messageId === assessment.assistantMessageId),
@@ -602,88 +611,42 @@ const followUpSchema = z.object({
  * Record a follow-up outcome from a farmer.
  */
 export async function recordFollowUp(input: {
-  conversationId: number;
-  messageId: number;
+  messageId: string;
   farmerObservation: string;
   outcome: string;
   helpful: string;
 }) {
   const user = await getCurrentUser();
 
+  // The feedback belongs to an answer in one of this farmer's own chats.
+  const own = await ownMessage(user.id, input.messageId);
+  if (!own) throw new Error("Message not found");
   const validated = parseInput(
     followUpSchema,
-    input,
+    { ...input, ...own },
     "Could not save your feedback. Please try again."
   );
-
-  // Verify the conversation belongs to the user
-  const conversation = await db
-    .select({ id: conversations.id })
-    .from(conversations)
-    .where(
-      and(eq(conversations.id, validated.conversationId), eq(conversations.userId, user.id))
-    )
-    .limit(1);
-
-  if (conversation.length === 0) {
-    throw new Error("Conversation not found or access denied");
-  }
-
-  // Verify the feedback targets a message that actually belongs to this
-  // conversation, so feedback cannot be attached to a different conversation's
-  // message.
-  const message = await db
-    .select({ id: messages.id, conversationId: messages.conversationId })
+  const [answer] = await db
+    .select({ id: messages.id })
     .from(messages)
-    .where(and(eq(messages.id, validated.messageId), eq(messages.role, "assistant"), sql`not ${hiddenReply}`))
-    .limit(1);
-
-  if (message.length === 0 || message[0].conversationId !== validated.conversationId) {
-    throw new Error("Message not found in this conversation");
-  }
+    .where(and(eq(messages.id, own.messageId), eq(messages.role, "assistant"), sql`not ${hiddenReply}`));
+  if (!answer) throw new Error("Message not found in this conversation");
 
   return db.transaction(async tx => {
-    const [followUp] = await tx.insert(followUps).values({
+    await tx.insert(followUps).values({
       conversationId: validated.conversationId,
       messageId: validated.messageId,
       farmerObservation: validated.farmerObservation,
       outcome: validated.outcome,
       helpful: validated.helpful,
-    }).returning();
+    });
     if (validated.helpful === "no") {
       await saveReport(tx, user.id, {
         messageId: validated.messageId, reason: null, details: validated.farmerObservation.slice(0, 1000),
       }, "feedback");
     }
     await recordActivity(tx, user.id, "feedback", validated.conversationId);
-    return followUp;
   });
-}
-
-/**
- * Get follow-ups for a conversation (owner only).
- */
-export async function getFollowUps(conversationId: number) {
-  const user = await getCurrentUser();
-
-  // Verify ownership
-  const conversation = await db
-    .select({ id: conversations.id })
-    .from(conversations)
-    .where(
-      and(eq(conversations.id, conversationId), eq(conversations.userId, user.id))
-    )
-    .limit(1);
-
-  if (conversation.length === 0) {
-    throw new Error("Conversation not found or access denied");
-  }
-
-  return db
-    .select()
-    .from(followUps)
-    .where(eq(followUps.conversationId, conversationId))
-    .orderBy(desc(followUps.createdAt));
 }
 
 /**

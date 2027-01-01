@@ -1,11 +1,5 @@
 import { test, expect } from "@playwright/test";
-import {
-  sendSymptom,
-  signUp,
-  signUpAdmin,
-  uniqueAdminEmail,
-  uniqueEmail,
-} from "./helpers";
+import { sendSymptom, signUp, signUpAdmin, uniqueAdminEmail, uniqueEmail, chatNumber, publicId, reference } from "./helpers";
 
 /**
  * Admin journey: a farmer creates a flagged assessment, an admin sees it in the
@@ -24,8 +18,8 @@ test("an admin can review a farmer's flagged assessment", async ({ browser }) =>
     "Lower leaves are turning yellow and curling, and the spots are spreading."
   );
 
-  await expect(farmerPage).toHaveURL(/\/chat\/\d+/);
-  const conversationId = farmerPage.url().match(/\/chat\/(\d+)/)?.[1];
+  await expect(farmerPage).toHaveURL(/\/chat\/[0-9a-f-]{36}/);
+  const conversationId = await chatNumber(farmerPage);
   expect(conversationId).toBeTruthy();
 
   const adminContext = await browser.newContext();
@@ -36,10 +30,11 @@ test("an admin can review a farmer's flagged assessment", async ({ browser }) =>
   await expect(adminPage.getByText(/review queue/i).first()).toBeVisible();
   await expect(adminPage.getByText(/vunata \/ admin/i)).toBeVisible();
 
+  const called = await reference(conversationId);
   // Open the exact conversation the farmer just created.
-  await adminPage.getByRole("link", { name: new RegExp(`Conversation #${conversationId} ·`) }).first().click();
-  await expect(adminPage).toHaveURL(new RegExp(`/admin/review/${conversationId}[?]assessmentId=[0-9]+`));
-  await expect(adminPage.getByRole("heading", { name: `Conversation #${conversationId}`, exact: true })).toBeVisible();
+  await adminPage.getByRole("link", { name: new RegExp(`Conversation ${called} ·`) }).first().click();
+  await expect(adminPage).toHaveURL(new RegExp(`/admin/review/${await publicId("conversations", conversationId)}[?]answer=[0-9a-f-]{36}$`));
+  await expect(adminPage.getByRole("heading", { name: `Conversation ${called}`, exact: true })).toBeVisible();
   await expect(adminPage.getByText(/crop assessment/i)).toBeVisible();
 
   // The human-review loop must persist a decision and show it back.
@@ -82,13 +77,13 @@ test("an admin can review a farmer's flagged assessment", async ({ browser }) =>
         exported += chunk;
       expect(exported).not.toMatch(/remove the most affected leaves/i);
       expect(exported).toContain("withdrawn");
-      await farmerPage.goto("/chat/" + conversationId);
+      await farmerPage.goto(`/chat/${await publicId("conversations", conversationId)}`);
     }
   }
 
   await secondPage.context().close();
   await adminPage.getByRole("link", { name: "Back to dashboard" }).first().click();
-  const report = adminPage.getByRole("link", { name: new RegExp(`Conversation #${conversationId} ·`) });
+  const report = adminPage.getByRole("link", { name: new RegExp(`Conversation ${called} ·`) });
   await expect(adminPage.getByRole("heading", { name: "Review queue" })).toBeVisible();
   await expect(report).toHaveCount(0);
   await adminPage.getByRole("link", { name: "History", exact: true }).click();

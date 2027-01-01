@@ -1,6 +1,6 @@
 import { expect, test, type Page, type Request } from "@playwright/test";
 import { Pool } from "pg";
-import { enterCode, invite, join, readInvitation, sendSymptom, setUpSecondStep, signUp, signUpAdmin, uniqueAdminEmail, uniqueEmail } from "./helpers";
+import { enterCode, invite, join, readInvitation, sendSymptom, setUpSecondStep, signUp, signUpAdmin, uniqueAdminEmail, uniqueEmail, reviewLink, chatNumber } from "./helpers";
 
 test.skip(process.env.E2E_DISPOSABLE_DB !== "1", "Disposable local database required");
 const db = new Pool({ connectionString: process.env.DATABASE_URL });
@@ -20,7 +20,7 @@ const fresh = async (browser: import("@playwright/test").Browser, width = 1280) 
 /** An answer in a new chat, with a farmer's concern so that staff see it. */
 async function ask(page: Page, text: string) {
   await sendSymptom(page, text, "Tomato");
-  const chat = Number(new URL(page.url()).pathname.split("/").pop());
+  const chat = await chatNumber(page);
   chats.push(chat);
   const { rows: [{ id }] } = await db.query("select max(id) id from assessments where conversation_id = $1", [chat]);
   await db.query("insert into answer_reports (assessment_id, source, reason) values ($1, 'report', 'wrong')", [id]);
@@ -60,29 +60,29 @@ test("an outside reviewer sees one assigned case and nothing else, even with cop
   const reviewer = await fresh(browser, 320);
   await join(reviewer, invitation, password);
   // The password alone opens nothing.
-  await reviewer.goto(`/admin/review/${mine.chat}`);
+  await reviewer.goto(await reviewLink(mine.id));
   await expect(reviewer).toHaveURL("/two-step");
   await fits(reviewer, 320);
   await setUpSecondStep(reviewer, email, password);
   await expect(reviewer.getByText("Nothing assigned to you")).toBeVisible();
   await fits(reviewer, 320);
-  await reviewer.goto(`/admin/review/${mine.chat}`);
+  await reviewer.goto(await reviewLink(mine.id));
   await expect(reviewer).toHaveURL("/admin/dashboard");
 
   // Choices made before the page is ready would silently revert, so every
   // staff form on it arrives switched off.
-  const early = await (await page.request.get(`/admin/review/${mine.chat}?assessmentId=${mine.id}`)).text();
+  const early = await (await page.request.get(await reviewLink(mine.id))).text();
   const forms = early.match(/<form[^>]*><fieldset[^>]*>/g) ?? [];
   expect(forms).toHaveLength(3);
   for (const form of forms) expect(form).toMatch(/method="post".*disabled=""/);
-  await page.goto(`/admin/review/${mine.chat}?assessmentId=${mine.id}`);
+  await page.goto(await reviewLink(mine.id));
   await page.getByLabel("Reviewer").selectOption({ label: `${name} (outside reviewer)` });
   await page.getByRole("button", { name: "Save assignment" }).click();
   await expect(page.getByText("Assignment saved.")).toBeVisible();
   const assigning = sent.at(-1)!;
 
   await reviewer.goto("/admin/dashboard");
-  const cases = reviewer.getByRole("region", { name: "Review queue" }).getByRole("link", { name: /Conversation #/ });
+  const cases = reviewer.getByRole("region", { name: "Review queue" }).getByRole("link", { name: /Conversation [0-9A-F]{4}-/ });
   await expect(cases).toHaveCount(1);
   await reviewer.getByRole("button", { name: "Open admin navigation" }).click();
   await expect(reviewer.getByRole("navigation", { name: "Admin navigation" }).getByRole("link")).toHaveText(["Dashboard"]);
@@ -92,13 +92,13 @@ test("an outside reviewer sees one assigned case and nothing else, even with cop
   await expect(reviewer.getByText("Human safety review")).toBeVisible();
   await fits(reviewer, 320);
   // Asking for the later answer by its address still gives only the assigned one.
-  await reviewer.goto(`/admin/review/${mine.chat}?assessmentId=${later.id}`);
+  await reviewer.goto(await reviewLink(later.id));
   await expect(reviewer.getByText("Assigned question about yellow").first()).toBeVisible();
   const html = await reviewer.content();
   for (const secret of ["goats", "+2348012345678", "Private Farmer", "private-farmer", "Team lead", "Save assignment", "Agreed to contact"]) {
     expect(html, secret).not.toContain(secret);
   }
-  for (const path of [`/admin/review/${other.chat}`, "/admin/enquiries", "/admin/farmers", "/admin/admins", "/admin/guidance", "/admin/activity", "/chat"]) {
+  for (const path of [await reviewLink(other.id), "/admin/enquiries", "/admin/farmers", "/admin/admins", "/admin/guidance", "/admin/activity", "/chat"]) {
     await reviewer.goto(path);
     await expect(reviewer, path).toHaveURL("/admin/dashboard");
   }
@@ -109,7 +109,7 @@ test("an outside reviewer sees one assigned case and nothing else, even with cop
     return from.request.post(to, { headers: { "next-action": action, "content-type": type, origin: new URL(page.url()).origin },
       data: Buffer.from(change(request.postData()!)), maxRedirects: 0 });
   };
-  const target = `/admin/review/${mine.chat}?assessmentId=${mine.id}`;
+  const target = await reviewLink(mine.id);
   const guest = uniqueEmail("forged");
   const forge = (body: string) => body.replace(email, guest);
   const take = (body: string) => body.replace(String(mine.id), String(other.id));

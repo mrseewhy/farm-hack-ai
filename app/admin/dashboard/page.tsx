@@ -10,6 +10,7 @@ import { AdminShell } from "@/components/app/admin-shell";
 import { GuidanceSignOff } from "@/components/app/guidance-sign-off";
 import { AnswerPause } from "@/components/app/answer-pause";
 import { currentPause } from "@/lib/data/answer-pause";
+import { chatReference } from "@/lib/public-id";
 import { getRequestSession } from "@/lib/request-session";
 import { formatMicroUsd } from "@/lib/cost";
 import {
@@ -85,11 +86,11 @@ function ReviewQueue({ reports, view, page, outside = false }: { reports: Report
             const status = item.decision ? reviewDecisionLabel(item.decision) : "Awaiting review";
             return (
               <li key={item.id} className="border-t">
-                <Link prefetch={false} href={`/admin/review/${item.conversation_id}?assessmentId=${item.id}`}
+                <Link prefetch={false} href={`/admin/review/${item.chat}?answer=${item.question}`}
                   className="group grid gap-3 px-5 py-4 hover:bg-muted/50 focus-visible:outline-2 focus-visible:-outline-offset-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:px-6">
                   <div>
-                    <p className="text-sm text-muted-foreground">Conversation #{item.conversation_id} · {item.waiting === null ? date.format(item.createdAt) : `Waiting ${duration(item.waiting)}`}</p>
-                    <h3 className="mt-1 font-semibold">{item.observedSigns[0] || `Crop report #${item.id}`}</h3>
+                    <p className="text-sm text-muted-foreground">Conversation {chatReference(item.chat)} · {item.waiting === null ? date.format(item.createdAt) : `Waiting ${duration(item.waiting)}`}</p>
+                    <h3 className="mt-1 font-semibold">{item.observedSigns[0] || "Crop report"}</h3>
                     <p className="mt-1 text-sm leading-5">{item.reasons.map(reason => REASONS[reason].label).join(" · ")}</p>
                     {item.possibleCauses.length > 0 && <p className="mt-1 line-clamp-2 text-sm leading-5 text-muted-foreground">{item.possibleCauses.slice(0, 3).join(" · ")}</p>}
                   </div>

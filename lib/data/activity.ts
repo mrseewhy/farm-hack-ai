@@ -9,6 +9,9 @@ export const categories = {
   reviews: ["view_report", "view_photo", "pause_answers", "resume_answers", "record_safety_review", "assign_review", "update_case", "delete_guest_chat"],
   guidance: ["create_guidance", "update_guidance", "submit_guidance_for_review", "publish_guidance", "retire_guidance", "assign_guidance_review", "review_guidance"],
 } as const;
+/** Codes whose target is an answer, or a chat. Staff see these as the chat's reference. */
+export const aboutAnswer = ["record_safety_review", "assign_review", "update_case"] as const;
+export const aboutChat = ["photo", "chat_removed", "guest_saved", "feedback", "report_answer", "contact_agreed", "contact_stopped", "view_report", "view_photo", "delete_guest_chat"] as const;
 export type ActivityCategory = keyof typeof categories;
 export type ActivityCode = typeof categories[ActivityCategory][number];
 

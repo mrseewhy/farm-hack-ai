@@ -10,16 +10,16 @@ import { cn } from "@/lib/utils";
 type HistoryProps = {
   language: Language;
   name: string;
-  conversations: { id: number; title: string }[];
-  currentId: number | null;
+  conversations: { id: string; title: string }[];
+  currentId: string | null;
   busy: boolean;
   onNew: () => void;
-  onSelect: (id: number) => void;
-  onDelete: (id: number) => void;
+  onSelect: (id: string) => void;
+  onDelete: (id: string) => void;
   /** The list could not be loaded. */
   failed: boolean;
   /** Load the next page and return its first chat. Null when there are no more. */
-  onMore: (() => Promise<number | null>) | null;
+  onMore: (() => Promise<string | null>) | null;
   onRetry: () => void;
   onSignOut: () => void;
 };

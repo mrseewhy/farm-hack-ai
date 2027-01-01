@@ -1,13 +1,8 @@
 import { db } from "@/lib/data/dal";
-import {
-  conversations,
-  messageImages,
-  messages,
-  retentionRuns,
-} from "@/lib/data/dal/schema";
-import { eq, lt, sql } from "drizzle-orm";
+import { retentionRuns } from "@/lib/data/dal/schema";
+import { eq, sql } from "drizzle-orm";
 import { dropOldGuestSlots } from "@/lib/data/guest-limit";
-import { deleteStoredImage } from "@/lib/media";
+import { clearPhotos, photosWaiting } from "@/lib/data/photo-deletion";
 import {
   RETENTION_BATCH_SIZE,
   retentionCutoff,
@@ -16,25 +11,55 @@ import {
 
 /**
  * Enforced retention. This is invoked by a protected cron route, not by a
- * farmer request. It deletes stored media first, then the database rows, so a
- * delete is not "successful" while the photo still exists in Cloudinary.
- *
- * Batches are bounded so a single invocation cannot exceed the serverless
- * function limit. `hasMore` tells the caller whether another run is needed.
+ * farmer request. Old chats go in small batches until none are left. Each
+ * batch deletes the records and lists their photo files in one transaction, and
+ * the files are then removed from storage. A run that leaves anything behind is
+ * recorded as "incomplete", and the daily health check reports it.
  */
 
 export type RetentionSummary = {
+  status: "succeeded" | "incomplete";
   cutoff: string;
   conversationsDeleted: number;
   imagesDeleted: number;
   telemetryDeleted: number;
   errorsDeleted: number;
-  hasMore: boolean;
+  chatsWaiting: number;
+  photosWaiting: number;
 };
+
+/** Chats nobody has used since the cutoff: no message, feedback, report, contact change or staff decision. */
+const expired = (cutoff: Date) => {
+  const since = sql`${cutoff.toISOString()}::timestamptz at time zone 'UTC'`;
+  return sql`c.updated_at < ${since}
+    and not exists (select 1 from messages m where m.conversation_id = c.id and m.created_at >= ${since})
+    and not exists (select 1 from follow_ups f where f.conversation_id = c.id and f.created_at >= ${since})
+    and not exists (select 1 from assessments a where a.conversation_id = c.id and (
+      exists (select 1 from answer_reports r where r.assessment_id = a.id and r.created_at >= ${since})
+      or exists (select 1 from contact_permissions p where p.assessment_id = a.id and coalesce(p.ended_at, p.agreed_at) >= ${since})
+      or exists (select 1 from safety_reviews s where s.assessment_id = a.id and s.created_at >= ${since})
+      or exists (select 1 from case_updates u where u.assessment_id = a.id and u.created_at >= ${since})))`;
+};
+
+/**
+ * Delete one batch. The lock and the delete are one statement, and the database
+ * checks the date again once it has the lock. A chat in use at that moment is
+ * skipped, and one that was just used no longer qualifies.
+ */
+async function deleteExpired(cutoff: Date): Promise<number> {
+  const { rowCount } = await db.execute(sql`
+    with old as (
+      select c.id from conversations c where ${expired(cutoff)}
+      order by c.updated_at limit ${RETENTION_BATCH_SIZE} for update skip locked)
+    delete from conversations using old where conversations.id = old.id`);
+  return rowCount ?? 0;
+}
 
 export async function runRetentionCleanup(
   now: Date = new Date()
 ): Promise<RetentionSummary> {
+  // The function may run for 300 seconds. Leave time to record the result.
+  const until = Date.now() + 240_000;
   const days = retentionDaysFromEnv();
   const conversationCutoff = retentionCutoff(now, days.conversations);
   const telemetryCutoff = retentionCutoff(now, days.telemetry);
@@ -49,40 +74,9 @@ export async function runRetentionCleanup(
   let conversationsDeleted = 0;
 
   try {
-    const expired = await db
-      .select({ id: conversations.id })
-      .from(conversations)
-      .where(lt(conversations.updatedAt, conversationCutoff))
-      .limit(RETENTION_BATCH_SIZE);
-
-    for (const conversation of expired) {
-      const images = await db
-        .select({ publicId: messageImages.cloudinaryPublicId })
-        .from(messageImages)
-        .innerJoin(messages, eq(messageImages.messageId, messages.id))
-        .where(eq(messages.conversationId, conversation.id));
-
-      let mediaFailed = false;
-      for (const image of images) {
-        try {
-          await deleteStoredImage(image.publicId);
-          imagesDeleted += 1;
-        } catch (error) {
-          mediaFailed = true;
-          console.error(
-            `Retention could not delete stored image ${image.publicId}; keeping conversation ${conversation.id} for a later run:`,
-            error
-          );
-        }
-      }
-
-      // Never delete the database record while its media may still exist.
-      if (mediaFailed) continue;
-
-      await db
-        .delete(conversations)
-        .where(eq(conversations.id, conversation.id));
-      conversationsDeleted += 1;
+    for (let batch = RETENTION_BATCH_SIZE; batch === RETENTION_BATCH_SIZE && Date.now() < until;) {
+      batch = await deleteExpired(conversationCutoff);
+      conversationsDeleted += batch;
     }
 
     await db.execute(sql`
@@ -115,26 +109,18 @@ export async function runRetentionCleanup(
     const telemetryDeleted = telemetry.rowCount ?? 0;
     const errorsDeleted = errors.rowCount ?? 0;
 
-    await db
-      .update(retentionRuns)
-      .set({
-        status: "succeeded",
-        conversationsDeleted,
-        imagesDeleted,
-        telemetryDeleted,
-        errorsDeleted,
-        finishedAt: new Date(),
-      })
-      .where(eq(retentionRuns.id, run.id));
-
-    return {
-      cutoff: conversationCutoff.toISOString(),
-      conversationsDeleted,
-      imagesDeleted,
-      telemetryDeleted,
-      errorsDeleted,
-      hasMore: expired.length === RETENTION_BATCH_SIZE,
-    };
+    imagesDeleted = (await clearPhotos({ until })).removed;
+    // A chat someone is using right now is not left behind, so locked ones are not counted.
+    const { rows: [left] } = await db.execute<{ n: number }>(sql`
+      select count(*)::int as n from (select 1 from conversations c where ${expired(conversationCutoff)} for update skip locked) still`);
+    const waiting = await photosWaiting();
+    const result = {
+      status: left.n || waiting.count ? "incomplete" : "succeeded",
+      conversationsDeleted, imagesDeleted, telemetryDeleted, errorsDeleted,
+      chatsWaiting: left.n, photosWaiting: waiting.count,
+    } as const;
+    await db.update(retentionRuns).set({ ...result, finishedAt: new Date() }).where(eq(retentionRuns.id, run.id));
+    return { cutoff: conversationCutoff.toISOString(), ...result };
   } catch (error) {
     await db
       .update(retentionRuns)

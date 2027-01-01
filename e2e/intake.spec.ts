@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { Pool } from "pg";
-import { chatCleanup, sendSymptom, signUp, testIp, uniqueEmail } from "./helpers";
+import { chatCleanup, sendSymptom, signUp, testIp, uniqueEmail, chatNumber } from "./helpers";
 
 test.skip(process.env.E2E_DISPOSABLE_DB !== "1", "Disposable local database required");
 const db = new Pool({ connectionString: process.env.DATABASE_URL });
@@ -38,7 +38,7 @@ test("one optional question is asked, by keyboard, and its answer is sent", asyn
 
   await expect(page.getByText("Get help first")).toBeVisible();
   const { rows: [saved] } = await db.query(`select m.content, c.title, a.spreading from messages m join conversations c on c.id = m.conversation_id
-    join assessments a on a.message_id = m.id where m.conversation_id = $1`, [Number(page.url().split("/").at(-1))]);
+    join assessments a on a.message_id = m.id where m.conversation_id = $1`, [await chatNumber(page)]);
   expect(saved).toEqual({ content: "Dark spots on the leaves and stems\nIt is spreading.", title: "Dark spots on the leaves and stems", spreading: true });
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Dark spots on the leaves and stems");
 
@@ -58,7 +58,7 @@ test("one optional question is asked, by keyboard, and its answer is sent", asyn
 test("the question never holds up sending, and not sure is not treated as urgent", async ({ page }) => {
   await signUp(page, { email: uniqueEmail("unsure") });
   await sendSymptom(page, "Small holes in the leaves");
-  const content = async () => (await db.query("select content from messages where conversation_id = $1 and role = 'user' order by id limit 1", [Number(page.url().split("/").at(-1))])).rows[0].content;
+  const content = async () => (await db.query("select content from messages where conversation_id = $1 and role = 'user' order by id limit 1", [await chatNumber(page)])).rows[0].content;
   expect(await content()).toBe("Small holes in the leaves");
   await expect(page.getByText("Get help first")).toHaveCount(0);
   await expect(page.getByText("When to seek help")).toBeVisible();
@@ -75,7 +75,7 @@ test("the question never holds up sending, and not sure is not treated as urgent
   // A person who may be ill comes first too, however long the advice is.
   const help = `Go to a doctor or hospital now. ${"Take the container with you and do not wait for signs. ".repeat(5).trim()}`;
   await db.query(`update assessments set structured_result = jsonb_set(structured_result::jsonb, '{whenToSeekHelp}', to_jsonb($2::text))::text where conversation_id = $1`,
-    [Number(page.url().split("/").at(-1)), help]);
+    [await chatNumber(page), help]);
   await page.setViewportSize({ width: 320, height: 568 });
   await page.reload();
   await expect(page.getByRole("region", { name: "Get help first" }).getByText(help)).toBeVisible();

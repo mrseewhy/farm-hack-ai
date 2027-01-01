@@ -15,7 +15,7 @@ const reasonLabel = { harmful: "reportHarmful", worse: "reportWorse", wrong: "re
 
 /** Lets a grower raise a concern about one answer. Every field is optional. */
 export function ReportAnswer({ messageId, reported, withdrawn, permission, language }: {
-  messageId: number; reported: boolean; withdrawn: boolean; language: Language;
+  messageId: string; reported: boolean; withdrawn: boolean; language: Language;
   permission: { method: "call" | "whatsapp"; ending: string } | null;
 }) {
   const [open, setOpen] = useState(false);

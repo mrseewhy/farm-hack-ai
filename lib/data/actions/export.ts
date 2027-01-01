@@ -98,17 +98,22 @@ export async function exportMyData() {
   const activity = await db.transaction(async tx => {
     await recordActivity(tx, userId, "export");
     const result = await tx.execute(sql`
-      SELECT action, role, target_id AS "targetId", created_at AS "createdAt"
+      SELECT action, role, created_at AS "createdAt"
       FROM activity_events WHERE user_id = ${userId}
       AND created_at >= now() - interval '365 days' ORDER BY created_at DESC, id DESC
     `);
     return result.rows;
   });
   const accepted = consents.filter(row => row.consentKey === "data_processing").at(-1);
+  // Messages go by the id used in links. Row numbers stay on the server.
+  const messageNames = new Map(ownedMessages.map((message) => [message.id, message.publicId]));
+  const named = <T extends object>(row: T) => Object.fromEntries(Object.entries(row)
+    .filter(([key]) => key !== "id" && key !== "conversationId")
+    .map(([key, value]) => [key, key === "messageId" || key === "assistantMessageId" ? messageNames.get(value) ?? null : value]));
   return {
     exportedAt: new Date().toISOString(),
     consentPolicyVersion: accepted?.policyVersion ?? null,
-    consents,
+    consents: consents.map(named),
     activity,
     account: {
       id: userId,
@@ -117,7 +122,7 @@ export async function exportMyData() {
       preferredLanguage: session.user.preferredLanguage ?? "English",
     },
     conversations: ownedConversations.map((conversation) => ({
-      id: conversation.id,
+      id: conversation.publicId,
       title: conversation.title,
       crop: conversation.crop,
       language: conversation.language,
@@ -126,7 +131,7 @@ export async function exportMyData() {
       messages: ownedMessages
         .filter((message) => message.conversationId === conversation.id)
         .map((message) => ({
-          id: message.id,
+          id: message.publicId,
           role: message.role,
           content: redactReply(message).content,
           withdrawn: message.withdrawn,
@@ -136,16 +141,12 @@ export async function exportMyData() {
           language: message.language,
           createdAt: message.createdAt,
           images: ownedImages.filter((image) => image.messageId === message.id)
-            .map(({ id, createdAt }) => ({ id, createdAt, link: `${process.env.BETTER_AUTH_URL ?? ""}/api/photos/${id}`, note: "Opens while you are signed in" })),
+            .map(({ publicId: id, createdAt }) => ({ id, createdAt, link: `${process.env.BETTER_AUTH_URL ?? ""}/api/photos/${id}`, note: "Opens while you are signed in" })),
         })),
-      assessments: ownedAssessments.filter(
-        (assessment) => assessment.conversationId === conversation.id
-      ),
-      followUps: ownedFollowUps.filter(
-        (followUp) => followUp.conversationId === conversation.id
-      ),
-      reports: ownedReports.filter((report) => report.conversationId === conversation.id),
-      contactPermissions: ownedPermissions.filter((item) => item.conversationId === conversation.id),
+      assessments: ownedAssessments.filter((item) => item.conversationId === conversation.id).map(named),
+      followUps: ownedFollowUps.filter((item) => item.conversationId === conversation.id).map(named),
+      reports: ownedReports.filter((item) => item.conversationId === conversation.id).map(named),
+      contactPermissions: ownedPermissions.filter((item) => item.conversationId === conversation.id).map(named),
     })),
   };
 }

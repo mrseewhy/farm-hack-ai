@@ -1,13 +1,13 @@
 import { expect, test } from "@playwright/test";
 import { Pool } from "pg";
-import { sendSymptom, signUp, signUpAdmin, uniqueAdminEmail, uniqueEmail } from "./helpers";
+import { sendSymptom, signUp, signUpAdmin, uniqueAdminEmail, uniqueEmail, chatNumber, reference } from "./helpers";
 
 test("an urgent case is assigned, and once overdue it reaches the backup", async ({ page, browser, request }) => {
   test.skip(process.env.E2E_DISPOSABLE_DB !== "1", "Disposable local database required");
   const db = new Pool({ connectionString: process.env.DATABASE_URL });
   await signUp(page, { email: uniqueEmail("triage") });
   await sendSymptom(page, "Brown marks are spreading to the next row");
-  const chat = Number(page.url().split("/").at(-1));
+  const chat = await chatNumber(page);
   await page.getByRole("button", { name: "Report a concern" }).click();
   await page.getByRole("radio", { name: "My crop got worse" }).check();
   await page.getByRole("button", { name: "Send report" }).click();
@@ -20,7 +20,8 @@ test("an urgent case is assigned, and once overdue it reaches the backup", async
     await signUpAdmin(tab, { email: uniqueAdminEmail(), name });
     return tab;
   }));
-  const caseIn = (tab: typeof page) => tab.getByRole("link", { name: new RegExp(`Conversation #${chat} ·`) });
+  const called = await reference(chat);
+  const caseIn = (tab: typeof page) => tab.getByRole("link", { name: new RegExp(`Conversation ${called} ·`) });
 
   await reviewer.reload();
   await expect(caseIn(reviewer)).toContainText("Urgent");

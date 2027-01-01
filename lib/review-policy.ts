@@ -75,13 +75,14 @@ export const correction = sql<string | null>`(
 )`;
 
 // The withdrawal the farmer is looking at, so that confirming it is exact.
-const notice = (value: "id" | "acknowledged_at is not null") => sql`(
+const notice = (value: "id" | "public_id" | "acknowledged_at is not null") => sql`(
   select case when r.decision = 'unsafe' then r.${sql.raw(value)} end
   from assessments a join safety_reviews r on r.assessment_id = a.id
   where a.assistant_message_id = messages.id and r.decision in ('unsafe', 'approved')
   order by r.id desc limit 1
 )`;
 export const noticeId = notice("id") as SQL<number | null>;
+export const noticePublicId = notice("public_id") as SQL<string | null>;
 export const noticeRead = notice("acknowledged_at is not null") as SQL<boolean | null>;
 
 // The chat shows only the last digits, enough to recognise the number.

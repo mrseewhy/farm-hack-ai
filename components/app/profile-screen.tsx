@@ -25,7 +25,7 @@ type ProfileProps = {
   name: string;
   email: string;
   isAdmin: boolean;
-  chatId: number | null;
+  chatId: string | null;
   /** Farmers only. */
   consent: { accepted: boolean; choices: Choice[] } | null;
 };

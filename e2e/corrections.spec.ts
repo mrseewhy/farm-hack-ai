@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { sendSymptom, signUp, signUpAdmin, uniqueAdminEmail, uniqueEmail } from "./helpers";
+import { sendSymptom, signUp, signUpAdmin, uniqueAdminEmail, uniqueEmail, chatNumber, reference } from "./helpers";
 
 const advice = /remove the most affected leaves/i;
 
@@ -16,6 +16,7 @@ test("staff replace unsafe advice with a correction, and a second person restore
   await signUp(page, { email: uniqueEmail("corrected") });
   await sendSymptom(page, "Lower leaves are curling at the edges");
   const chat = page.url();
+  const called = await reference(await chatNumber(page));
   await page.getByRole("button", { name: /was this advice helpful/i }).click();
   await page.getByRole("button", { name: "Did not help" }).click();
   await page.getByLabel(/what did you observe|what happened|observ/i).fill("The new leaves curl too.");
@@ -27,7 +28,7 @@ test("staff replace unsafe advice with a correction, and a second person restore
     const tab = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage();
     await signUpAdmin(tab, { email: uniqueAdminEmail(), name });
     await tab.goto("/admin/dashboard");
-    await tab.getByRole("link", { name: new RegExp(`Conversation #${chat.split("/").at(-1)} ·`) }).click();
+    await tab.getByRole("link", { name: new RegExp(`Conversation ${called} ·`) }).click();
     await expect(tab.getByLabel("Decision")).toBeVisible();
     return tab;
   }));
@@ -76,7 +77,7 @@ test("staff replace unsafe advice with a correction, and a second person restore
   await expect(page.getByText(/advice has been withdrawn/i)).toBeVisible();
 
   await bola.goto("/admin/dashboard");
-  const row = bola.getByRole("link", { name: new RegExp(`Conversation #${chat.split("/").at(-1)} ·`) });
+  const row = bola.getByRole("link", { name: new RegExp(`Conversation ${called} ·`) });
   await expect(row).toContainText("Asked to restore withdrawn advice");
   await row.click();
   await expect(bola.getByText("A colleague asked to restore this advice.")).toBeVisible();

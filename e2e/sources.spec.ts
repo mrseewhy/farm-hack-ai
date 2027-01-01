@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { Pool } from "pg";
-import { sendSymptom, signUp, signUpAdmin, uniqueAdminEmail, uniqueEmail } from "./helpers";
+import { sendSymptom, signUp, signUpAdmin, uniqueAdminEmail, uniqueEmail, chatNumber, publicId } from "./helpers";
 
 test("growers see what kind of answer they got, and staff see its exact sources", async ({ page, browser }) => {
   test.skip(process.env.E2E_DISPOSABLE_DB !== "1", "Disposable local database required");
@@ -20,12 +20,12 @@ test("growers see what kind of answer they got, and staff see its exact sources"
   const label = page.getByText("No expert has checked those notes.");
   await expect(label).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
-  const id = Number(page.url().split("/").at(-1));
+  const id = await chatNumber(page);
 
   await db.query("update knowledge_articles set status = 'retired' where problem = $1", [problem]);
   const admin = await (await browser.newContext()).newPage();
   await signUpAdmin(admin, { email: uniqueAdminEmail() });
-  await admin.goto("/admin/review/" + id);
+  await admin.goto(`/admin/review/${await publicId("conversations", id)}`);
   const record = admin.locator('[data-slot="card"]').filter({ hasText: "What informed this answer" });
   await expect(record).toContainText("e2e-test-model");
   await expect(record).toContainText("assessment-v");

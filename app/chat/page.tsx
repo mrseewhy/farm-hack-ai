@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { acceptedPolicy } from "@/lib/data/consents";
 import { answersPaused } from "@/lib/data/answer-pause";
+import { publicChat } from "@/lib/data/public-chat";
 import { getGuestChat } from "@/lib/data/guest";
 import type { Language } from "@/lib/preferences";
 import { ChatScreen, type Message } from "@/components/app/chat-screen";
@@ -23,14 +24,15 @@ export default async function ChatPage() {
   const guest = await getGuestChat().catch(() => ({ state: "unavailable" } as const));
   if ("chat" in guest && guest.chat) {
     const { chat } = guest;
+    const shown = publicChat(chat);
     return (
       <ChatScreen
-        key={chat.id}
+        key={shown.id}
         guest="answered"
         guestClosesAt={guest.closesAt}
         answersPaused={paused}
         initialLanguage={chat.language as Language}
-        initialConversation={{ ...chat, userId: "", messages: chat.messages as Message[] }}
+        initialConversation={{ ...shown, messages: shown.messages as Message[] }}
       />
     );
   }

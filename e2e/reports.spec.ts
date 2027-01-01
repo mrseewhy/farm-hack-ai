@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { Pool } from "pg";
-import { answerCrop, sendSymptom, signUp, signUpAdmin, uniqueAdminEmail, uniqueEmail, testIp } from "./helpers";
+import { answerCrop, sendSymptom, signUp, signUpAdmin, uniqueAdminEmail, uniqueEmail, testIp, chatNumber, reference, publicId } from "./helpers";
 
 test.skip(process.env.E2E_DISPOSABLE_DB !== "1", "Disposable local database required");
 const db = new Pool({ connectionString: process.env.DATABASE_URL });
@@ -29,11 +29,12 @@ test("a guest reports an answer by keyboard, and nobody can report another perso
   const other = await (await browser.newContext()).newPage();
   const theirs = await askAsGuest(other, "Maize leaves torn " + Date.now());
 
-  // Send the other guest's answer number from this browser.
+  // Send the id of the other guest's answer from this browser.
+  const [ours, notOurs] = [await publicId("messages", mine.reply), await publicId("messages", theirs.reply)];
   await page.route("**/chat", async (route) => {
     const body = route.request().postData();
     if (route.request().method() !== "POST" || !body) return route.fallback();
-    return route.fallback({ postData: body.replace(String(mine.reply), String(theirs.reply)) });
+    return route.fallback({ postData: body.replace(ours, notOurs) });
   });
   const open = page.getByRole("button", { name: "Report a concern" });
   await open.focus();
@@ -61,14 +62,14 @@ test("a guest reports an answer by keyboard, and nobody can report another perso
 test("low-uncertainty and withdrawn answers can be reported, and staff see each concern", async ({ page, browser }) => {
   await signUp(page, { email: uniqueEmail("concern") });
   await sendSymptom(page, "Leaves are dropping early");
-  const chat = Number(page.url().split("/").at(-1));
+  const chat = await chatNumber(page);
   const answer = await answerOf("a.conversation_id = $1", chat);
   await db.query(`update assessments set structured_result =
     jsonb_set(structured_result::jsonb, '{uncertainty,level}', '"low"')::text where id = $1`, [answer.id]);
 
   const admin = await (await browser.newContext()).newPage();
   await signUpAdmin(admin, { email: uniqueAdminEmail() });
-  const row = admin.getByRole("link", { name: new RegExp(`Conversation #${chat} ·`) });
+  const row = admin.getByRole("link", { name: new RegExp(`Conversation ${await reference(chat)} ·`) });
   await expect(admin.getByRole("heading", { name: "Review queue" })).toBeVisible();
   // One in ten low-uncertainty answers is sampled, so allow for that.
   if (answer.id % 10) await expect(row).toHaveCount(0);

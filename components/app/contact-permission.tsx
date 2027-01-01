@@ -15,7 +15,7 @@ const label = { call: "contactCall", whatsapp: "contactWhatsapp" } as const;
 
 /** Lets a farmer choose to be called or messaged about one answer, and stop it. */
 export function ContactPermission({ messageId, saved, language }: {
-  messageId: number; saved: Permission | null; language: Language;
+  messageId: string; saved: Permission | null; language: Language;
 }) {
   const [permission, setPermission] = useState(saved);
   const [open, setOpen] = useState(false);

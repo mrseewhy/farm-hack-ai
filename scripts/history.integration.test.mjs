@@ -37,21 +37,22 @@ test("chat pages and the change check", { skip }, async (t) => {
     next = page.next;
   } while (next);
   assert.deepEqual(sizes, [30, 30, 30, 5]);
-  const expected = (await db.execute(sql`select id from conversations where user_id = ${run} order by updated_at desc, id desc`)).rows.map(({ id }) => id);
+  const expected = (await db.execute(sql`select public_id as id from conversations where user_id = ${run} order by updated_at desc, public_id desc`)).rows.map(({ id }) => id);
   assert.deepEqual(seen, expected);
-  for (const bad of ["", "x", "1|2", "2026-12-01 08:00:00|1; drop table x", "2026-12-01 08:00:00|99999999999"]) assert.equal(await h.chatHistory(run, bad), null, bad);
+  for (const bad of ["", "x", "1|2", "2026-12-01 08:00:00|1", "2026-12-01 08:00:00|1; drop table x", "2026-12-01 08:00:00|" + "-".repeat(36)]) assert.equal(await h.chatHistory(run, bad), null, bad);
 
   // With many farmers, a page is read from the index and not by sorting.
   await db.execute(sql`insert into conversations (user_id, title, updated_at)
     select ${run + "-crowd"} || (n % 50), 'Chat', now() - make_interval(mins => n) from generate_series(1, 20000) n`);
   await db.execute(sql`analyze conversations`);
-  const plan = (await db.execute(sql`explain select id, title, updated_at::text as at from conversations where user_id = ${run + "-crowd7"} order by updated_at desc, id desc limit 31`))
+  const plan = (await db.execute(sql`explain select id, title, updated_at::text as at from conversations where user_id = ${run + "-crowd7"} order by updated_at desc, public_id desc limit 31`))
     .rows.map((row) => row["QUERY PLAN"]).join("\n");
   assert.match(plan, /conversations_history_idx/);
   assert.doesNotMatch(plan, /Sort/);
 
   // Everything a farmer would see changes the version. Looking does not.
-  const chat = seen[0];
+  const link = seen[0];
+  const { id: chat } = await one(sql`select id from conversations where public_id = ${link}`);
   const version = () => h.chatVersion(run, chat);
   let last = await version();
   const changes = async (label, query) => {
@@ -88,7 +89,7 @@ test("chat pages and the change check", { skip }, async (t) => {
   // A reminder is for an older answer without feedback, and never for withdrawn advice.
   assert.equal(await h.followUpReminder(run, new Date(Date.now() + 60_000)), null);
   await db.execute(sql`delete from follow_ups where conversation_id = ${chat}`);
-  assert.deepEqual(await h.followUpReminder(run, new Date(Date.now() + 60_000)), { conversationId: chat, messageId: reply });
+  assert.deepEqual(await h.followUpReminder(run, new Date(Date.now() + 60_000)), { conversationId: link });
   assert.equal(await h.followUpReminder(run, new Date(Date.now() - 60_000)), null);
   assert.ok(await one(sql`select 1`));
 });

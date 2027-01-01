@@ -211,6 +211,20 @@
       "when": 1798774568378,
       "tag": "0029_chat_history",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1798777364920,
+      "tag": "0030_photo_deletions",
+      "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1798778503286,
+      "tag": "0031_public_ids",
+      "breakpoints": true
     }
   ]
 }

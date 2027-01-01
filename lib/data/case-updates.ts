@@ -28,7 +28,7 @@ export async function saveReceipt(tx: Tx, owner: string, input: ReceiptInput): P
   const { rows } = await tx.execute(sql`
     update safety_reviews set shown_at = coalesce(shown_at, now()),
       acknowledged_at = case when ${input.read}::boolean then coalesce(acknowledged_at, now()) else acknowledged_at end
-    where id = ${input.reviewId} and id = (
+    where public_id = ${input.reviewId}::uuid and id = (
       select r.id from safety_reviews r where r.assessment_id = ${answer.id} and r.decision in ('unsafe', 'approved')
       order by r.id desc limit 1
     ) and decision = 'unsafe' returning id`);

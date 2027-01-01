@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { Pool } from "pg";
-import { chatCleanup, networkKey, sendSymptom, signUp, testIp, uniqueEmail } from "./helpers";
+import { chatCleanup, networkKey, sendSymptom, signUp, testIp, uniqueEmail, chatNumber, publicId } from "./helpers";
 
 test.skip(process.env.E2E_DISPOSABLE_DB !== "1" || Boolean(process.env.E2E_BASE_URL), "Disposable local database required");
 const db = new Pool({ connectionString: process.env.DATABASE_URL });
@@ -47,13 +47,13 @@ test("a farmer with 65 chats can reach, reopen and delete chat 51", async ({ pag
 
   await titles(page).nth(50).click();
   await expect(page.getByRole("main").getByText("Words of Chat number 51")).toBeVisible();
-  const id = Number(page.url().split("/").at(-1));
+  const id = await chatNumber(page);
   // It is beyond the first page again after the change of page, and can still be deleted.
   await older(page).click();
   await expect(titles(page)).toHaveCount(60);
   await expect(nav(page).locator('[aria-current="page"]')).toHaveText("Chat number 51");
   page.once("dialog", (dialog) => dialog.accept());
-  await nav(page).locator("div", { has: page.locator(`[data-chat="${id}"]`) }).last().getByRole("button", { name: "Delete conversation" }).click();
+  await nav(page).locator("div", { has: page.locator(`[data-chat="${await publicId("conversations", id)}"]`) }).last().getByRole("button", { name: "Delete conversation" }).click();
   await expect(page).toHaveURL(/\/chat$/);
   expect((await db.query("select 1 from conversations where id = $1", [id])).rowCount).toBe(0);
   await older(page).click();
@@ -72,7 +72,7 @@ test("a farmer with 65 chats can reach, reopen and delete chat 51", async ({ pag
 test("an open chat asks for changes cheaply, and a withdrawal still arrives", async ({ page }) => {
   await farmer(page, "cheap");
   await sendSymptom(page, "Yellow leaves");
-  const chat = Number(page.url().split("/").at(-1));
+  const chat = await chatNumber(page);
   await page.reload();
   await expect(page.getByText("Observed signs")).toBeVisible();
   // The list and the reminder load once at the start.
@@ -100,16 +100,16 @@ test("leaving, signing out and losing the connection are quiet, and a real fault
   const found = complaints(page);
   await farmer(page, "quiet");
   await sendSymptom(page, "Holes in leaves");
-  const chat = Number(page.url().split("/").at(-1));
+  const chat = await chatNumber(page);
   // Hold the background reads, then leave while they wait.
   const hold = (url: RegExp) => page.route(url, async (route) => { await new Promise((done) => setTimeout(done, 1500)); await route.continue().catch(() => {}); });
   await hold(/\/api\/chat\/(list|reminder|status)/);
-  await page.goto(`/chat/${chat}`);
+  await page.goto(`/chat/${await publicId("conversations", chat)}`);
   await page.goto("/about");
-  await page.goto(`/chat/${chat}`);
+  await page.goto(`/chat/${await publicId("conversations", chat)}`);
   await page.getByRole("link", { name: "Profile & settings" }).click();
   await expect(page).toHaveURL(/\/profile/);
-  await page.goto(`/chat/${chat}`);
+  await page.goto(`/chat/${await publicId("conversations", chat)}`);
   await look(page);
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page).toHaveURL("/login");
@@ -120,7 +120,7 @@ test("leaving, signing out and losing the connection are quiet, and a real fault
   // Offline: nothing is lost or reported. Back online, it catches up by itself.
   await farmer(page, "offline");
   await sendSymptom(page, "Holes in leaves");
-  const second = Number(page.url().split("/").at(-1));
+  const second = await chatNumber(page);
   await context.setOffline(true);
   await look(page);
   await unsafe(second);
@@ -145,14 +145,16 @@ test("leaving, signing out and losing the connection are quiet, and a real fault
 test("background reads answer only for the right person", async ({ page, browser }) => {
   const user = await farmer(page, "owner");
   await sendSymptom(page, "Yellow leaves");
-  const chat = Number(page.url().split("/").at(-1));
+  const chat = await chatNumber(page);
   const status = async (tab: Page, query: string) => (await tab.request.get(`/api/chat/${query}`)).status();
-  expect(await status(page, `status?id=${chat}`)).toBe(200);
+  const link = await publicId("conversations", chat);
+  expect(await status(page, `status?id=${link}`)).toBe(200);
+  expect(await status(page, `status?id=${chat}`)).toBe(404);
   expect(await status(page, "list?before=nonsense")).toBe(400);
   const other = await (await browser.newContext()).newPage();
-  for (const query of [`status?id=${chat}`, "status", "list", "reminder"]) expect(await status(other, query)).toBe(401);
+  for (const query of [`status?id=${link}`, "status", "list", "reminder"]) expect(await status(other, query)).toBe(401);
   await farmer(other, "other");
-  expect(await status(other, `status?id=${chat}`)).toBe(404);
+  expect(await status(other, `status?id=${link}`)).toBe(404);
   await other.context().close();
   // Signed out elsewhere, such as after a ban: the open chat closes at the next check.
   await db.query('delete from "session" where "userId" = $1', [user]);

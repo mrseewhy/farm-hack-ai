@@ -29,11 +29,13 @@ const READ_TIMEOUT_MS = 10_000;
 const localFile = (publicId: string) =>
   path.join(process.cwd(), ".e2e-uploads", path.basename(publicId.slice(E2E_PUBLIC_ID_PREFIX.length)));
 
+/** Chosen here and not by storage, so the file can be listed for cleanup before it exists. */
+export const newPhotoId = () => isE2eMode() ? `${E2E_PUBLIC_ID_PREFIX}${randomUUID()}.jpg` : `farmhackai/crops/${randomUUID()}`;
+
 /** Cleans the photo first, so no caller can send the original to storage. Returns its storage id. */
-export async function storeCropImage(original: Buffer): Promise<string> {
+export async function storeCropImage(original: Buffer, publicId = newPhotoId()): Promise<string> {
   const buffer = await cleanPhoto(original);
   if (isE2eMode()) {
-    const publicId = `${E2E_PUBLIC_ID_PREFIX}${randomUUID()}.jpg`;
     await mkdir(path.dirname(localFile(publicId)), { recursive: true });
     await writeFile(localFile(publicId), buffer);
     return publicId;
@@ -45,7 +47,8 @@ export async function storeCropImage(original: Buffer): Promise<string> {
         {
           resource_type: "image",
           type: "authenticated",
-          folder: "farmhackai/crops",
+          public_id: publicId,
+          overwrite: false,
           allowed_formats: ["jpg"],
         },
         (error, result) => {
@@ -100,7 +103,9 @@ export async function deleteStoredImage(publicId: string): Promise<void> {
   // Older photos were stored as public files, so remove the id from both.
   // `invalidate` also clears copies kept by the delivery network.
   for (const type of ["authenticated", "upload"]) {
-    const response = await cloudinary.uploader.destroy(publicId, { type, invalidate: true });
+    // The library accepts a timeout, although its types leave it out.
+    const options = { type, invalidate: true, timeout: 15_000 };
+    const response = await cloudinary.uploader.destroy(publicId, options);
     if (!["ok", "not found"].includes(response?.result)) {
       throw new Error("Photo deletion was not confirmed");
     }

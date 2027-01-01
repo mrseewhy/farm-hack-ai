@@ -41,3 +41,7 @@ export const createMessageSchema = z.object({
 });
 
 export type CreateMessageInput = z.infer<typeof createMessageSchema>;
+
+/** The same message as a browser sends it, naming its chat by public id. */
+export const sendMessageSchema = createMessageSchema.extend({ conversationId: z.string().uuid().nullable() });
+export type SendMessageInput = z.input<typeof sendMessageSchema>;

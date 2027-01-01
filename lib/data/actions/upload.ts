@@ -3,10 +3,12 @@
 import { headers } from "next/headers";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/data/dal";
-import { conversations, messageImages, messages } from "@/lib/data/dal";
+import { messageImages, messages } from "@/lib/data/dal";
 import { hasAccepted } from "@/lib/data/consents";
+import { ownMessage } from "@/lib/data/public-chat";
+import { isPublicId } from "@/lib/public-id";
 import { storePhoto } from "@/lib/data/store-photo";
-import { and, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 
 const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10MB
 const ALLOWED_TYPES = ["image/jpeg", "image/jpg", "image/png", "image/webp"];
@@ -14,23 +16,14 @@ const MAX_IMAGES_PER_CONVERSATION = 5;
 
 /**
  * Upload a crop photo to Cloudinary.
- * Returns { success, conversationId, imageId } or { error }.
+ * Returns { success, imageId } or { error }.
  */
-export async function uploadCropImage(formData: FormData, messageId: number) {
+export async function uploadCropImage(formData: FormData, message: string) {
   "use server";
 
   const file = formData.get("file") as File | null;
-  const conversationIdRaw = formData.get("conversationId");
-  const conversationId = conversationIdRaw ? Number(conversationIdRaw) : NaN;
-
-  if (
-    !file ||
-    !conversationId ||
-    Number.isNaN(conversationId) ||
-    !Number.isInteger(messageId) ||
-    messageId <= 0
-  ) {
-    return { error: "Missing file, conversation ID, or message ID" };
+  if (!file || !isPublicId(message)) {
+    return { error: "Missing file or message" };
   }
 
   // Validate file type
@@ -57,21 +50,11 @@ export async function uploadCropImage(formData: FormData, messageId: number) {
     return { error: "Accept the Privacy Policy before you send a photo." };
   }
 
-  // Verify conversation ownership
-  const conversation = await db
-    .select({ id: conversations.id })
-    .from(conversations)
-    .where(
-      and(
-        eq(conversations.id, conversationId),
-        eq(conversations.userId, user.id)
-      )
-    )
-    .limit(1);
-
-  if (conversation.length === 0) {
-    return { error: "Conversation not found or access denied" };
-  }
+  // Verify the message belongs to this farmer BEFORE uploading to storage, so a
+  // failed check never leaves a file behind.
+  const own = await ownMessage(user.id, message);
+  if (!own) return { error: "Message not found" };
+  const { conversationId, messageId } = own;
 
   // Validate image count per conversation
   const existingImages = await db
@@ -83,22 +66,6 @@ export async function uploadCropImage(formData: FormData, messageId: number) {
     return {
       error: `Maximum ${MAX_IMAGES_PER_CONVERSATION} images per conversation reached.`,
     };
-  }
-
-  // Verify the message belongs to this user's conversation BEFORE uploading to
-  // Cloudinary. A failed check must never leave an orphaned Cloudinary file
-  // behind. Conversation ownership was already established above, so matching
-  // the message's conversationId is sufficient.
-  const message = await db
-    .select({ id: messages.id, conversationId: messages.conversationId, role: messages.role })
-    .from(messages)
-    .where(eq(messages.id, messageId))
-    .limit(1);
-  if (message.length === 0) {
-    return { error: "Message not found" };
-  }
-  if (message[0].conversationId !== conversationId || message[0].role !== "user") {
-    return { error: "Message does not belong to this conversation" };
   }
 
   return storePhoto(file, conversationId, messageId, user.id);

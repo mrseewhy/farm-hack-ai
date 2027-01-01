@@ -1,5 +1,6 @@
 import { db } from "@/lib/data/dal";
 import { sql } from "drizzle-orm";
+import { photosWaiting } from "@/lib/data/photo-deletion";
 import { countCases } from "@/lib/data/review-cases";
 import type { AlertSnapshot } from "@/lib/alerts";
 
@@ -58,6 +59,10 @@ export async function getOperationalSnapshot(
   const pause = await db.execute<{ minutes: number }>(sql`
     select (extract(epoch from now() - paused_at) / 60)::int as minutes from answer_pauses where resumed_at is null`);
 
+  const { rows: [cleanup] } = await db.execute<{ status: string; hours: number; chats: number }>(sql`
+    select status, chats_waiting as chats, floor(extract(epoch from (now() at time zone 'UTC') - created_at) / 3600)::int as hours
+    from retention_runs order by id desc limit 1`);
+
   const jobRow = (jobs.rows[0] ?? {}) as Record<string, unknown>;
 
   return {
@@ -73,6 +78,8 @@ export async function getOperationalSnapshot(
     deadJobs: Number(jobRow.dead ?? 0),
     stalledJobs: Number(jobRow.stalled ?? 0),
     oldestJobMinutes: Number(jobRow.oldest ?? 0),
+    cleanup: cleanup ?? null,
+    photosWaiting: await photosWaiting(),
     pausedMinutes: pause.rows[0]?.minutes ?? null,
     overdueReviews: { total: cases.overdue, urgent: cases.urgentOverdue, unassigned: cases.unassignedOverdue },
   };

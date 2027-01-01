@@ -14,30 +14,24 @@ export default async function SavedChatPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const conversationId = Number(id);
-
-  if (!conversationId) {
-    redirect("/chat");
-  }
-
   const session = await auth.api.getSession({
     headers: await headers(),
   });
   if (!session) redirect("/login");
   if (isTeam(session.user.role)) redirect("/admin/dashboard");
 
-  const conversation = await getConversation(conversationId);
+  const conversation = await getConversation(id);
 
   if (!conversation) {
     redirect("/chat");
   }
 
   return <ChatScreen
-    key={conversationId}
+    key={conversation.id}
     answersPaused={await answersPaused()}
     policyAccepted={await acceptedPolicy(session.user.id)}
     name={session.user.name} initialLanguage={session.user.preferredLanguage}
-    conversationId={conversationId}
+    conversationId={conversation.id}
     initialConversation={{ ...conversation, messages: conversation.messages as Message[] }}
   />;
 }

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { Pool } from "pg";
-import { answerCrop, signUpAdmin, uniqueAdminEmail, testIp } from "./helpers";
+import { answerCrop, signUpAdmin, uniqueAdminEmail, testIp, reference } from "./helpers";
 
 test.skip(process.env.E2E_DISPOSABLE_DB !== "1", "Disposable local database required");
 const db = new Pool({ connectionString: process.env.DATABASE_URL });
@@ -42,7 +42,7 @@ test("a guest's report is followed through contact, a visit and closure", async 
     "select conversation_id from messages where content = $1", [question]);
   const staff = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage();
   await signUpAdmin(staff, { email: uniqueAdminEmail(), name: `Efe ${Date.now()}` });
-  const row = staff.getByRole("link", { name: new RegExp(`Conversation #${chat} ·`) });
+  const row = staff.getByRole("link", { name: new RegExp(`Conversation ${await reference(chat)} ·`) });
   await row.click();
   await staff.getByLabel("Decision").selectOption("unsafe");
   await staff.getByLabel("Correction for the farmer").fill("Rinse the leaves with clean water.");

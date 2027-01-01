@@ -1,6 +1,8 @@
 import { createHmac, randomBytes } from "node:crypto";
 import { expect, type Page } from "@playwright/test";
+import { Client } from "pg";
 import { guestKey } from "../lib/guest-limit";
+import { chatReference } from "../lib/public-id";
 import { CONSENT_POLICY_VERSION } from "../lib/consent";
 
 /**
@@ -177,7 +179,7 @@ export async function taggedPhoto() {
 /** The stored file holds the picture, upright, and nothing else. */
 export async function expectCleanPhoto(page: Page, address: string) {
   const { default: sharp } = await import("sharp");
-  expect(address).toMatch(/^\/api\/photos\/\d+$/);
+  expect(address).toMatch(/^\/api\/photos\/[0-9a-f-]{36}$/);
   const stored = await (await page.request.get(address)).body();
   const { width, height, exif, orientation } = await sharp(stored).metadata();
   expect({ width, height, exif, orientation }).toEqual({ width: 600, height: 800, exif: undefined, orientation: undefined });
@@ -200,3 +202,24 @@ export async function chatCleanup(db: { query: (text: string, values?: unknown[]
   const { rows: [{ id }] } = await db.query("select coalesce(max(id), 0)::int id from conversations");
   return () => db.query("delete from conversations where id > $1", [id]);
 }
+
+const lookUp = async (text: string, value: unknown) => {
+  const client = new Client({ connectionString: process.env.DATABASE_URL });
+  await client.connect();
+  try {
+    return (await client.query(text, [value])).rows[0].found;
+  } finally {
+    await client.end();
+  }
+};
+/** The row number behind the chat this page shows. Only tests may know it. */
+export const chatNumber = async (page: Page): Promise<number> =>
+  lookUp("select id as found from conversations where public_id = $1", page.url().split("/").at(-1));
+/** What a row is called in links. */
+export const publicId = async (table: "conversations" | "messages" | "message_images", id: number): Promise<string> =>
+  lookUp(`select public_id as found from ${table} where id = $1`, id);
+/** What staff see, such as "A1B2-C3D4". */
+export const reference = async (chat: number) => chatReference(await publicId("conversations", chat));
+/** The link to one answer on the staff pages. */
+export const reviewLink = async (answer: number): Promise<string> => lookUp(`select '/admin/review/' || c.public_id || '?answer=' || m.public_id as found
+  from assessments a join conversations c on c.id = a.conversation_id join messages m on m.id = a.message_id where a.id = $1`, answer);

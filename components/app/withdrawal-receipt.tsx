@@ -9,7 +9,7 @@ import type { Language } from "@/lib/preferences";
 
 /** Asks the farmer to confirm they read a withdrawal, so staff know it arrived. */
 export function WithdrawalReceipt({ messageId, reviewId, read, language }: {
-  messageId: number; reviewId: number; read: boolean; language: Language;
+  messageId: string; reviewId: string; read: boolean; language: Language;
 }) {
   const [state, setState] = useState<"idle" | "busy" | "done" | "failed">(read ? "done" : "idle");
 

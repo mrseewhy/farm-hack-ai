@@ -1,5 +1,6 @@
 import { isTeam } from "@/lib/roles";
 import { UNSPECIFIED_CROP } from "@/lib/crops";
+import { chatReference } from "@/lib/public-id";
 import { contactLabel, outcomeLabel, reportLabel, reviewDecisionLabel, visitLabel } from "@/lib/review-policy";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
@@ -42,7 +43,7 @@ function ReplyText({ text }: { text: string }) {
 }
 
 type Image = {
-  id: number;
+  id: string;
 };
 
 type AssessmentRecord = NonNullable<Awaited<ReturnType<typeof getAdminConversation>>>["assessments"][number];
@@ -147,15 +148,10 @@ export default async function AdminReviewPage({
   searchParams,
 }: {
   params: Promise<{ conversationId: string }>;
-  searchParams: Promise<{ assessmentId?: string }>;
+  searchParams: Promise<{ answer?: string }>;
 }) {
   const { conversationId } = await params;
-  const { assessmentId } = await searchParams;
-  const id = Number(conversationId);
-
-  if (!id) {
-    redirect("/admin/dashboard");
-  }
+  const { answer } = await searchParams;
 
   const session = await auth.api.getSession({
     headers: await headers(),
@@ -164,7 +160,7 @@ export default async function AdminReviewPage({
   if (!isTeam(session.user.role)) redirect("/chat");
   if (!session.user.twoFactorEnabled) redirect("/two-step");
 
-  const conversation = await getAdminConversation(id);
+  const conversation = await getAdminConversation(conversationId);
 
   if (!conversation) {
     redirect("/admin/dashboard");
@@ -179,7 +175,7 @@ export default async function AdminReviewPage({
   // fall back to the most recent one for a direct link.
   const assessmentRecords = conversation.assessments ?? [];
   const assessmentRecord =
-    assessmentRecords.find((record) => String(record.id) === assessmentId) ??
+    assessmentRecords.find((record) => record.question === answer) ??
     assessmentRecords[assessmentRecords.length - 1] ??
     null;
 
@@ -213,7 +209,7 @@ export default async function AdminReviewPage({
 
   return (
     <AdminShell
-      title={`Conversation #${conversation.id}`}
+      title={`Conversation ${chatReference(conversation.publicId)}`}
       subtitle="Check the assessment against the farmer’s messages and record your decision."
     >
       <div className="mb-4 flex items-center gap-2">
@@ -422,7 +418,7 @@ export default async function AdminReviewPage({
                   {later.map((record) => (
                     <li key={record.id}>
                       <Link className="inline-flex min-h-11 items-center font-semibold underline"
-                        href={`/admin/review/${id}?assessmentId=${record.id}`}>
+                        href={`/admin/review/${conversation.publicId}?answer=${record.question}`}>
                         Answer from {formatTime.format(new Date(record.createdAt))} WAT
                       </Link>
                     </li>
@@ -579,7 +575,7 @@ export default async function AdminReviewPage({
       </Card>
 
       <div className="mt-6">
-        {conversation.guest && session.user.role === "admin" && <DeleteGuestChat id={conversation.id} />}
+        {conversation.guest && session.user.role === "admin" && <DeleteGuestChat id={conversation.publicId} />}
       </div>
       <div className="flex justify-end">
         <Link

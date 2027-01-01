@@ -23,13 +23,13 @@ export async function POST(request: Request) {
   const id = await db.transaction(async tx => {
     const [chat] = await tx.update(conversations).set({ userId })
       .where(and(eq(conversations.id, receipt.id), eq(conversations.userId, owner)))
-      .returning({ id: conversations.id });
+      .returning({ id: conversations.id, publicId: conversations.publicId });
     if (!chat) return null;
     await tx.update(assessmentJobs).set({ userId })
       .where(and(eq(assessmentJobs.conversationId, chat.id), eq(assessmentJobs.userId, owner)));
     await tx.update(assessmentUsage).set({ userId }).where(eq(assessmentUsage.userId, owner));
     await recordActivity(tx, userId, "guest_saved", chat.id);
-    return chat.id;
+    return chat.publicId;
   });
   await forgetGuest(receipt.createdAt);
   return Response.json({ id });

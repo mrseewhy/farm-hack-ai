@@ -6,6 +6,7 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 
 const url = process.env.DATABASE_URL;
 const local = url && ["localhost", "127.0.0.1", "[::1]"].includes(new URL(url).hostname);
@@ -60,7 +61,7 @@ test("an incident is followed from a guest report to closure", { skip }, async (
     return write((tx) => saveCaseUpdate(tx, actor, parsed));
   };
   const agree = (owner, contact = "0800 000 1234") => write((tx) =>
-    givePermission(tx, owner, permissionSchema.parse({ messageId: reply, method: "call", contact })));
+    givePermission(tx, owner, { ...permissionSchema.parse({ messageId: randomUUID(), method: "call", contact }), messageId: reply }));
   const start = await countCases();
 
   // A quiet answer needs nobody, and cannot collect a phone number.
@@ -80,7 +81,7 @@ test("an incident is followed from a guest report to closure", { skip }, async (
   // 3. The guest opens the chat. Opening is not confirming, and only the owner counts.
   const seen = async () => (await loadConversation(guest, chat)).messages.at(-1);
   const receipt = async (owner, read, reviewId) => write((tx) => saveReceipt(tx, owner, { messageId: reply, reviewId, read }));
-  const first = (await seen()).noticeId;
+  const first = (await seen()).noticePublicId;
   assert.match((await seen()).correction, /clean water/);
   assert.equal(await receipt("guest:someone-else", true, first), false);
   assert.equal(await receipt(guest, false, first), true);
@@ -89,7 +90,7 @@ test("an incident is followed from a guest report to closure", { skip }, async (
   // 4. Nobody may contact them before they agree, and strangers cannot agree for them.
   assert.match(await follow({ contact: "failed" }), /not agreed/);
   assert.equal(await agree("guest:someone-else"), null);
-  assert.throws(() => permissionSchema.parse({ messageId: reply, method: "call", contact: "call me" }));
+  assert.throws(() => permissionSchema.parse({ messageId: randomUUID(), method: "call", contact: "call me" }));
   assert.ok(await agree(guest));
   assert.equal((await number()).contact, "08000001234");
   // The chat gets only the last digits, and nothing staff wrote.
@@ -127,7 +128,7 @@ test("an incident is followed from a guest report to closure", { skip }, async (
   assert.equal(await decide("unsafe", "Rinse twice with clean water."), null);
   assert.deepEqual([(await found()).reasons, await hours()], [["undelivered"], 24]);
   assert.equal(await receipt(guest, true, first), false);
-  assert.equal(await receipt(guest, true, (await seen()).noticeId), true);
+  assert.equal(await receipt(guest, true, (await seen()).noticePublicId), true);
   assert.deepEqual([(await seen()).noticeRead, (await found()).reasons], [true, ["follow_up"]]);
 
   // 8. The visit is done. Closing deletes the number and empties the queue.

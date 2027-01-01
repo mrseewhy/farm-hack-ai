@@ -1,7 +1,7 @@
 import { test, expect } from "@playwright/test";
 import { Pool } from "pg";
-import { mkdir, rename, rmdir } from "node:fs/promises";
-import { signUp, uniqueEmail, sendSymptom } from "./helpers";
+import { access, mkdir, rename, rmdir } from "node:fs/promises";
+import { signUp, uniqueEmail, sendSymptom, signUpAdmin, uniqueAdminEmail, chatNumber } from "./helpers";
 
 const local = ["localhost", "127.0.0.1", "[::1]"];
 test.skip(
@@ -24,7 +24,7 @@ test("an interrupted job recovers, later turns stay out of retries, and daily he
   await page.locator("textarea").fill("e2e-force-provider-failure");
   await page.getByRole("button", { name: /send message/i }).click();
   await expect(page.getByRole("button", { name: /retry analysis/i })).toBeVisible();
-  const id = Number(page.url().split("/").at(-1));
+  const id = await chatNumber(page);
   const job = (
     await db.query("select * from assessment_jobs where conversation_id=$1", [id])
   ).rows[0];
@@ -88,6 +88,10 @@ test("an interrupted job recovers, later turns stay out of retries, and daily he
     "update conversations set updated_at=timestamp '2000-01-01' where id=$1",
     [id]
   );
+  // A message from today keeps the chat, whatever its own date says.
+  expect((await request.get("/api/cron/retention", { headers })).ok()).toBe(true);
+  expect((await db.query("select 1 from conversations where id=$1", [id])).rowCount).toBe(1);
+  await db.query("update messages set created_at=timestamp '2000-01-01' where conversation_id=$1", [id]);
   expect((await request.get("/api/cron/retention", { headers })).ok()).toBe(true);
   expect(
     (await db.query("select id from conversations where id=$1", [id])).rowCount
@@ -101,38 +105,62 @@ test("an interrupted job recovers, later turns stay out of retries, and daily he
   ).toBe(1);
 });
 
-test("a photo deletion failure retains references and can be retried", async ({
-  page,
-}) => {
+test("a chat is gone at once, and a photo file that will not delete is tried again until it does", async ({ page, request }) => {
   await signUp(page, { email: uniqueEmail("delete") });
   await page.locator("input[type=file]").setInputFiles("e2e/fixtures/leaf.png");
   await sendSymptom(page, "Yellow leaves");
-  const id = Number(page.url().split("/").at(-1));
-  const refs = async () =>
-    (
-      await db.query(
-        "select cloudinary_public_id from message_images join messages on messages.id=message_images.message_id where messages.conversation_id=$1",
-        [id]
-      )
-    ).rows;
-  const [{ cloudinary_public_id }] = await refs();
-  expect(cloudinary_public_id).toMatch(/^e2e\/[a-f0-9-]+\.jpg$/);
-  const file = cloudinary_public_id.replace("e2e/", ".e2e-uploads/");
+  const id = await chatNumber(page);
+  const { rows: [{ photo, key }] } = await db.query(
+    "select i.public_id photo, i.cloudinary_public_id key from message_images i join messages m on m.id = i.message_id where m.conversation_id = $1", [id]);
+  expect(key).toMatch(/^e2e\/[a-f0-9-]+\.jpg$/);
+  const waiting = async () => (await db.query("select attempts from photo_deletions where public_id = $1", [key])).rows;
+  // A photo in use is not on the list.
+  expect(await waiting()).toEqual([]);
+  const file = key.replace("e2e/", ".e2e-uploads/");
   page.on("dialog", (dialog) => dialog.accept());
-  const remove = page.getByRole("button", { name: /delete conversation/i });
+  // A folder in its place cannot be deleted as a file.
   await rename(file, file + ".backup");
   await mkdir(file);
   try {
-    await remove.click();
-    await expect(page.getByText(/photo could not be removed/i)).toBeVisible();
-    expect(await refs()).toHaveLength(1);
+    await page.getByRole("button", { name: /delete conversation/i }).click();
+    await expect(page).toHaveURL(/\/chat$/);
+    expect((await db.query("select 1 from conversations where id = $1", [id])).rowCount).toBe(0);
+    expect((await page.request.get(`/api/photos/${photo}`)).status()).toBe(404);
+    await expect.poll(waiting).toEqual([{ attempts: 1 }]);
   } finally {
     await rmdir(file);
     await rename(file + ".backup", file);
   }
-  await remove.click();
-  await expect(page).toHaveURL(/\/chat$/);
-  expect(await refs()).toHaveLength(0);
+  // Not before its time. Then the hourly job finishes it.
+  const hourly = async () => (await (await request.get("/api/cron/retry-assessments", { headers: { authorization: "Bearer local-e2e-cron" } })).json()).photos;
+  await hourly();
+  expect(await waiting()).toEqual([{ attempts: 1 }]);
+  await db.query("update photo_deletions set next_try_at = now() where public_id = $1", [key]);
+  expect((await hourly()).removed).toBeGreaterThan(0);
+  expect(await waiting()).toEqual([]);
+  await expect(access(file)).rejects.toThrow();
+});
+
+test("removing an account also deletes its photo files from storage", async ({ page, browser }) => {
+  const email = uniqueEmail("leaver");
+  await signUp(page, { email });
+  await page.locator("input[type=file]").setInputFiles("e2e/fixtures/leaf.png");
+  await sendSymptom(page, "Yellow leaves");
+  const { rows: [{ owner, key }] } = await db.query(`select c.user_id "owner", i.cloudinary_public_id key from message_images i
+    join messages m on m.id = i.message_id join conversations c on c.id = m.conversation_id where c.id = $1`, [await chatNumber(page)]);
+  const file = key.replace("e2e/", ".e2e-uploads/");
+  await access(file);
+  const admin = await (await browser.newContext()).newPage();
+  await signUpAdmin(admin, { email: uniqueAdminEmail() });
+  await admin.goto(`/admin/farmers?q=${encodeURIComponent(email)}`);
+  await admin.locator("main li").filter({ hasText: email }).getByRole("button", { name: "Delete" }).click();
+  await admin.getByRole("dialog").getByLabel("Type the account email").fill(email);
+  await admin.getByRole("dialog").getByRole("button", { name: "Delete account" }).click();
+  await expect(admin.locator("main li").filter({ hasText: email })).toHaveCount(0);
+  expect((await db.query("select 1 from conversations where user_id = $1", [owner])).rowCount).toBe(0);
+  await expect.poll(async () => (await db.query("select 1 from photo_deletions where public_id = $1", [key])).rowCount).toBe(0);
+  await expect(access(file)).rejects.toThrow();
+  await admin.context().close();
 });
 
 test("concurrent submissions share one final account slot even across chat deletion", async ({
@@ -215,7 +243,7 @@ test("a safety block saves one referral and no retry job", async ({ page }) => {
   await page.reload();
   await expect(referral).toBeVisible();
   await expect(page.getByRole("button", { name: /retry analysis/i })).toHaveCount(0);
-  const id = Number(page.url().split("/").at(-1));
+  const id = await chatNumber(page);
   const { rows } = await db.query(
     `SELECT outcome, failure_kind, fallback_attempts, safety_flag_count,
        (SELECT count(*)::int FROM assessment_jobs WHERE conversation_id=$1 AND status <> 'succeeded') jobs,

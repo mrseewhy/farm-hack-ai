@@ -21,6 +21,5 @@ export {
   publishKnowledgeArticle,
   getPublishedGuidance,
   recordFollowUp,
-  getFollowUps,
 } from "./admin";
 export type { AiTelemetrySummary } from "./admin";

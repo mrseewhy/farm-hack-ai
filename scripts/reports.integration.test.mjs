@@ -4,6 +4,7 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 
 const url = process.env.DATABASE_URL;
 const local = url && ["localhost", "127.0.0.1", "[::1]"].includes(new URL(url).hostname);
@@ -34,7 +35,7 @@ test("a concern is saved once, by its owner, and reopens the case for staff", { 
     values (900000001, ${chat}, ${question}, ${reply}, ${JSON.stringify({ uncertainty: { level: "low", reason: "Clear" } })}, 'm') returning id`);
 
   const report = (who, messageId, source) => db.transaction((tx) =>
-    saveReport(tx, who, reportSchema.parse({ messageId, reason: null, details: "" }), source));
+    saveReport(tx, who, { ...reportSchema.parse({ messageId: randomUUID(), reason: null, details: "" }), messageId }, source));
   const state = async () => ({
     pending: (await readCases(sql`c.id = ${answer}`))[0]?.pending ?? false,
     ...(await one(sql`select ${withdrawn} withdrawn from assessments where id = ${answer}`)),

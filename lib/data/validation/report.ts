@@ -4,8 +4,9 @@ import { z } from "zod";
 export const reportReasons = ["harmful", "worse", "wrong", "unclear"] as const;
 
 export const reportSchema = z.object({
-  messageId: z.number().int().positive().max(2_147_483_647),
+  messageId: z.uuid(),
   reason: z.enum(reportReasons).nullable(),
   details: z.string().trim().max(1000),
 });
-export type ReportInput = z.infer<typeof reportSchema>;
+/** As saved, with the message found for its owner. */
+export type ReportInput = Omit<z.infer<typeof reportSchema>, "messageId"> & { messageId: number };
