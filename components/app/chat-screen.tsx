@@ -1337,7 +1337,8 @@ export function ChatScreen({
                       {t("whatIsHappening", language)}
                     </h1>
                     <div className="mt-2 flex flex-wrap items-center justify-center gap-x-3 text-sm text-[#375445] sm:text-base dark:text-[#d4e9dc]">
-                      <p>{t("describeSigns", language)}</p>
+                      {/* The message box says the same. Very short screens need the room. */}
+                      <p className="[@media(max-height:575px)]:hidden">{t("describeSigns", language)}</p>
                       {guest && guestRetentionDays !== undefined && (
                         <Popover.Root>
                           <Popover.Trigger className="inline-flex min-h-9 items-center gap-1.5 text-sm font-medium text-primary underline underline-offset-4">

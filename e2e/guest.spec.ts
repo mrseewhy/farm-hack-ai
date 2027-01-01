@@ -312,6 +312,13 @@ test("guest chat fits before typing and opens guidance on demand", async ({ page
     await expect(main.getByText(/IP address|preliminary AI guidance/i)).toHaveCount(0);
     await expect(main.locator('a[href="/privacy"]')).toHaveCount(0);
   }
+  // Phones use wider fonts than the computer this was designed on.
+  await page.addStyleTag({ content: "* { font-family: Verdana, 'DejaVu Sans', sans-serif !important }" });
+  await page.setViewportSize({ width: 320, height: 520 });
+  for (const language of ["Yoruba", "Hausa", "Igbo", "English"]) {
+    await main.locator("select").selectOption(language);
+    expect(await main.evaluate(el => el.scrollHeight <= el.clientHeight && el.scrollWidth <= el.clientWidth), language).toBe(true);
+  }
   await page.setViewportSize({ width: 320, height: 568 });
   await page.getByRole("button", { name: "Symptoms" }).click();
   await page.getByRole("button", { name: "Yellowing leaves" }).click();
