@@ -112,6 +112,16 @@ export async function exportMyData() {
     .map(([key, value]) => [key, key === "messageId" || key === "assistantMessageId" ? messageNames.get(value) ?? null : value]));
   return {
     exportedAt: new Date().toISOString(),
+    about: {
+      included: "Your account details, privacy choices, the last 365 days of account activity, and your saved chats with photo links, answers, feedback, reports and contact permissions.",
+      notIncluded: [
+        "Messages sent from the Contact page. They are kept apart from accounts, because an email address typed there is not checked.",
+        "Notes that staff wrote while checking an answer.",
+        "Advice that was withdrawn because it may be unsafe. Any correction is included.",
+        "Chats and photos that were already deleted.",
+      ],
+      questions: `${process.env.BETTER_AUTH_URL ?? ""}/contact?topic=privacy`,
+    },
     consentPolicyVersion: accepted?.policyVersion ?? null,
     consents: consents.map(named),
     activity,

@@ -1,5 +1,6 @@
 import { and, eq, sql } from "drizzle-orm";
 import { db, conversations } from "@/lib/data/dal";
+import { logDeletion } from "@/lib/data/deletion-log";
 import { clearPhotos } from "@/lib/data/photo-deletion";
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
@@ -21,6 +22,7 @@ export async function deleteChat(owner: string, id: number, record?: (tx: Tx) =>
     const { rows } = await tx.execute<{ id: string }>(sql`
       select i.cloudinary_public_id as id from message_images i join messages m on m.id = i.message_id where m.conversation_id = ${id}`);
     await tx.delete(conversations).where(own);
+    await logDeletion(tx, "chat", String(id));
     await record?.(tx);
     return rows.map((row) => row.id);
   });

@@ -3,6 +3,7 @@
 import { isReviewer, staffReady, teamReady } from "@/lib/roles";
 import { enquiries } from "@/lib/data/dal/schema";
 import { statuses } from "@/lib/enquiries";
+import { logDeletion } from "@/lib/data/deletion-log";
 import { recordActivity } from "@/lib/data/activity";
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
@@ -899,7 +900,7 @@ export async function getAiTelemetrySummary(
 }
 
 export async function getEnquiries(filter: string, page: number) {
-  await getCurrentStaff();
+  const staff = await getCurrentStaff();
   const pageSize = 12;
   const totals = await db.select({ status: enquiries.status, count: sql<number>`count(*)::int` })
     .from(enquiries).groupBy(enquiries.status);
@@ -919,7 +920,7 @@ export async function getEnquiries(filter: string, page: number) {
   }).from(enquiries).where(status === "all" ? undefined : eq(enquiries.status, status))
     .orderBy(desc(enquiries.createdAt), desc(enquiries.id))
     .limit(pageSize).offset((current - 1) * pageSize);
-  return { rows, counts, pages, current, status };
+  return { rows, counts, pages, current, status, canDelete: staff.role === "admin" };
 }
 
 export async function updateEnquiry(id: number, from: string, to: string) {
@@ -932,6 +933,21 @@ export async function updateEnquiry(id: number, from: string, to: string) {
     await tx.insert(adminAuditEvents).values({
       adminId: admin.id, action: "enquiry_status", targetType: "enquiry",
       targetId: String(id), metadata: JSON.stringify({ from, to }),
+    });
+    return true;
+  });
+}
+
+/** For a person who asks for their message to be deleted, once staff have checked it is theirs. */
+export async function deleteEnquiry(id: number) {
+  const admin = await getCurrentStaff();
+  if (admin.role !== "admin" || !Number.isSafeInteger(id)) return false;
+  return db.transaction(async tx => {
+    const [gone] = await tx.delete(enquiries).where(eq(enquiries.id, id)).returning({ id: enquiries.id });
+    if (!gone) return false;
+    await logDeletion(tx, "enquiry", String(id));
+    await tx.insert(adminAuditEvents).values({
+      adminId: admin.id, action: "delete_enquiry", targetType: "enquiry", targetId: String(id),
     });
     return true;
   });

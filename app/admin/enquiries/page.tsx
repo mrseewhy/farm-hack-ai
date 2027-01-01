@@ -3,6 +3,7 @@ import { ChevronDown, Inbox, Mail } from "lucide-react";
 import { AdminShell } from "@/components/app/admin-shell";
 import { getEnquiries } from "@/lib/data/actions/admin";
 import { pilotFields, statuses, topics, type Status, type Topic } from "@/lib/enquiries";
+import { DeleteEnquiry } from "./delete";
 import { EnquiryStatus } from "./status";
 
 export const metadata = { title: "Enquiries | Vunata" };
@@ -13,7 +14,7 @@ const date = new Intl.DateTimeFormat("en-GB", {
 
 export default async function Enquiries({ searchParams }: PageProps<"/admin/enquiries">) {
   const params = await searchParams;
-  const { rows, counts, current, pages, status } = await getEnquiries(
+  const { rows, counts, current, pages, status, canDelete } = await getEnquiries(
     typeof params.status === "string" ? params.status : "all", Number(params.page)
   );
   const link = (value: string, page = 1) => `/admin/enquiries?status=${value}&page=${page}`;
@@ -66,6 +67,7 @@ export default async function Enquiries({ searchParams }: PageProps<"/admin/enqu
                     </a>
                   </div>
                   <div className="mt-5"><EnquiryStatus id={row.id} status={row.status} /></div>
+                  {canDelete && <DeleteEnquiry id={row.id} email={row.email} />}
                 </div>
               </details>
             );

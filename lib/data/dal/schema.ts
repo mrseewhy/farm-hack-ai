@@ -489,6 +489,20 @@ export const photoDeletions = pgTable("photo_deletions", {
 ]);
 
 /**
+ * Deletions people asked for, so they can be repeated if a backup is restored
+ * (scripts/reapply-deletions.mjs). Row numbers and account ids only. Kept for
+ * 35 days, which is longer than any backup may be kept.
+ */
+export const deletionLog = pgTable("deletion_log", {
+  kind: text("kind").notNull(), // chat | account | enquiry
+  target: text("target").notNull(),
+  deletedAt: timestamp("deleted_at", { withTimezone: true }).defaultNow().notNull(),
+}, (table) => [
+  primaryKey({ columns: [table.kind, table.target] }),
+  check("deletion_log_kind_check", sql`${table.kind} in ('chat', 'account', 'enquiry')`),
+]);
+
+/**
  * Relations for query building
  */
 export const conversationsRelations = relations(conversations, ({ many }) => ({
@@ -699,6 +713,7 @@ export const tables = {
   operationalAlerts,
   retentionRuns,
   photoDeletions,
+  deletionLog,
   knowledgeArticles,
   followUps,
 } as const;

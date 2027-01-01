@@ -225,6 +225,13 @@
       "when": 1798778503286,
       "tag": "0031_public_ids",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1798796074952,
+      "tag": "0032_deletion_log",
+      "breakpoints": true
     }
   ]
 }

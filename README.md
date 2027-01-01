@@ -433,7 +433,7 @@ Retrieval is plant-scoped: an assessment receives only guidance matching the sel
 ## Privacy and retention
 
 - **Account data.** Email, hashed password (managed by Better Auth), and the preferred language are stored for the account's lifetime.
-- **Conversations, messages, photos, and assessments.** Stored so a farmer can revisit their history. A farmer can delete a conversation; deletion cascades to its messages, assessments, and follow-ups, and server-side code deletes the associated Cloudinary media before removing database rows. If photo deletion fails, the conversation stays available so the owner can retry. Photos are stored without the location, device and time details a phone adds. What the picture itself shows, such as a face or a signboard, is kept.
+- **Conversations, messages, photos, and assessments.** Stored so a farmer can revisit their history. A farmer can delete a conversation; deletion cascades to its messages, assessments, and follow-ups, and its photos can no longer be opened. The files are deleted from storage as described under Photo files. Photos are stored without the location, device and time details a phone adds. What the picture itself shows, such as a face or a signboard, is kept.
 - **Contact numbers.** A farmer or guest may give a phone number for one answer. Managers and administrators can see it. It is never sent to the AI or written to the audit log. It is deleted when the farmer stops contact, staff close the case or the chat is deleted.
 - **AI telemetry.** `ai_events` records model, prompt version, validation outcome, latency, and safety flags for monitoring. These rows carry no image data and are not used for diagnosis.
 - **Admin access.** Admin actions are recorded in `admin_audit_events`. Admins can view conversations only through the audited review flow.
@@ -442,7 +442,8 @@ Retrieval is plant-scoped: an assessment receives only guidance matching the sel
 - **Consent.** Signup and invitations require the current policy version, and the record is saved in the same transaction as the account. The server refuses a farmer's question or photo until they have accepted the current version. Missing history stays unknown and is never filled in. A farmer can withdraw in Profile & settings: questions still waiting are cancelled, and saved chats can still be read, downloaded or deleted. Guests are covered by the guest notice instead.
 - **Optional choices.** Joining the field trial, letting staff study questions and photos, and email follow-up are three separate choices. Each is off until the farmer turns it on, and can be turned off in Profile & settings. Staff see them on the Farmers page. The app records these choices but does not select data by them, so check them before using anyone's data or contacting them. The export includes every record.
 - **Consent records.** The published notice at `/privacy` uses the same enforced retention values.
-- **Export.** Profile & settings downloads the farmer's own conversations, messages, images, assessments, and feedback as JSON.
+- **Export.** Profile & settings downloads the farmer's own chats, photo links, assessments, feedback and account activity as JSON. Contact messages, staff notes and withdrawn advice are not in it, and the file says so.
+- **Recovery.** Deliberate deletions are noted in `deletion_log` for 35 days. After a restore, `npm run db:reapply-deletions` repeats them. See [downloads, deletion and backups](docs/data-recovery.md).
 - The app does not request device location. A pilot enquiry may include a region and country supplied by the sender. Review deletion procedures and the privacy policy before a field pilot.
 
 ## Account email and upgrade notes

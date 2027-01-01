@@ -2,6 +2,7 @@ import { db } from "@/lib/data/dal";
 import { retentionRuns } from "@/lib/data/dal/schema";
 import { eq, sql } from "drizzle-orm";
 import { dropOldGuestSlots } from "@/lib/data/guest-limit";
+import { DELETION_LOG_DAYS } from "@/lib/data/deletion-log";
 import { clearPhotos, photosWaiting } from "@/lib/data/photo-deletion";
 import {
   RETENTION_BATCH_SIZE,
@@ -91,6 +92,7 @@ export async function runRetentionCleanup(
     await db.execute(sql`DELETE FROM "session" WHERE "expiresAt" < now()`);
     await db.execute(sql`DELETE FROM activity_events WHERE created_at < now() - interval '365 days'`);
     await db.execute(sql`DELETE FROM account_invitations WHERE sent_at < now() - interval '30 days'`);
+    await db.execute(sql`DELETE FROM deletion_log WHERE deleted_at < now() - make_interval(days => ${DELETION_LOG_DAYS}::int)`);
     await db.execute(sql`DELETE FROM enquiries WHERE created_at < now() - interval '365 days'`);
     await db.execute(sql`
       UPDATE enquiries SET rate_key = null

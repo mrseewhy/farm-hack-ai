@@ -281,7 +281,7 @@ test("enquiries reach admins once, keep topic details separate and stay private"
   const support = items.filter({ hasText: "Technical support" });
   await expect(support).not.toContainText("Private group details");
   const pilot = items.filter({ hasText: "Partnerships" });
-  await pilot.locator("summary").click();
+  await pilot.locator("summary").first().click();
   await expect(pilot).toContainText("Ashanti, Ghana");
   await expect(pilot.getByRole("link", { name: email })).toHaveAttribute("href", /^mailto:/);
   await pilot.getByLabel("Status").selectOption("active");
@@ -289,11 +289,23 @@ test("enquiries reach admins once, keep topic details separate and stay private"
   await admin.reload();
   await admin.getByRole("link", { name: /^In progress/ }).click();
   await expect(items).toHaveCount(1);
-  await pilot.locator("summary").click();
+  await pilot.locator("summary").first().click();
   await pilot.getByLabel("Status").selectOption("resolved");
   await expect(items).toHaveCount(0);
   await admin.getByRole("link", { name: /^Resolved/ }).click();
   await expect(items).toHaveCount(1);
+  // The sender asks for it to be deleted. The other enquiry stays.
+  await pilot.locator("summary").first().click();
+  await pilot.getByText("Share or delete this enquiry").click();
+  await expect(pilot).toContainText("wait for a reply from it before");
+  admin.once("dialog", (dialog) => dialog.accept());
+  await pilot.getByRole("button", { name: "Delete for good" }).click();
+  await expect(items).toHaveCount(0);
+  await admin.getByRole("link", { name: /^All/ }).click();
+  await expect(items).toHaveCount(1);
+  await expect(items).toContainText("Technical support");
+  await admin.goto("/admin/activity?view=mine");
+  await expect(admin.getByText("Deleted an enquiry").first()).toBeVisible();
   await admin.close();
 });
 

@@ -112,6 +112,7 @@ erDiagram
 - `error_events` — bounded server errors from `onRequestError` (no bodies, cookies, query strings, or raw stacks).
 - `operational_alerts` — fired alerts, including delivery outcome.
 - `retention_runs` — audit trail for scheduled deletion.
+- `deletion_log` — deletions people asked for, kept for 35 days so they can be repeated after a backup is restored ([guide](data-recovery.md)).
 - `user_consents` — consent records with policy version and source. `data_processing` is the privacy policy. `pilot`, `research` and `follow_up` are optional choices. A decision adds a row, and withdrawing fills in `revoked_at`.
 - `guidance_reviews` — an assigned expert's decision on one guidance revision, with their name, role, notes and time.
 - `twoFactor` — encrypted authenticator keys and recovery codes for the team, managed by Better Auth.
@@ -119,7 +120,7 @@ erDiagram
 - `admin_audit_events` — staff actions on reports, guidance and enquiries.
 - `activity_events` — account actions, roles, times and references. Authentication and audit events use database triggers. Direct business operations record activity transactionally. Personal history is scoped to the current account.
 
-Deletions cascade: removing a conversation removes its messages, assessments, and follow-ups; removing a message removes its images; Cloudinary media is deleted before database rows.
+Deletions cascade: removing a conversation removes its messages, assessments, and follow-ups; removing a message removes its images, and a trigger lists their files for deletion from Cloudinary afterwards.
 
 ## Trust boundaries
 

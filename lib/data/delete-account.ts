@@ -1,4 +1,5 @@
 import { sql } from "drizzle-orm";
+import { logDeletion } from "./deletion-log";
 import type { db } from "./dal/db";
 
 /**
@@ -13,4 +14,5 @@ export async function removeAccount(tx: Pick<typeof db, "execute">, id: string) 
   await tx.execute(sql`DELETE FROM assessment_usage WHERE user_id=${id}`);
   await tx.execute(sql`DELETE FROM user_consents WHERE user_id=${id}`);
   await tx.execute(sql`DELETE FROM "user" WHERE id=${id}`);
+  await logDeletion(tx, "account", id);
 }
