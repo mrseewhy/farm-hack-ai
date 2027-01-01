@@ -1,3 +1,4 @@
+import { useRef, useState } from "react";
 import Link from "next/link";
 import { History, LogOut, MessageSquare, Plus, Settings, Trash2 } from "lucide-react";
 import { AccountAvatar } from "./account-avatar";
@@ -15,12 +16,29 @@ type HistoryProps = {
   onNew: () => void;
   onSelect: (id: number) => void;
   onDelete: (id: number) => void;
+  /** The list could not be loaded. */
+  failed: boolean;
+  /** Load the next page and return its first chat. Null when there are no more. */
+  onMore: (() => Promise<number | null>) | null;
+  onRetry: () => void;
   onSignOut: () => void;
 };
 
 export function ChatHistory({
-  language, name, conversations, currentId, busy, onNew, onSelect, onDelete, onSignOut,
+  language, name, conversations, currentId, busy, onNew, onSelect, onDelete, failed, onMore, onRetry, onSignOut,
 }: HistoryProps) {
+  const list = useRef<HTMLDivElement>(null);
+  const [loading, setLoading] = useState(false);
+
+  async function showOlder() {
+    if (!onMore || loading) return;
+    setLoading(true);
+    const first = await onMore();
+    setLoading(false);
+    // Carry on from the first chat that was added, also with a keyboard or screen reader.
+    if (first) requestAnimationFrame(() => list.current?.querySelector<HTMLElement>(`[data-chat="${first}"]`)?.focus());
+  }
+
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pt-4 pb-3">
       <div className="max-md:pr-10">
@@ -32,8 +50,8 @@ export function ChatHistory({
         <h2 className="mb-3 px-1 text-lg font-semibold tracking-tight">
           {t("yourConversations", language)}
         </h2>
-        <div className="min-h-0 space-y-1 overflow-y-auto overscroll-contain pb-3">
-          {conversations.length === 0 ? (
+        <div ref={list} className="min-h-0 space-y-1 overflow-y-auto overscroll-contain p-0.5 pb-3">
+          {conversations.length === 0 && !failed ? (
             <div className="flex items-start gap-2 px-1 text-sm leading-6 text-muted-foreground">
               <History aria-hidden className="mt-1 size-4 shrink-0 text-primary" />
               <p>{t("conversationsWillAppear", language)}</p>
@@ -45,6 +63,7 @@ export function ChatHistory({
             )}>
               <button
                 type="button"
+                data-chat={id}
                 aria-current={id === currentId ? "page" : undefined}
                 title={title}
                 disabled={busy}
@@ -65,6 +84,12 @@ export function ChatHistory({
               </button>
             </div>
           ))}
+          {failed && <p role="status" className="px-1 pt-2 text-sm leading-6 text-muted-foreground">{t("historyFailed", language)}</p>}
+          {(onMore || failed) && (
+            <Button variant="outline" className="mt-2 h-11 w-full rounded-[10px]" disabled={busy || loading} onClick={onMore ? showOlder : onRetry}>
+              {t(loading ? "loadingOlder" : failed ? "tryAgain" : "showOlder", language)}
+            </Button>
+          )}
         </div>
       </nav>
       <div className="shrink-0 border-t pt-2">

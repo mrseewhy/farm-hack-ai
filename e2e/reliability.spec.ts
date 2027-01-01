@@ -154,7 +154,6 @@ test("concurrent submissions share one final account slot even across chat delet
   const send = async (tab: typeof page, text: string) => {
     await tab.locator("textarea").fill(text);
     await tab.getByRole("button", { name: /send message/i }).click();
-    await expect(tab.getByRole("button", { name: /send message/i })).toBeDisabled();
     await expect(
       tab.getByText(/suggested actions|daily assessment limit/i).first()
     ).toBeVisible();

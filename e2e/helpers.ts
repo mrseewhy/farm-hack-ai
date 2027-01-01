@@ -191,3 +191,12 @@ export function testIp(): string {
 
 /** The code stored in place of that address. */
 export const networkKey = (ip: string): string => guestKey(ip)!;
+
+/**
+ * Delete the chats made since this was called. GitHub runs every test in one
+ * database, and an open case left behind pushes later ones off the staff list.
+ */
+export async function chatCleanup(db: { query: (text: string, values?: unknown[]) => Promise<{ rows: { id: number }[] }> }) {
+  const { rows: [{ id }] } = await db.query("select coalesce(max(id), 0)::int id from conversations");
+  return () => db.query("delete from conversations where id > $1", [id]);
+}

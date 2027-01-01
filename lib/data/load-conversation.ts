@@ -2,11 +2,14 @@ import { db, conversations, messages, messageImages, assessments, assessmentJobs
 import { answerBasis } from "@/lib/answer-basis";
 import { approved, correction, noticeId, noticeRead, permission, hiddenReply, withdrawn, redactReply } from "@/lib/review-policy";
 import { isUrgent } from "@/lib/intake";
+import { chatVersion } from "@/lib/data/chat-history";
 import { retryStatus } from "@/lib/data/retry-status";
 import { getTableColumns, sql, eq, and, inArray } from "drizzle-orm";
 
 // Internal only. The caller must derive the owner from the session or guest receipt.
 export async function loadConversation(ownerId: string, conversationId: number) {
+  // Read first. A change made while the rest loads is then picked up by the next check.
+  const version = await chatVersion(ownerId, conversationId);
   const conversation = await db
     .select()
     .from(conversations)
@@ -105,6 +108,7 @@ export async function loadConversation(ownerId: string, conversationId: number) 
 
   return {
     ...conversation[0],
+    version,
     messages: hydrated,
   };
 }

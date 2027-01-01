@@ -204,6 +204,13 @@
       "when": 1798770324221,
       "tag": "0028_drop_guest_addresses",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1798774568378,
+      "tag": "0029_chat_history",
+      "breakpoints": true
     }
   ]
 }

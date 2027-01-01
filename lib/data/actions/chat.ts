@@ -9,12 +9,10 @@ import { loadConversation } from "@/lib/data/load-conversation";
 import { hasAccepted } from "@/lib/data/consents";
 import { continueWithoutPhoto, removeUnsent, savePrompt } from "@/lib/data/prompt";
 import { answersPaused } from "@/lib/data/answer-pause";
-import { eq, desc, and } from "drizzle-orm";
+import { eq, and } from "drizzle-orm";
 import {
   createMessageSchema,
-  conversationListSchema,
   type CreateMessageInput,
-  type ConversationListInput,
 } from "@/lib/data/validation";
 import { UsageUnavailable } from "@/lib/assessment-usage";
 import { parseInput } from "@/lib/errors";
@@ -36,28 +34,6 @@ async function getCurrentUser() {
     redirect("/login");
   }
   return session.user;
-}
-
-/**
- * List the authenticated user's conversations, most recent first.
- */
-export async function getConversations(
-  input: Partial<ConversationListInput> = {}
-) {
-  const validated = parseInput(
-    conversationListSchema,
-    input,
-    "Could not load your conversations. Please try again."
-  );
-  const user = await getCurrentUser();
-
-  return db
-    .select()
-    .from(conversations)
-    .where(eq(conversations.userId, user.id))
-    .orderBy(desc(conversations.updatedAt))
-    .limit(validated.limit)
-    .offset(validated.offset);
 }
 
 /**

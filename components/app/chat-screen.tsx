@@ -1,7 +1,7 @@
 "use client";
 
 import { Popover } from "@base-ui/react/popover";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useCallback } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
@@ -46,7 +46,6 @@ import { useHydrated } from "@/lib/use-hydrated";
 import { prepareCropUpload } from "@/lib/prepare-upload";
 import { safeErrorMessage } from "@/lib/errors";
 import {
-  getConversations,
   getConversation,
   createMessage,
   deleteMessage,
@@ -55,9 +54,10 @@ import {
   deleteConversation,
   runAssessment,
   recordFollowUp,
-  getFollowUpReminders,
 } from "@/lib/data/actions";
 import { askGuest, closeGuest, deleteGuest, guestStartAgain, guestWithoutPhoto, noteRefusal, prepareGuest, retryGuest } from "@/lib/data/actions/guest";
+import { readQuietly } from "@/lib/background";
+import type { HistoryPage } from "@/lib/data/chat-history";
 import { lagosTime } from "@/lib/clock";
 import { INTAKE, nextQuestion, type IntakeKind } from "@/lib/intake";
 import { cn } from "@/lib/utils";
@@ -154,7 +154,6 @@ function AssessmentRow({
 type Reminder = {
   conversationId: number;
   messageId: number;
-  title: string;
 };
 
 export function ChatScreen({
@@ -178,6 +177,7 @@ export function ChatScreen({
   initialLanguage: Language | null | undefined;
   conversationId?: number;
   initialConversation?: Conversation & {
+    version: string | null;
     messages: Message[];
   };
 }) {
@@ -198,7 +198,11 @@ export function ChatScreen({
   const [savedMessages, setMessages] = useState<Message[]>(initialConversation?.messages ?? []);
   // Guest replies are server-rendered again on refresh, including safety withdrawals.
   const messages = guest ? initialConversation?.messages ?? [] : savedMessages;
-  const [conversations, setConversations] = useState<Conversation[]>([]);
+  const [conversations, setConversations] = useState<HistoryPage["chats"]>([]);
+  // Where the next page of older chats starts. Null when there are no more.
+  const [olderFrom, setOlderFrom] = useState<string | null>(null);
+  const [historyFailed, setHistoryFailed] = useState(false);
+  const signingOut = useRef(false);
   const [currentConversationId, setCurrentConversationId] = useState<number | null>(conversationId ?? null);
   // This tab alone keeps an unsent follow-up. Restore it only when the
   // server returns the matching private or claimed conversation.
@@ -285,31 +289,63 @@ export function ChatScreen({
     if (cropChoice.length) cropQuestion.current?.focus();
   }, [cropChoice]);
 
-  // Rehydrate on return and while waiting. Never overwrite a send in progress.
+  // The version of the chat on screen. See chatVersion in lib/data/chat-history.ts.
+  const shown = useRef(initialConversation?.version ?? null);
+  const showSaved = useCallback((saved: Awaited<ReturnType<typeof getConversation>>) => {
+    if (!saved) return;
+    shown.current = saved.version;
+    setMessages(saved.messages as Message[]);
+  }, []);
   useEffect(() => {
-    if (!currentConversationId || sending) return;
-    let cancelled = false;
+    if (guest) shown.current = initialConversation?.version ?? null;
+  }, [guest, initialConversation?.version]);
+
+  // While the chat is open, ask whether anything changed, and load it only if so.
+  // Never overwrite a send in progress.
+  const following = guest ? (guest === "answered" && messages.length > 0) : Boolean(currentConversationId) && !sending;
+  useEffect(() => {
+    if (!following) return;
+    const controller = new AbortController();
+    const { signal } = controller;
     let busy = false;
     async function sync() {
-      if (busy || document.hidden || !currentConversationId) return;
+      if (busy || document.hidden || signingOut.current) return;
       busy = true;
       try {
-        const saved = await getConversation(currentConversationId);
-        if (!cancelled && saved) setMessages(saved.messages as Message[]);
+        const status = await readQuietly<{ version: string }>(
+          guest ? "/api/chat/status" : `/api/chat/status?id=${currentConversationId}`, signal);
+        if (signal.aborted || signingOut.current) return;
+        if (!status.ok) {
+          // A guest's 24 hours are over, or this account was signed out elsewhere.
+          if (status.why === "signed-out") {
+            if (guest) router.refresh();
+            else window.location.replace("/login");
+          }
+          return;
+        }
+        if (status.data.version === shown.current) return;
+        if (guest) {
+          router.refresh();
+        } else {
+          const saved = await getConversation(currentConversationId!);
+          if (!signal.aborted) showSaved(saved);
+        }
       } catch {
-        // An offline tab can retry on focus.
+        // The connection went while the chat was loading. The next check tries again.
       } finally {
         busy = false;
       }
     }
     const timer = window.setInterval(sync, waiting ? 15000 : 60000);
     window.addEventListener("focus", sync);
+    window.addEventListener("online", sync);
     return () => {
-      cancelled = true;
+      controller.abort();
       window.clearInterval(timer);
       window.removeEventListener("focus", sync);
+      window.removeEventListener("online", sync);
     };
-  }, [currentConversationId, sending, waiting]);
+  }, [following, guest, currentConversationId, waiting, router, showSaved]);
 
   useEffect(() => {
     if (uploadPreview) {
@@ -317,23 +353,38 @@ export function ChatScreen({
     }
   }, [uploadPreview]);
 
-  // Load conversation list on mount
-  useEffect(() => {
-    if (!guest) loadConversations();
-  }, [guest]);
+  /** The newest chats, or the page after those already listed. Returns the first chat it added. */
+  const loadHistory = useCallback(async (before: string | null = null, signal?: AbortSignal) => {
+    const page = await readQuietly<HistoryPage>(`/api/chat/list${before ? `?before=${encodeURIComponent(before)}` : ""}`, signal);
+    if (!page.ok) {
+      if (page.why === "failed" || page.why === "offline") setHistoryFailed(true);
+      return null;
+    }
+    const { chats, next } = page.data;
+    setHistoryFailed(false);
+    setConversations((rows) => {
+      // A chat used since moves to the top, so it can appear on two pages.
+      const fresh = new Set(chats.map(({ id }) => id));
+      const kept = rows.filter(({ id }) => !fresh.has(id));
+      return before ? [...kept, ...chats] : [...chats, ...kept];
+    });
+    // Reading the top again must not lose the place further down.
+    setOlderFrom((from) => before ? next : from ?? next);
+    return chats[0]?.id ?? null;
+  }, []);
 
   useEffect(() => {
-    if (guest !== "answered" || !messages.length) return;
-    const sync = () => {
-      if (!document.hidden) router.refresh();
-    };
-    const timer = window.setInterval(sync, waiting ? 30000 : 60000);
-    window.addEventListener("focus", sync);
+    if (guest) return;
+    const controller = new AbortController();
+    const load = () => loadHistory(null, controller.signal);
+    load();
+    // Back after losing the connection.
+    window.addEventListener("online", load);
     return () => {
-      window.clearInterval(timer);
-      window.removeEventListener("focus", sync);
+      controller.abort();
+      window.removeEventListener("online", load);
     };
-  }, [guest, messages.length, waiting, router]);
+  }, [guest, loadHistory]);
 
   // Count guests who were turned away, once for each tab, so the limits can be reviewed.
   useEffect(() => {
@@ -347,38 +398,16 @@ export function ChatScreen({
     noteRefusal().catch(() => {});
   }, [refused]);
 
-  // Ask the server whether any assessment is old enough to follow up on.
-  // Reminders are guidance, not critical path, so a failure is only logged.
+  // Ask whether any answer is old enough to follow up on. A reminder is only
+  // guidance, so the chat works the same without it.
   useEffect(() => {
     if (guest) return;
-    let cancelled = false;
-    (async () => {
-      try {
-        const next = await getFollowUpReminders();
-        if (!cancelled && next && next.messageId != null) {
-          setReminder({
-            conversationId: next.conversationId,
-            messageId: next.messageId,
-            title: next.conversationTitle,
-          });
-        }
-      } catch (err) {
-        console.error("Failed to load follow-up reminders:", err);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
+    const controller = new AbortController();
+    readQuietly<{ reminder: Reminder | null }>("/api/chat/reminder", controller.signal).then((result) => {
+      if (!controller.signal.aborted && result.ok) setReminder(result.data.reminder);
+    });
+    return () => controller.abort();
   }, [guest]);
-
-  async function loadConversations() {
-    try {
-      const list = await getConversations({ limit: 50 });
-      setConversations(list);
-    } catch (err) {
-      console.error("Failed to load conversations:", err);
-    }
-  }
 
   async function newChat() {
     setMobileDrawerOpen(false);
@@ -584,7 +613,7 @@ export function ChatScreen({
         setCurrentConversationId(convId);
         window.history.replaceState(null, "", `/chat/${convId}`);
         setActiveConversation(conversation);
-        await loadConversations();
+        await loadHistory();
       }
 
       // Upload image if present. The upload and its binding to the message
@@ -661,7 +690,7 @@ export function ChatScreen({
         if (result.unavailable === "exhausted") {
           // An old page still showed Retry. Show how the question really stands.
           const current = await getConversation(convId);
-          if (current) setMessages(current.messages as Message[]);
+          showSaved(current);
           return;
         }
         setMessages(prev => prev.map(m => m.id === messageId
@@ -669,8 +698,8 @@ export function ChatScreen({
         return;
       }
       const saved = await getConversation(convId);
-      if (saved) setMessages(saved.messages as Message[]);
-      if (!result.queued) await loadConversations();
+      showSaved(saved);
+      if (!result.queued) await loadHistory();
     } catch {
       // The reply was lost, but the question is saved and queued. Keep checking.
       setMessages(prev => prev.map(m => m.id === messageId
@@ -703,7 +732,7 @@ export function ChatScreen({
           setCurrentConversationId(null);
           setActiveConversation(null);
           window.history.replaceState(null, "", "/chat");
-          await loadConversations();
+          setConversations((rows) => rows.filter((row) => row.id !== message.conversationId));
         }
       }
     } catch {
@@ -758,7 +787,7 @@ export function ChatScreen({
         setError(t("photoDeleteFailed", language));
         return;
       }
-      await loadConversations();
+      setConversations((rows) => rows.filter((row) => row.id !== id));
       if (currentConversationId === id) {
         newChat();
       }
@@ -815,7 +844,11 @@ export function ChatScreen({
       onNew={newChat}
       onSelect={selectConversation}
       onDelete={handleDeleteConversation}
+      failed={historyFailed}
+      onMore={olderFrom ? () => loadHistory(olderFrom) : null}
+      onRetry={() => loadHistory()}
       onSignOut={async () => {
+        signingOut.current = true;
         await authClient.signOut();
         router.push("/login");
         router.refresh();

@@ -1,10 +1,12 @@
 import { expect, test, type Page } from "@playwright/test";
 import { Pool } from "pg";
-import { sendSymptom, signUp, testIp, uniqueEmail } from "./helpers";
+import { chatCleanup, sendSymptom, signUp, testIp, uniqueEmail } from "./helpers";
 
 test.skip(process.env.E2E_DISPOSABLE_DB !== "1", "Disposable local database required");
 const db = new Pool({ connectionString: process.env.DATABASE_URL });
-test.afterAll(() => db.end());
+let cleanUp: () => Promise<unknown>;
+test.beforeAll(async () => { cleanUp = await chatCleanup(db); });
+test.afterAll(async () => { await cleanUp(); await db.end(); });
 
 const question = (page: Page, name: string | RegExp) => page.getByRole("group", { name });
 const fits = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);

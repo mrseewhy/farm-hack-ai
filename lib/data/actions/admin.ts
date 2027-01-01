@@ -33,9 +33,6 @@ import {
   and,
   inArray,
   ne,
-  isNull,
-  isNotNull,
-  lt,
   getTableColumns,
 } from "drizzle-orm";
 import { assignCase, readCases, reviewCases, reviewerCase, reviewStaff } from "@/lib/data/review-cases";
@@ -60,7 +57,6 @@ import {
 } from "@/lib/data/guidance-revisions";
 import { isKnownCrop, normalizeCrop } from "@/lib/crops";
 import { parseInput } from "@/lib/errors";
-import { followUpReminderHours, reminderCutoff } from "@/lib/reminders";
 
 /**
  * Require a manager or administrator who has set up two-step sign-in. This
@@ -688,47 +684,6 @@ export async function getFollowUps(conversationId: number) {
     .from(followUps)
     .where(eq(followUps.conversationId, conversationId))
     .orderBy(desc(followUps.createdAt));
-}
-
-/**
- * Get the most recent assessment that is old enough to ask the farmer about,
- * and for which no follow-up has been recorded yet. Owner-scoped.
- *
- * The follow-up is attached to the assistant message produced by the
- * assessment, so a reminder is only suppressed by feedback on that same
- * message. Returns null when nothing is due.
- */
-export async function getFollowUpReminders() {
-  // A background request can arrive just after the farmer signs out.
-  const session = await auth.api.getSession({ headers: await headers() });
-  if (!session?.user) return null;
-  const user = session.user;
-  const cutoff = reminderCutoff(new Date(), followUpReminderHours());
-
-  const rows = await db
-    .select({
-      conversationId: assessments.conversationId,
-      messageId: assessments.assistantMessageId,
-      assessedAt: assessments.createdAt,
-      conversationTitle: conversations.title,
-    })
-    .from(assessments)
-    .innerJoin(conversations, eq(assessments.conversationId, conversations.id))
-    // A recorded follow-up on the assistant message clears the reminder for it.
-    .leftJoin(followUps, eq(followUps.messageId, assessments.assistantMessageId))
-    .where(
-      and(
-        eq(conversations.userId, user.id),
-        isNotNull(assessments.assistantMessageId),
-        isNull(followUps.id),
-        sql`not ${withdrawn}`,
-        lt(assessments.createdAt, cutoff)
-      )
-    )
-    .orderBy(desc(assessments.createdAt))
-    .limit(1);
-
-  return rows[0] ?? null;
 }
 
 /**

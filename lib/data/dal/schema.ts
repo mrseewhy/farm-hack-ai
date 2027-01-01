@@ -31,7 +31,8 @@ export const conversations = pgTable("conversations", {
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 }, (table) => [
-  index("conversations_user_id_idx").on(table.userId),
+  // The order of a farmer's chat list, so each page is read straight from the index.
+  index("conversations_history_idx").on(table.userId, table.updatedAt.desc().nullsFirst(), table.id.desc().nullsFirst()),
   index("conversations_updated_at_idx").on(table.updatedAt),
 ]);
 

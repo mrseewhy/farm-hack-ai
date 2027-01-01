@@ -41,13 +41,3 @@ export const createMessageSchema = z.object({
 });
 
 export type CreateMessageInput = z.infer<typeof createMessageSchema>;
-
-/**
- * Schema for conversation list query params.
- */
-export const conversationListSchema = z.object({
-  limit: z.number().int().min(1).max(100).default(50),
-  offset: z.number().int().min(0).default(0),
-});
-
-export type ConversationListInput = z.infer<typeof conversationListSchema>;
