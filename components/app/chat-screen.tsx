@@ -32,7 +32,7 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
-import { languages, type Language, setPreferredLanguage } from "@/lib/preferences";
+import { languages, type Language, setPreferredLanguage, usePreferredLanguage } from "@/lib/preferences";
 import { safetyText } from "@/lib/safety";
 import { useDocumentLanguage } from "@/lib/preferences";
 import { cropLabelKey, cropsToConfirm, UNSPECIFIED_CROP } from "@/lib/crops";
@@ -185,7 +185,11 @@ export function ChatScreen({
   // The server decides on every send. This only shows the notice.
   const [paused, setPaused] = useState(answersPaused);
   const gated = guestBlocked || guest === "used" || guest === "unavailable";
-  const [language, setLanguage] = useState<Language>(initialLanguage ?? "English");
+  // An account or a saved guest chat has its own language. Before that, a guest
+  // gets the one last chosen in this browser.
+  const [savedLanguage, setLanguage] = useState<Language | null>(initialLanguage ?? null);
+  const preferredLanguage = usePreferredLanguage();
+  const language = savedLanguage ?? (guest ? preferredLanguage : "English");
   const [savedMessages, setMessages] = useState<Message[]>(initialConversation?.messages ?? []);
   // Guest replies are server-rendered again on refresh, including safety withdrawals.
   const messages = guest ? initialConversation?.messages ?? [] : savedMessages;

@@ -342,3 +342,86 @@ test("follow-up button opens login without submitting a second guest turn", asyn
   await page.getByRole("link", { name: "Back to your chat" }).click();
   await expect(page.locator("textarea")).toHaveValue("Should I check nearby plants?");
 });
+
+const spoken = [["Yoruba", "yo"], ["Hausa", "ha"], ["Igbo", "ig"], ["English", "en"]] as const;
+const chooser = (page: Page) => page.locator("select").filter({ hasText: "Yoruba" });
+const lang = (page: Page, code: string) => expect(page.locator("html")).toHaveAttribute("lang", code);
+
+test("a guest's language survives a reload, and a saved chat or account keeps its own", async ({ page, browser }) => {
+  test.setTimeout(180_000);
+  const problems: string[] = [];
+  page.on("pageerror", (error) => problems.push(error.message));
+  page.on("console", (message) => { if (message.type() === "error" && /hydrat/i.test(message.text())) problems.push(message.text()); });
+  await guest(page, testIp());
+  for (const [language, code] of spoken) {
+    await chooser(page).selectOption(language);
+    await lang(page, code);
+    const words = await page.locator("h1").innerText();
+    await page.reload();
+    await expect(chooser(page)).toHaveValue(language);
+    await lang(page, code);
+    await expect(page.locator("h1")).toHaveText(words);
+  }
+
+  // The chat keeps the language it was asked in, even after another tab changes the choice.
+  await chooser(page).selectOption("Hausa");
+  await page.locator("textarea").fill("Ganye sun yi rawaya");
+  await page.locator("textarea").press("Enter");
+  await expect(page.locator('a[href="/login?from=chat"]')).toBeVisible();
+  await lang(page, "ha");
+  await page.evaluate(() => localStorage.setItem("farmhack-language", "Igbo"));
+  await page.reload();
+  await lang(page, "ha");
+  await page.evaluate(() => localStorage.setItem("farmhack-language", "Hausa"));
+
+  // Sign-in follows the choice. The account then uses its own language.
+  const email = uniqueEmail("speaks"), password = "Vunata-e2e-2026";
+  const before = await (await browser.newContext()).newPage();
+  await signUp(before, { email, password });
+  await before.context().close();
+  await db.query('update "user" set "preferredLanguage" = $1 where email = $2', ["Yoruba", email]);
+  await page.locator('a[href="/login?from=chat"]').click();
+  await expect(page).toHaveURL("/login?from=chat");
+  await lang(page, "ha");
+  await page.reload();
+  await lang(page, "ha");
+  await page.locator("#email").fill(email);
+  await page.locator("#password").fill(password);
+  await page.locator('button[type="submit"]').click();
+  await expect(page).toHaveURL(/\/chat\/\d+$/);
+  await lang(page, "yo");
+  await expect(chooser(page)).toHaveValue("Yoruba");
+  await page.reload();
+  await lang(page, "yo");
+  expect(problems).toEqual([]);
+});
+
+test("the language still works when the browser blocks storage", async ({ page }) => {
+  const problems: string[] = [];
+  page.on("pageerror", (error) => problems.push(error.message));
+  await page.addInitScript(() => {
+    for (const name of ["localStorage", "sessionStorage"]) {
+      Object.defineProperty(window, name, { get() { throw new DOMException("Blocked", "SecurityError"); } });
+    }
+  });
+  await guest(page, testIp());
+  await page.getByRole("button", { name: "Toggle light and dark theme" }).first().click();
+  for (const [language, code] of spoken) {
+    await chooser(page).selectOption(language);
+    await lang(page, code);
+  }
+  await chooser(page).selectOption("Igbo");
+  // It lasts through to sign-in, and a saved answer brings it back after a reload.
+  await page.locator("textarea").fill("Akwukwo na-acha edo edo");
+  await page.locator("textarea").press("Enter");
+  await expect(page.locator('a[href="/login?from=chat"]')).toBeVisible();
+  await page.reload();
+  await lang(page, "ig");
+  await page.locator('a[href="/signup?from=chat"]').click();
+  await expect(page.locator("#language")).toBeEnabled();
+  await page.locator("#language").selectOption("Yoruba");
+  await lang(page, "yo");
+  await page.reload();
+  await expect(page.locator("#email")).toBeVisible();
+  expect(problems).toEqual([]);
+});
