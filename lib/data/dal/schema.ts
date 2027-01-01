@@ -776,10 +776,31 @@ export const enquiries = pgTable("enquiries", {
   status: text("status").notNull().default("new"),
   rateKey: text("rate_key"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  // When staff first moved it on from "new". Null for those moved before this existed.
+  repliedAt: timestamp("replied_at", { withTimezone: true }),
 }, table => [
   index("enquiries_received_idx").on(table.createdAt),
   index("enquiries_status_idx").on(table.status, table.createdAt),
   index("enquiries_rate_idx").on(table.rateKey, table.createdAt),
+]);
+
+/**
+ * Who is following up an enquiry and what comes next. The last four columns are
+ * for partners only. Deleted with the enquiry, so keep contracts elsewhere.
+ */
+export const enquiryPlans = pgTable("enquiry_plans", {
+  enquiryId: integer("enquiry_id").primaryKey().references(() => enquiries.id, { onDelete: "cascade" }),
+  ownerId: text("owner_id"),
+  nextStep: text("next_step").notNull().default(""),
+  nextOn: date("next_on"),
+  stage: text("stage"), // see PARTNER_STAGES in lib/enquiries.ts
+  cases: integer("cases"), // how many cases the partner and reviewer agreed
+  paidNaira: integer("paid_naira"),
+  decideOn: date("decide_on"), // when to decide about renewal
+  updatedBy: text("updated_by").notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+}, (table) => [
+  check("enquiry_plans_amounts_check", sql`coalesce(${table.cases}, 0) >= 0 and coalesce(${table.paidNaira}, 0) >= 0`),
 ]);
 
 // Account history is deliberately limited to event codes and numeric object
@@ -801,6 +822,7 @@ export const tables = {
   accountInvitations,
   activityEvents,
   enquiries,
+  enquiryPlans,
   conversations,
   messages,
   messageImages,

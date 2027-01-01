@@ -31,6 +31,8 @@ export type AlertSnapshot = {
   photosWaiting?: { count: number; hours: number | null };
   /** How long staff have paused AI answers, or null. */
   pausedMinutes?: number | null;
+  /** Enquiries with no first reply in time, and planned steps that are past their day. */
+  enquiries?: { late: number; due: number };
   /** Counts only. An alert never carries farmer text or staff names. */
   overdueReviews?: { total: number; urgent: number; unassigned: number };
 };
@@ -235,6 +237,18 @@ export function evaluateAlerts(snapshot: AlertSnapshot): OperationalAlert[] {
       value: String(photos.count),
       threshold: "24 hours",
       message: `${photos.count} photo file(s) could not be deleted from storage. The oldest has waited ${photos.hours} hour(s). Check the Cloudinary account.`,
+    });
+  }
+
+  const { late = 0, due = 0 } = snapshot.enquiries ?? {};
+  if (late + due > 0) {
+    alerts.push({
+      key: "enquiries_late",
+      severity: "warning",
+      metric: "enquiries_late",
+      value: String(late + due),
+      threshold: ">= 1",
+      message: `${late} enquiries have had no reply for two days, and ${due} next steps are overdue.`,
     });
   }
 

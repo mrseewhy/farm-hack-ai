@@ -2,7 +2,9 @@ import Link from "next/link";
 import { ChevronDown, Inbox, Mail } from "lucide-react";
 import { AdminShell } from "@/components/app/admin-shell";
 import { getEnquiries } from "@/lib/data/actions/admin";
-import { pilotFields, statuses, topics, type Status, type Topic } from "@/lib/enquiries";
+import { PARTNER_STAGES, REPLY_HOURS, pilotFields, statuses, topics, type Status, type Topic } from "@/lib/enquiries";
+import { naira, wait } from "@/lib/results";
+import { EnquiryPlan } from "./plan";
 import { DeleteEnquiry } from "./delete";
 import { EnquiryStatus } from "./status";
 
@@ -14,15 +16,24 @@ const date = new Intl.DateTimeFormat("en-GB", {
 
 export default async function Enquiries({ searchParams }: PageProps<"/admin/enquiries">) {
   const params = await searchParams;
-  const { rows, counts, current, pages, status, canDelete } = await getEnquiries(
+  const { rows, counts, current, pages, status, people, stages, canDelete } = await getEnquiries(
     typeof params.status === "string" ? params.status : "all", Number(params.page)
   );
   const link = (value: string, page = 1) => `/admin/enquiries?status=${value}&page=${page}`;
   return (
     <AdminShell title="Enquiries" subtitle="Read messages from the website, follow up by email and track each enquiry.">
+      <section aria-label="Partners" className="mb-6 rounded-3xl border bg-card px-5 py-5 shadow-sm sm:px-7">
+        <h2 className="text-xl font-semibold tracking-tight">Partners and replies</h2>
+        <p className="mt-1 text-sm leading-6 text-muted-foreground">Check this each week. Reply to every new enquiry within {REPLY_HOURS / 24} days. {counts.reply === null ? "" : `Half had a first reply within ${wait(counts.reply)} over the last 30 days.`}</p>
+        {stages.length > 0 && <dl className="mt-3 grid grid-cols-2 gap-4 sm:grid-cols-4">
+          {[["Not started", stages.find(({ stage }) => !stage)?.partners ?? 0], ...Object.entries(PARTNER_STAGES).map(([key, label]) => [label, stages.find(({ stage }) => stage === key)?.partners ?? 0]),
+            ["Money received", naira(stages.reduce((sum, { paid }) => sum + paid, 0))], ["Cases agreed", stages.filter(({ stage }) => stage && stage !== "declined").reduce((sum, { cases }) => sum + cases, 0)]]
+            .map(([label, value]) => <div key={label}><dt className="text-sm text-muted-foreground">{label}</dt><dd className="text-lg font-semibold tabular-nums">{value}</dd></div>)}
+        </dl>}
+      </section>
       <section aria-label="Contact inbox" className="rounded-3xl border bg-card shadow-sm">
         <nav aria-label="Filter enquiries" className="grid grid-cols-2 gap-2 border-b p-3 sm:flex sm:flex-wrap sm:p-6">
-          {Object.entries({ all: "All", ...statuses }).map(([value, label]) => (
+          {Object.entries({ all: "All", action: "Needs action", ...statuses }).map(([value, label]) => (
             <Link key={value} href={link(value)} aria-current={value === status ? "page" : undefined}
               className="flex min-h-11 items-center justify-center gap-2 rounded-xl px-1 text-sm sm:px-3 font-semibold hover:bg-muted aria-[current]:bg-primary aria-[current]:text-primary-foreground">
               {label} <span className="tabular-nums opacity-85">{counts[value]}</span>
@@ -48,7 +59,11 @@ export default async function Enquiries({ searchParams }: PageProps<"/admin/enqu
                       <span className="font-semibold">{row.name}</span>
                       <span className="rounded-lg bg-muted px-2 py-1 text-xs font-semibold text-primary group-open:hidden">{statuses[row.status as Status]}</span>
                     </span>
-                    <span className="mt-1 block text-sm leading-6 text-muted-foreground">{topic} · {date.format(row.createdAt)} WAT</span>
+                    <span className="mt-1 block text-sm leading-6 text-muted-foreground">{topic} · {date.format(new Date(row.createdAt))} WAT</span>
+                    <span className="mt-1 block text-sm">
+                      {(row.late || row.due) && <strong className="text-destructive">{row.late ? "Reply overdue" : "Next step due"} · </strong>}
+                      {row.ownerName ?? "No owner"}{row.nextOn ? ` · ${row.nextStep}, ${row.nextOn}` : ""}{row.stage ? ` · ${PARTNER_STAGES[row.stage]}` : ""}
+                    </span>
                     <span className="mt-2 line-clamp-1 text-sm group-open:hidden">{row.message}</span>
                   </span>
                   <ChevronDown className="size-5 shrink-0 text-primary group-open:rotate-180" aria-hidden />
@@ -67,6 +82,7 @@ export default async function Enquiries({ searchParams }: PageProps<"/admin/enqu
                     </a>
                   </div>
                   <div className="mt-5"><EnquiryStatus id={row.id} status={row.status} /></div>
+                  <EnquiryPlan enquiry={row} people={people} />
                   {canDelete && <DeleteEnquiry id={row.id} email={row.email} />}
                 </div>
               </details>

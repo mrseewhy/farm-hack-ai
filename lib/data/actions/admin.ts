@@ -2,7 +2,7 @@
 
 import { isReviewer, staffReady, teamReady } from "@/lib/roles";
 import { enquiries } from "@/lib/data/dal/schema";
-import { statuses } from "@/lib/enquiries";
+import { PARTNER_STAGES, REPLY_HOURS, statuses, type PartnerStage } from "@/lib/enquiries";
 import { logDeletion } from "@/lib/data/deletion-log";
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
@@ -809,35 +809,54 @@ export async function getAiTelemetrySummary(
   };
 }
 
+const today = sql`(now() at time zone 'Africa/Lagos')::date`;
+/** No first reply in time, or the next step is due today or earlier. */
+const needsAction = sql`(e.status = 'new' and e.created_at < now() - make_interval(hours => ${REPLY_HOURS}::int)
+  or e.status <> 'resolved' and p.next_on <= ${today})`;
+
+type EnquiryRow = {
+  id: number; createdAt: string; status: string; topic: string; name: string; email: string; message: string;
+  organisation: string | null; area: string | null; crops: string | null; groupSize: string | null;
+  late: boolean; due: boolean; owner: string; ownerName: string | null; nextStep: string; nextOn: string | null;
+  stage: PartnerStage | null; cases: number | null; paidNaira: number | null; decideOn: string | null; plannedAt: string | null;
+};
+
 export async function getEnquiries(filter: string, page: number) {
   const staff = await getCurrentStaff();
   const pageSize = 12;
-  const totals = await db.select({ status: enquiries.status, count: sql<number>`count(*)::int` })
-    .from(enquiries).groupBy(enquiries.status);
-  const counts: Record<string, number> = { all: 0, new: 0, active: 0, resolved: 0 };
-  for (const row of totals) {
-    counts[row.status] = row.count;
-    counts.all += row.count;
-  }
-  const status = Object.hasOwn(statuses, filter) ? filter : "all";
-  const pages = Math.max(1, Math.ceil(counts[status] / pageSize));
+  const status = filter === "action" || Object.hasOwn(statuses, filter) ? filter : "all";
+  const [{ rows: [counts] }, { rows: people }, { rows: stages }] = await Promise.all([
+    db.execute<Record<string, number | null> & { all: number; reply: number | null }>(sql`
+      select count(*)::int as all, count(*) filter (where e.status = 'new')::int as new, count(*) filter (where e.status = 'active')::int as active,
+        count(*) filter (where e.status = 'resolved')::int as resolved, count(*) filter (where ${needsAction})::int as action,
+        percentile_cont(0.5) within group (order by extract(epoch from e.replied_at - e.created_at) / 3600)
+          filter (where e.replied_at is not null and e.created_at > now() - interval '30 days')::float as reply
+      from enquiries e left join enquiry_plans p on p.enquiry_id = e.id`),
+    db.execute<{ id: string; name: string }>(sql`select id, name from "user" where role in ('manager', 'admin') and not banned order by lower(name), id`),
+    db.execute<{ stage: PartnerStage | null; partners: number; cases: number; paid: number }>(sql`
+      select p.stage, count(*)::int as partners, coalesce(sum(p.cases), 0)::int as cases, coalesce(sum(p.paid_naira), 0)::float as paid
+      from enquiries e left join enquiry_plans p on p.enquiry_id = e.id where e.topic = 'pilot' group by p.stage`),
+  ]);
+  const pages = Math.max(1, Math.ceil(Number(counts[status]) / pageSize));
   const current = Number.isSafeInteger(page) ? Math.min(Math.max(page, 1), pages) : 1;
-  const rows = await db.select({
-    id: enquiries.id, createdAt: enquiries.createdAt, status: enquiries.status,
-    topic: enquiries.topic, name: enquiries.name, email: enquiries.email,
-    message: enquiries.message, organisation: enquiries.organisation,
-    area: enquiries.area, crops: enquiries.crops, groupSize: enquiries.groupSize,
-  }).from(enquiries).where(status === "all" ? undefined : eq(enquiries.status, status))
-    .orderBy(desc(enquiries.createdAt), desc(enquiries.id))
-    .limit(pageSize).offset((current - 1) * pageSize);
-  return { rows, counts, pages, current, status, canDelete: staff.role === "admin" };
+  const { rows } = await db.execute<EnquiryRow>(sql`
+    select e.id, e.created_at as "createdAt", e.status, e.topic, e.name, e.email, e.message, e.organisation, e.area, e.crops, e.group_size as "groupSize",
+      e.status = 'new' and e.created_at < now() - make_interval(hours => ${REPLY_HOURS}::int) as late,
+      coalesce(e.status <> 'resolved' and p.next_on <= ${today}, false) as due,
+      coalesce(u.id, '') as owner, u.name as "ownerName", coalesce(p.next_step, '') as "nextStep", p.next_on::text as "nextOn",
+      p.stage, p.cases, p.paid_naira as "paidNaira", p.decide_on::text as "decideOn", p.updated_at::text as "plannedAt"
+    from enquiries e left join enquiry_plans p on p.enquiry_id = e.id
+      left join "user" u on u.id = p.owner_id and u.role in ('manager', 'admin') and not u.banned
+    where ${status === "all" ? sql`true` : status === "action" ? needsAction : sql`e.status = ${status}`}
+    order by e.created_at desc, e.id desc limit ${pageSize} offset ${(current - 1) * pageSize}`);
+  return { rows, counts, pages, current, status, people, stages, canDelete: staff.role === "admin" };
 }
 
 export async function updateEnquiry(id: number, from: string, to: string) {
   const admin = await getCurrentStaff();
   if (!Number.isSafeInteger(id) || !Object.hasOwn(statuses, from) || !Object.hasOwn(statuses, to)) return false;
   return db.transaction(async tx => {
-    const [updated] = await tx.update(enquiries).set({ status: to })
+    const [updated] = await tx.update(enquiries).set({ status: to, ...(from === "new" ? { repliedAt: sql`coalesce(${enquiries.repliedAt}, now())` } : {}) })
       .where(and(eq(enquiries.id, id), eq(enquiries.status, from))).returning({ id: enquiries.id });
     if (!updated) return false;
     await tx.insert(adminAuditEvents).values({
@@ -845,6 +864,39 @@ export async function updateEnquiry(id: number, from: string, to: string) {
       targetId: String(id), metadata: JSON.stringify({ from, to }),
     });
     return true;
+  });
+}
+
+const blank = z.literal("").transform(() => null);
+const amount = z.union([blank, z.coerce.number().int().min(0).max(2_000_000_000)]);
+const planSchema = z.object({
+  owner: z.union([blank, z.string().max(200)]), nextStep: z.string().trim().max(300), nextOn: z.union([blank, z.iso.date()]),
+  stage: z.union([blank, z.enum(Object.keys(PARTNER_STAGES) as PartnerStage[])]).default(null), cases: amount.default(null), paidNaira: amount.default(null), decideOn: z.union([blank, z.iso.date()]).default(null),
+});
+
+/** Say who follows up and when. `seen` is when the plan on screen was saved, so one person cannot silently undo another's. */
+export async function planEnquiry(id: number, seen: string | null, form: FormData): Promise<{ error?: string }> {
+  const staff = await getCurrentStaff();
+  const parsed = planSchema.safeParse(Object.fromEntries(form));
+  if (!Number.isSafeInteger(id) || !parsed.success) return { error: "Check the dates and amounts. Use whole numbers." };
+  const plan = parsed.data;
+  if (plan.nextOn && !plan.nextStep) return { error: "Say what the next step is." };
+  return db.transaction(async (tx) => {
+    const { rows: [now] } = await tx.execute<{ topic: string; at: string | null }>(sql`
+      select e.topic, (select p.updated_at::text from enquiry_plans p where p.enquiry_id = e.id) as at from enquiries e where e.id = ${id} for update`);
+    if (!now) return { error: "This enquiry has been deleted." };
+    if (now.at !== seen) return { error: "Someone else changed this plan. Refresh the page and check it." };
+    if (plan.owner) {
+      const { rows } = await tx.execute(sql`select 1 from "user" where id = ${plan.owner} and role in ('manager', 'admin') and not banned`);
+      if (!rows.length) return { error: "That person no longer has access. Choose someone else." };
+    }
+    const partner = now.topic === "pilot";
+    if (partner && (plan.stage === "paid" || plan.stage === "renewed") && !plan.paidNaira) return { error: "Enter the amount received before marking this as paid." };
+    const row = sql`${plan.owner}, ${plan.nextStep}, ${plan.nextOn}::date, ${partner ? plan.stage : null}, ${partner ? plan.cases : null}::int, ${partner ? plan.paidNaira : null}::int, ${partner ? plan.decideOn : null}::date, ${staff.id}, now()`;
+    await tx.execute(sql`insert into enquiry_plans (enquiry_id, owner_id, next_step, next_on, stage, cases, paid_naira, decide_on, updated_by, updated_at) values (${id}, ${row})
+      on conflict (enquiry_id) do update set (owner_id, next_step, next_on, stage, cases, paid_naira, decide_on, updated_by, updated_at) = (${row})`);
+    await tx.insert(adminAuditEvents).values({ adminId: staff.id, action: "plan_enquiry", targetType: "enquiry", targetId: String(id), metadata: JSON.stringify({ owner: plan.owner, stage: partner ? plan.stage : null }) });
+    return {};
   });
 }
 

@@ -3,6 +3,7 @@ import { sql } from "drizzle-orm";
 import { photosWaiting } from "@/lib/data/photo-deletion";
 import { countCases } from "@/lib/data/review-cases";
 import type { AlertSnapshot } from "@/lib/alerts";
+import { REPLY_HOURS } from "@/lib/enquiries";
 import { lastRuns } from "@/lib/scheduled";
 
 /**
@@ -65,6 +66,11 @@ export async function getOperationalSnapshot(
     select status, chats_waiting as chats, floor(extract(epoch from (now() at time zone 'UTC') - created_at) / 3600)::int as hours
     from retention_runs order by id desc limit 1`);
 
+  const { rows: [enquiries] } = await db.execute<{ late: number; due: number }>(sql`
+    select count(*) filter (where e.status = 'new' and e.created_at < now() - make_interval(hours => ${REPLY_HOURS}::int))::int as late,
+      count(*) filter (where e.status <> 'resolved' and p.next_on < (now() at time zone 'Africa/Lagos')::date)::int as due
+    from enquiries e left join enquiry_plans p on p.enquiry_id = e.id`);
+
   const jobRow = (jobs.rows[0] ?? {}) as Record<string, unknown>;
 
   return {
@@ -83,6 +89,7 @@ export async function getOperationalSnapshot(
     lateJobs: Number(jobRow.late ?? 0),
     schedules: await lastRuns(),
     cleanup: cleanup ?? null,
+    enquiries,
     photosWaiting: await photosWaiting(),
     pausedMinutes: pause.rows[0]?.minutes ?? null,
     overdueReviews: { total: cases.overdue, urgent: cases.urgentOverdue, unassigned: cases.unassignedOverdue },

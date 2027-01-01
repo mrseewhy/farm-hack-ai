@@ -12,7 +12,7 @@ import { AdminShell } from "./admin-shell";
 const icons = { people: UserRound, account: UserRound, chat: MessagesSquare, enquiries: Inbox, reviews: ShieldCheck, guidance: BookOpen };
 const control = "min-h-11 min-w-0 w-full rounded-xl border bg-background px-3 text-base sm:text-sm focus-visible:outline-2 focus-visible:outline-primary";
 const link = "inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-primary hover:underline";
-const references: Record<string, string> = { enquiry_status: "Enquiry", enquiry_sent: "Enquiry", delete_enquiry: "Enquiry" };
+const references: Record<string, string> = { enquiry_status: "Enquiry", enquiry_sent: "Enquiry", delete_enquiry: "Enquiry", plan_enquiry: "Enquiry" };
 const chats: readonly string[] = ["question", ...aboutAnswer, ...aboutChat];
 
 export function ActivityLog({ feed }: { feed: Awaited<ReturnType<typeof activityFeed>> }) {
