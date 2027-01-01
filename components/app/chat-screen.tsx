@@ -6,41 +6,34 @@ import Link from "next/link";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import {
-  AlertTriangle,
   ArrowUp,
   Bell,
   Camera,
-  Eye,
   Info,
-  Leaf,
-  ListChecks,
   MessagesSquare,
   Plus,
   RefreshCw,
-  Search,
   Sprout,
   X,
 } from "lucide-react";
 import { Farmland } from "@/components/marketing/farmland";
 import { ChatHistory } from "./chat-history";
+import { ChatTranscript } from "./chat-transcript";
+import type { Conversation, Message } from "./chat-types";
+import { GuestContinue } from "./guest-continue";
+import { CropQuestion, IntakeQuestion, useIntake } from "./intake-question";
 import { CropIcon } from "./crop-icon";
 import { ChatStarters, CropPicker } from "./chat-starters";
 import { CompactLayout } from "@/components/marketing/compact-layout";
 import { PlantIllustration } from "@/components/app/plant-illustration";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { Label } from "@/components/ui/label";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { languages, type Language, setPreferredLanguage, usePreferredLanguage } from "@/lib/preferences";
-import { safetyText } from "@/lib/safety";
 import { useDocumentLanguage } from "@/lib/preferences";
-import { cropLabelKey, cropsToConfirm, UNSPECIFIED_CROP } from "@/lib/crops";
+import { cropsToConfirm, UNSPECIFIED_CROP } from "@/lib/crops";
 import { t } from "@/lib/i18n";
-import { CropCheckForm } from "@/components/app/crop-check";
-import { ReportAnswer } from "@/components/app/report-answer";
 import { AcceptPolicy } from "@/components/app/accept-policy";
-import { WithdrawalReceipt } from "@/components/app/withdrawal-receipt";
-import { BASIS_LABEL, type AnswerBasis } from "@/lib/answer-basis";
 import { useHydrated } from "@/lib/use-hydrated";
 import { prepareCropUpload } from "@/lib/prepare-upload";
 import { safeErrorMessage } from "@/lib/errors";
@@ -52,105 +45,13 @@ import {
   uploadCropImage,
   deleteConversation,
   runAssessment,
-  recordFollowUp,
 } from "@/lib/data/actions";
 import { askGuest, closeGuest, deleteGuest, guestStartAgain, guestWithoutPhoto, noteRefusal, prepareGuest, retryGuest } from "@/lib/data/actions/guest";
 import { readQuietly } from "@/lib/background";
 import { noteAnswerSeen } from "@/lib/data/actions/timing";
 import { startSendTime, takeSendTime } from "@/lib/send-time";
 import type { HistoryPage } from "@/lib/data/chat-history";
-import { chatReference } from "@/lib/public-id";
-import { lagosTime } from "@/lib/clock";
-import { INTAKE, nextQuestion, type IntakeKind } from "@/lib/intake";
 import { cn } from "@/lib/utils";
-
-export type Message = {
-  /** Public ids. See lib/public-id.ts. */
-  id: string;
-  role: "user" | "assistant";
-  content: string;
-  language: string;
-  status: "pending" | "sent" | "failed";
-  createdAt: Date;
-  images: Array<{
-    id: string;
-  }>;
-  withdrawn?: boolean;
-  /** What staff wrote in place of withdrawn advice. */
-  correction?: string | null;
-  /** The withdrawal to confirm, and whether the farmer already has. */
-  noticeId?: string | null;
-  noticeRead?: boolean | null;
-  /** Set while staff may contact the farmer about this answer. */
-  permission?: { method: "call" | "whatsapp"; ending: string } | null;
-  feedbackSubmitted?: boolean;
-  /** Whether to ask how the crop did, or it has been answered. */
-  cropCheck?: "due" | "done" | null;
-  /** Null when there is no answer to report. */
-  reported?: boolean | null;
-  jobStatus?: string | null;
-  retry?: { nextTryAt: Date | null; canTryNow: boolean } | null;
-  assessment?: {
-    observedSigns: string[];
-    possibleCauses: string[];
-    followUpQuestions: string[];
-    immediateActions: string[];
-    whenToSeekHelp: string;
-    uncertainty: {
-      level: "low" | "medium" | "high";
-      reason: string;
-    };
-    imageIssues?: {
-      total: number;
-      failed: number;
-    };
-    basis?: AnswerBasis | null;
-    /** Read the help line before anything else. */
-    urgent?: boolean;
-  };
-};
-
-type Conversation = {
-  id: string;
-  title: string;
-  crop: string;
-};
-
-/** One compact, icon-led section of an assessment. */
-function AssessmentRow({
-  icon,
-  title,
-  tone = "default",
-  children,
-}: {
-  icon: React.ReactNode;
-  title: string;
-  tone?: "default" | "warn";
-  children: React.ReactNode;
-}) {
-  return (
-    <div className={cn("flex gap-3", tone === "warn" && "rounded-xl bg-amber-500/10 p-3")}>
-      <span
-        className={cn(
-          "flex size-7 shrink-0 items-center justify-center rounded-lg",
-          tone === "warn"
-            ? "bg-amber-500/15 text-amber-700 dark:text-amber-400"
-            : "bg-primary/10 text-primary"
-        )}
-      >
-        {icon}
-      </span>
-      <div className="min-w-0 flex-1">
-        <p className="text-base leading-7 font-semibold text-foreground">
-          {title}
-        </p>
-        <div className="mt-1 space-y-1 text-sm leading-6 text-foreground/90 sm:text-[0.9375rem]">
-          {children}
-        </div>
-      </div>
-    </div>
-  );
-}
 
 type Reminder = { conversationId: string; messageId: string };
 
@@ -237,12 +138,6 @@ export function ChatScreen({
   const [uploadPreview, setUploadPreview] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [feedbackStage, setFeedbackStage] = useState<{
-    messageId: string;
-    helpful: string;
-  } | null>(null);
-  const [observation, setObservation] = useState("");
-  const [submittingFeedback, setSubmittingFeedback] = useState(false);
   useDocumentLanguage(language);
   const [progress, setProgress] = useState("");
   const waiting = messages.some(m => ["queued", "running", "uploading"].includes(m.jobStatus ?? ""));
@@ -254,8 +149,6 @@ export function ChatScreen({
   // Crops named in the draft that the grower has not chosen. Sending waits.
   const [cropChoice, setCropChoice] = useState<string[]>([]);
   const cropQuestion = useRef<HTMLDivElement>(null);
-  // One optional question before the first message. The answer is an i18n key.
-  const [intake, setIntake] = useState<{ kind: IntakeKind; answer: string | null } | null>(null);
   const [declinedCrops, setDeclinedCrops] = useState<string[]>([]);
   const [reminder, setReminder] = useState<Reminder | null>(null);
   const [reminderDismissed, setReminderDismissed] = useState(false);
@@ -272,16 +165,8 @@ export function ChatScreen({
     });
   }, [guest, messages.length]);
 
-  // Ask once the farmer pauses. An answered question stays while they edit.
   const asking = !gated && !messages.length && !followUp;
-  useEffect(() => {
-    if (!asking || intake?.answer) return;
-    const timer = window.setTimeout(() => {
-      const kind = draft.trim().length < 8 ? null : nextQuestion(draft);
-      setIntake(kind && { kind, answer: null });
-    }, 700);
-    return () => window.clearTimeout(timer);
-  }, [asking, draft, intake?.answer]);
+  const { intake, answerIntake, clearIntake } = useIntake(asking, draft);
 
   useEffect(() => {
     if (cropChoice.length) cropQuestion.current?.focus();
@@ -420,8 +305,7 @@ export function ChatScreen({
     setPlant(UNSPECIFIED_CROP);
     setCropChoice([]);
     setDeclinedCrops([]);
-    setIntake(null);
-    setFeedbackStage(null);
+    clearIntake();
     setMessages([]);
     setCurrentConversationId(null);
     setActiveConversation(null);
@@ -677,7 +561,7 @@ export function ChatScreen({
       };
 
       submission.current = null;
-      setIntake(null);
+      clearIntake();
       setMessages((prev) => [...prev.filter((m) => m.id !== newMessage.id), newMessage]);
       setDraft("");
       setUploadingFile(null);
@@ -800,39 +684,6 @@ export function ChatScreen({
     }
   }
 
-  function openFeedback(messageId: string) {
-    setFeedbackStage({ messageId, helpful: "" });
-    setObservation("");
-  }
-
-  function submitFollowUp(messageId: string, helpful: string) {
-    setFeedbackStage({ messageId, helpful });
-  }
-
-  async function finalizeFollowUp() {
-    if (!feedbackStage || !currentConversationId || !feedbackStage.helpful) {
-      return;
-    }
-    setSubmittingFeedback(true);
-    setError(null);
-    try {
-      await recordFollowUp({
-        messageId: feedbackStage.messageId,
-        farmerObservation: observation.trim(),
-        helpful: feedbackStage.helpful,
-      });
-      setMessages((rows) => rows.map((row) =>
-        row.id === feedbackStage.messageId ? { ...row, feedbackSubmitted: true } : row
-      ));
-      setFeedbackStage(null);
-      setObservation("");
-    } catch (err: unknown) {
-      setError(safeErrorMessage(err, t("errorFeedbackFailed", language)));
-    } finally {
-      setSubmittingFeedback(false);
-    }
-  }
-
   const sidebar = !guest && (
     <ChatHistory
       name={name}
@@ -875,313 +726,6 @@ export function ChatScreen({
         {sidebar}
       </SheetContent>
     </Sheet>
-  );
-
-  const transcript = (
-    <div className="space-y-6" aria-live="polite">
-      {messages.map((message, index) => (
-        <article
-          key={message.id}
-          ref={index === messages.length - 1 ? latestMessage : undefined}
-          className={cn(
-            "flex scroll-mt-4",
-            message.role === "user" ? "justify-end" : "justify-start"
-          )}
-        >
-          <div
-            className={cn(
-              "max-w-[85%] wrap-anywhere rounded-2xl px-4 py-3 text-sm leading-6",
-              message.role === "user"
-                ? "rounded-tr-sm bg-primary text-primary-foreground"
-                : "w-full max-w-full rounded-3xl border border-black/5 bg-card p-5 text-card-foreground shadow-sm sm:p-7 dark:border-white/10"
-            )}
-          >
-            {message.images.length > 0 && (
-              <div className="mb-3 flex gap-2">
-                {message.images.map((img) => (
-                  <Image
-                    key={img.id}
-                    src={`/api/photos/${img.id}`}
-                    unoptimized
-                    alt={t("cropPhoto", language)}
-                    width={128}
-                    height={96}
-                    className="h-24 w-32 rounded-lg object-cover"
-                  />
-                ))}
-              </div>
-            )}
-            {/* Assistant messages with structured assessments render the
-                cards below; the stored markdown summary would duplicate
-                the same advice verbatim. */}
-            {message.withdrawn ? (
-              <>
-                <p role="alert" className="font-medium text-destructive">
-                  {safetyText(language).withheld}
-                </p>
-                {message.correction && (
-                  <section className="mt-4 rounded-2xl border border-primary/25 bg-primary/5 p-4">
-                    <h3 className="font-heading font-semibold">{t("correctionTitle", language)}</h3>
-                    <p className="mt-1 whitespace-pre-wrap">{message.correction}</p>
-                  </section>
-                )}
-                {message.noticeId != null && (
-                  <WithdrawalReceipt key={message.noticeId} messageId={message.id} reviewId={message.noticeId}
-                    read={message.noticeRead === true} language={language} />
-                )}
-              </>
-            ) : !message.assessment && message.content}
-            {message.role === "user" && message.jobStatus && message.jobStatus !== "succeeded" && (
-              <div role="status" className="mt-2 border-t border-current/25 pt-2">
-                <p>{t(message.jobStatus === "queued" ? (message.retry?.nextTryAt ? "queuedUntil" : "queuedWaiting") :
-                  message.jobStatus === "cooldown" ? "retryLater" :
-                  message.jobStatus === "running" ? "analyzing" :
-                  message.jobStatus === "uploading" ? "uploading" :
-                  message.jobStatus === "photo" ? "photoMissing" :
-                  message.jobStatus === "policy" ? "policyNeeded" :
-                  message.jobStatus === "limited" ? "limitReached" : guest ? "guestFailed" :
-                  message.retry?.canTryNow === false && !paused ? "noMoreTries" : "errorAssessmentFailed", language)
-                  .replace("{time}", message.retry?.nextTryAt ? lagosTime(message.retry.nextTryAt, t("tomorrow", language)) : "")}</p>
-                {message.jobStatus === "photo" && (
-                  <div className="mt-2 flex flex-wrap gap-2">
-                    {[...(message.content.trim() ? [true] : []), false].map((keep) => (
-                      <Button key={String(keep)} size="sm" variant="secondary" className="min-h-11" disabled={!hydrated || sending}
-                        onClick={() => resolvePhoto(message, keep)}>{t(keep ? "sendWithoutPhoto" : "startAgain", language)}</Button>
-                    ))}
-                  </div>
-                )}
-                {!["photo", "uploading"].includes(message.jobStatus) && (guest ? message.jobStatus === "queued" && message.retry?.canTryNow : message.jobStatus !== "running" && message.retry?.canTryNow !== false) && (
-                  <Button size="sm" variant="secondary" className="mt-2"
-                    onClick={() => guest ? retryAsGuest() : currentConversationId && assessMessage(currentConversationId, message.id)}
-                    disabled={!hydrated || sending}>
-                    <RefreshCw className="size-3.5" />{t("retry", language)}
-                  </Button>
-                )}
-              </div>
-            )}
-            {message.role === "assistant" && message.assessment && (
-              <div>
-                {message.assessment.imageIssues &&
-                  message.assessment.imageIssues.failed > 0 && (
-                    <div
-                      role="status"
-                      className="mb-2 rounded-md bg-destructive/10 px-2 py-1.5 text-xs text-destructive"
-                    >
-                      {t("imageNotExamined", language)}
-                    </div>
-                  )}
-                <div className="mb-5 flex flex-wrap items-center justify-between gap-2 border-b pb-4">
-                  <span className="inline-flex items-center gap-2 font-heading text-lg font-semibold">
-                    <Image src="/brand/icon-192.png" alt="" width={28} height={28} className="rounded-lg" />
-                    Vunata
-                  </span>
-                  <span className={cn("rounded-lg px-2 py-1 text-xs font-semibold",
-                    message.assessment.uncertainty.level === "low" ? "bg-muted text-foreground" : "bg-amber-100 text-amber-950 dark:bg-amber-950 dark:text-amber-100"
-                  )}>
-                    {t("uncertainty", language)} · {t(message.assessment.uncertainty.level, language)}
-                  </span>
-                </div>
-                {message.assessment.urgent && (
-                  <section aria-labelledby={`urgent-${message.id}`} className="mb-5 rounded-xl border-2 border-destructive bg-destructive/5 p-4">
-                    <h3 id={`urgent-${message.id}`} className="flex items-center gap-2 font-heading text-lg leading-snug font-semibold text-destructive">
-                      <AlertTriangle aria-hidden className="size-5 shrink-0" />{t("urgentHelp", language)}
-                    </h3>
-                    <p className="mt-1 text-base leading-7 font-medium wrap-anywhere">{message.assessment.whenToSeekHelp}</p>
-                  </section>
-                )}
-                <div className="space-y-5">
-                  {message.assessment.observedSigns.length > 0 && (
-                    <AssessmentRow
-                      icon={<Eye className="size-3.5" />}
-                      title={t("observedSigns", language)}
-                    >
-                      <ul className="space-y-1">
-                        {message.assessment.observedSigns.map(
-                          (sign) => (
-                            <li key={sign} className="flex gap-2">
-                              <Leaf className="mt-0.5 size-3 shrink-0 text-primary/70" />
-                              <span>{sign}</span>
-                            </li>
-                          )
-                        )}
-                      </ul>
-                    </AssessmentRow>
-                  )}
-                  {message.assessment.possibleCauses.length > 0 && (
-                    <AssessmentRow
-                      icon={<Info className="size-3.5" />}
-                      title={t("possibleCauses", language)}
-                    >
-                      <ul className="space-y-1">
-                        {message.assessment.possibleCauses.map(
-                          (cause) => (
-                            <li key={cause}>{cause}</li>
-                          )
-                        )}
-                      </ul>
-                    </AssessmentRow>
-                  )}
-                  {message.assessment.immediateActions.length > 0 && (
-                    <AssessmentRow
-                      icon={<ListChecks className="size-3.5" />}
-                      title={t("suggestedActions", language)}
-                    >
-                      <ol className="space-y-1">
-                        {message.assessment.immediateActions.map(
-                          (action, index) => (
-                            <li key={action} className="flex gap-2">
-                              <span className="shrink-0 whitespace-nowrap font-semibold text-primary">
-                                {index + 1}.
-                              </span>
-                              <span>{action}</span>
-                            </li>
-                          )
-                        )}
-                      </ol>
-                    </AssessmentRow>
-                  )}
-                  {message.assessment.followUpQuestions.length > 0 && (
-                    <AssessmentRow
-                      icon={<Search className="size-3.5" />}
-                      title={t("thingsToCheck", language)}
-                    >
-                      <ul className="space-y-1">
-                        {message.assessment.followUpQuestions.map(
-                          (question) => (
-                            <li key={question}>{question}</li>
-                          )
-                        )}
-                      </ul>
-                    </AssessmentRow>
-                  )}
-                </div>
-                {message.assessment.whenToSeekHelp && !message.assessment.urgent && (
-                  <div className="mt-3">
-                    <AssessmentRow
-                      icon={<AlertTriangle className="size-3.5" />}
-                      title={t("whenToSeekHelp", language)}
-                      tone="warn"
-                    >
-                      <p>{message.assessment.whenToSeekHelp}</p>
-                    </AssessmentRow>
-                  </div>
-                )}
-                {message.assessment.uncertainty.reason && (
-                  <div className="mt-2">
-                    <AssessmentRow
-                      icon={<Info className="size-3.5" />}
-                      title={t("uncertainty", language)}
-                      tone={message.assessment.uncertainty.level === "low" ? "default" : "warn"}
-                    >
-                      <p>{message.assessment.uncertainty.reason}</p>
-                    </AssessmentRow>
-                  </div>
-                )}
-                <div className="mt-5 space-y-2 border-t pt-4 text-sm leading-6 text-muted-foreground">
-                  {message.assessment.basis && (
-                    <p className="font-medium text-foreground">{t(BASIS_LABEL[message.assessment.basis], language)}</p>
-                  )}
-                  <p>{t("limitationsNotice", language)}</p>
-                </div>
-                {!guest && !message.feedbackSubmitted &&
-                  (feedbackStage?.messageId === message.id ? (
-                    <div className="mt-3 pt-3 border-t border-border/50">
-                      <p className="text-xs font-semibold text-primary mb-2">
-                        {t("feedbackQuestion", language)}
-                      </p>
-                      <div className="mb-3 flex flex-wrap gap-2">
-                        <Button
-                          size="sm"
-                          variant={
-                            feedbackStage.helpful === "yes"
-                              ? "default"
-                              : "outline"
-                          }
-                          onClick={() => submitFollowUp(message.id, "yes")}
-                        >
-                          {t("outcomeHelped", language)}
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant={
-                            feedbackStage.helpful === "no"
-                              ? "default"
-                              : "outline"
-                          }
-                          onClick={() => submitFollowUp(message.id, "no")}
-                        >
-                          {t("outcomeNotHelped", language)}
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant={
-                            feedbackStage.helpful === "unsure"
-                              ? "default"
-                              : "outline"
-                          }
-                          onClick={() => submitFollowUp(message.id, "unsure")}
-                        >
-                          {t("outcomeUnsure", language)}
-                        </Button>
-                      </div>
-                      <Label htmlFor={`follow-up-observation-${message.id}`}>
-                        {t("observationLabel", language)}
-                      </Label>
-                      <Textarea
-                        id={`follow-up-observation-${message.id}`}
-                        value={observation}
-                        onChange={(e) => setObservation(e.target.value)}
-                        placeholder={t("observationPlaceholder", language)}
-                        className="mt-2 h-24"
-                        disabled={submittingFeedback}
-                      />
-                      <Button
-                        onClick={finalizeFollowUp}
-                        disabled={
-                          submittingFeedback ||
-                          !feedbackStage.helpful
-                        }
-                        className="mt-2 w-full"
-                      >
-                        {submittingFeedback
-                          ? t("submitting", language)
-                          : t("submitFeedback", language)}
-                      </Button>
-                    </div>
-                  ) : (
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      className="mt-3 h-auto min-h-10 whitespace-normal rounded-xl bg-muted px-3 font-semibold text-primary"
-                      disabled={!hydrated}
-                      onClick={() => openFeedback(message.id)}
-                    >
-                      {t("feedbackTitle", language)}
-                    </Button>
-                  ))}
-                {message.feedbackSubmitted && (
-                  <p className="mt-2 text-xs text-muted-foreground">
-                    {t("thankYouFeedback", language)}
-                  </p>
-                )}
-              </div>
-            )}
-            {!guest && message.assessment && message.cropCheck && (
-              <CropCheckForm messageId={message.id} done={message.cropCheck === "done"} language={language} />
-            )}
-            {message.role === "assistant" && !message.assessment && !message.withdrawn && (
-              <p className="mt-2 text-xs text-muted-foreground">
-                {t("cropAssessment", language)} · {message.language}
-              </p>
-            )}
-            {message.role === "assistant" && message.reported != null && (
-              <ReportAnswer messageId={message.id} reported={message.reported} withdrawn={message.withdrawn === true}
-                permission={message.permission ?? null} language={language} />
-            )}
-          </div>
-        </article>
-      ))}
-    </div>
   );
 
   const starting = !gated && !messages.length;
@@ -1227,25 +771,7 @@ export function ChatScreen({
         </div>
       )}
       {cropChoice.length > 0 && (
-        <div
-          ref={cropQuestion}
-          tabIndex={-1}
-          role="group"
-          aria-labelledby="crop-question"
-          className="col-span-full mb-2 rounded-xl bg-muted p-3 outline-none"
-        >
-          <p id="crop-question" className="mb-2 text-sm font-semibold">{t("plantQuestion", language)}</p>
-          <div className="flex flex-wrap gap-2">
-            {[...cropChoice, plant].map((crop) => (
-              <Button key={crop} variant="outline" className="min-h-11 rounded-xl bg-card"
-                onClick={() => confirmCrop(crop)}>
-                <CropIcon crop={crop} className="size-5" />
-                {crop === UNSPECIFIED_CROP ? t("plantOther", language)
-                  : cropLabelKey(crop) ? t(cropLabelKey(crop)!, language) : crop}
-              </Button>
-            ))}
-          </div>
-        </div>
+        <CropQuestion boxRef={cropQuestion} crops={[...cropChoice, plant]} onChoose={confirmCrop} language={language} />
       )}
       <Textarea
         aria-label={t("messageLabel", language)}
@@ -1271,25 +797,7 @@ export function ChatScreen({
         disabled={!hydrated || sending}
       />
       {asking && (
-        // Always here, so a screen reader announces the question when it appears.
-        <div aria-live="polite">
-          {intake && draft.trim() && !cropChoice.length && (
-            <div role="group" aria-labelledby="intake-question" className="mb-2 rounded-xl bg-muted p-3">
-              <p id="intake-question" className="text-sm leading-5 font-semibold">
-                {t(INTAKE[intake.kind].question, language)} <span className="font-normal text-muted-foreground">{t("optional", language)}</span>
-              </p>
-              <div className="mt-2 flex flex-wrap gap-2">
-                {[...INTAKE[intake.kind].answers, INTAKE[intake.kind].unsure].map((key) => (
-                  <button key={key} type="button" disabled={sending} aria-pressed={intake.answer === key}
-                    onClick={() => setIntake({ ...intake, answer: intake.answer === key ? null : key })}
-                    className="min-h-11 rounded-xl border bg-card px-3 py-2 text-left text-sm leading-5 font-medium hover:border-primary/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-60 aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground">
-                    {t(key === INTAKE[intake.kind].unsure ? "notSure" : key, language)}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-        </div>
+        <IntakeQuestion intake={draft.trim() && !cropChoice.length ? intake : null} onAnswer={answerIntake} disabled={sending} language={language} />
       )}
       <div className="flex items-center justify-between gap-2">
         {!followUp && (
@@ -1501,41 +1009,13 @@ export function ChatScreen({
                       {t("guestQuestionTitle", language)}
                     </h1>
                   )}
-                  {transcript}
-                  {followUp && (
-                    <section aria-labelledby="continue-chat" className="mt-5 flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-[#e9f3e4] p-4 sm:p-5 dark:bg-[#123526]">
-                      <div className="min-w-0 flex-1 basis-56">
-                        <h2 id="continue-chat" className="text-lg leading-snug font-semibold tracking-tight text-balance">
-                          {t("guestInvitation", language)}
-                        </h2>
-                        {guestClosesAt && <p className="mt-1 text-sm leading-6">
-                          {t("guestOpenUntil", language).replace("{time}", lagosTime(guestClosesAt, t("tomorrow", language)))}
-                        </p>}
-                      </div>
-                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm font-semibold">
-                        <Link href="/login?from=chat" onClick={saveFollowUp} className="inline-flex min-h-11 items-center rounded-[10px] bg-primary px-4 text-primary-foreground hover:bg-primary/90">
-                          {t("signIn", language)}
-                        </Link>
-                        <Link href="/signup?from=chat" onClick={saveFollowUp} className="inline-flex min-h-11 items-center text-primary hover:underline">
-                          {t("createAccountLink", language)}
-                        </Link>
-                      </div>
-                    </section>
-                  )}
+                  <ChatTranscript messages={messages} latest={latestMessage} language={language} guest={Boolean(guest)} paused={paused}
+                    disabled={!hydrated || sending} onPhoto={resolvePhoto}
+                    onRetry={(message) => guest ? retryAsGuest() : currentConversationId && assessMessage(currentConversationId, message.id)}
+                    onFeedback={(id) => setMessages((rows) => rows.map((row) => row.id === id ? { ...row, feedbackSubmitted: true } : row))} />
                   {followUp && initialConversation && (
-                    <details className="mt-3 rounded-2xl border bg-card px-4 py-1 text-sm leading-6 sm:px-5">
-                      <summary className="flex min-h-11 cursor-pointer items-center font-semibold text-primary">{t("sharedPhone", language)}</summary>
-                      <div className="grid gap-4 pt-1 pb-3 sm:grid-cols-2">
-                        {[false, true].map((forGood) => (
-                          <div key={String(forGood)}>
-                            <p>{t(forGood ? "deleteHereInfo" : "closeHereInfo", language)}</p>
-                            <Button variant={forGood ? "destructive" : "outline"} className="mt-2 min-h-11" disabled={!hydrated || sending}
-                              onClick={() => leaveGuest(forGood)}>{t(forGood ? "deleteConversation" : "closeHere", language)}</Button>
-                          </div>
-                        ))}
-                        <p className="text-muted-foreground sm:col-span-2">{t("chatNumber", language).replace("{id}", chatReference(initialConversation.id))}</p>
-                      </div>
-                    </details>
+                    <GuestContinue chat={initialConversation.id} closesAt={guestClosesAt} language={language}
+                      disabled={!hydrated || sending} onLeave={leaveGuest} onSignIn={saveFollowUp} />
                   )}
                 </div>
               )}

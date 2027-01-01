@@ -48,3 +48,10 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# evaluation runs that can be made again for free from the saved answers
+/evaluation/runs/*-replay-*.json
+/evaluation/runs/*-rescore-*.json
+/evaluation/runs/*-selfcheck-*.json
+/evaluation/runs/*-baseline-*.json
+/evaluation/runs/*-release-*.json

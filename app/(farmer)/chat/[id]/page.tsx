@@ -6,7 +6,7 @@ import { answersPaused } from "@/lib/data/answer-pause";
 import { acceptedPolicy } from "@/lib/data/consents";
 import { getConversation } from "@/lib/data/actions";
 import { ChatScreen } from "@/components/app/chat-screen";
-import type { Message } from "@/components/app/chat-screen";
+import type { Message } from "@/components/app/chat-types";
 
 export default async function SavedChatPage({
   params,

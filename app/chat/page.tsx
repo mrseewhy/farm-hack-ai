@@ -8,7 +8,8 @@ import { answersPaused } from "@/lib/data/answer-pause";
 import { publicChat } from "@/lib/data/public-chat";
 import { getGuestChat } from "@/lib/data/guest";
 import type { Language } from "@/lib/preferences";
-import { ChatScreen, type Message } from "@/components/app/chat-screen";
+import { ChatScreen } from "@/components/app/chat-screen";
+import type { Message } from "@/components/app/chat-types";
 
 export const metadata = { title: "Ask Vunata" };
 
