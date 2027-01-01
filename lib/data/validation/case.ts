@@ -1,8 +1,8 @@
 import { z } from "zod";
+import { contactMethods } from "@/lib/choices";
 
 const id = z.number().int().min(0).max(2_147_483_647);
 
-export const contactMethods = ["call", "whatsapp"] as const;
 export const contactResults = ["none", "reached", "failed"] as const;
 export const visitDecisions = ["undecided", "not_needed", "planned", "done"] as const;
 

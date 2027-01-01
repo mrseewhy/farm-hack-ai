@@ -46,7 +46,7 @@ export function HowItWorks({ whatsappUrl }: { whatsappUrl?: string }) {
             src={tomatoLeaf}
             loading="eager"
             alt="A close view of a yellowing tomato leaf in daylight, with veins and spots in focus."
-            sizes="(min-width: 1280px) 560px, (min-width: 768px) 46vw, 100vw"
+            sizes="(min-width: 1280px) 560px, (min-width: 768px) 46vw, (min-resolution: 2.5dppx) 67vw, 100vw"
             className="aspect-[5/4] w-full rounded-[1.5rem_30%_1.5rem_1.5rem] object-cover md:aspect-square xl:aspect-[5/4]"
           />
           <div>

@@ -40,7 +40,7 @@ export function Partners() {
           src={fieldVisit}
           loading="eager"
           alt="A grower and an agricultural adviser examining a leaf together in a maize field."
-          sizes="(min-width: 1280px) 560px, (min-width: 768px) 46vw, 100vw"
+          sizes="(min-width: 1280px) 560px, (min-width: 768px) 46vw, (min-resolution: 2.5dppx) 67vw, 100vw"
           className="aspect-[5/4] w-full rounded-[1.5rem_1.5rem_34%_1.5rem] object-cover md:aspect-[4/5] xl:aspect-square"
         />
       </section>

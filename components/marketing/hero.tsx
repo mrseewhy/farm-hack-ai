@@ -26,7 +26,7 @@ export function Hero() {
           <div aria-hidden className="absolute top-[2%] left-[6%] -z-10 aspect-square w-[29%] rounded-full bg-[#f4cc70]" />
           <div className="hero-image absolute inset-x-0 top-0 bottom-5 overflow-hidden rounded-[42%_1.5rem_1.5rem_1.5rem] md:bottom-7 md:rounded-[44%_2rem_2rem_2rem]">
             <Image src={farmer} alt="A farmer checking her phone beside tomatoes growing on the vine." fill
-              sizes="(min-width: 1280px) 1140px, (min-width: 768px) 98vw, 165vw" loading="eager" fetchPriority="high"
+              sizes="(min-width: 1280px) 1140px, (min-width: 768px) 98vw, (min-resolution: 2.5dppx) 90vw, 165vw" loading="eager" fetchPriority="high"
               className="object-cover object-[94%_32%]" />
           </div>
           <Link href="/how-it-works" className="group absolute bottom-0 left-3 flex max-w-[calc(100%-1.5rem)] items-center gap-3 rounded-2xl border border-black/5 bg-card p-2.5 pr-4 shadow-[0_12px_32px_-9px_#133d3040] md:-left-5 md:max-w-full lg:-left-8 lg:gap-4 lg:p-3 lg:pr-5 dark:border-white/10">

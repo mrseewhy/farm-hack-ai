@@ -10,7 +10,7 @@ import type { Language } from "@/lib/preferences";
 import { ContactPermission } from "@/components/app/contact-permission";
 import { reportAnswer } from "@/lib/data/actions/report";
 import { useHydrated } from "@/lib/use-hydrated";
-import { reportReasons } from "@/lib/data/validation/report";
+import { reportReasons } from "@/lib/choices";
 
 const reasonLabel = { harmful: "reportHarmful", worse: "reportWorse", wrong: "reportWrong", unclear: "reportUnclear" } as const;
 

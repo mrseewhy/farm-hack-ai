@@ -5,7 +5,6 @@ import { useEffect, useRef, useState, useCallback } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { authClient } from "@/lib/auth-client";
 import {
   AlertTriangle,
   ArrowUp,
@@ -843,7 +842,14 @@ export function ChatScreen({
       onRetry={() => loadHistory()}
       onSignOut={async () => {
         signingOut.current = true;
-        await authClient.signOut();
+        try {
+          // Loaded when needed, because a guest never needs it.
+          await (await import("@/lib/auth-client")).authClient.signOut();
+        } catch {
+          signingOut.current = false;
+          setError(t("errorConnection", language));
+          return;
+        }
         router.push("/login");
         router.refresh();
       }}
@@ -1312,6 +1318,7 @@ export function ChatScreen({
                   setPreferredLanguage(next);
                   return;
                 }
+                const { authClient } = await import("@/lib/auth-client");
                 const result = await authClient.updateUser({
                   preferredLanguage: next,
                 });

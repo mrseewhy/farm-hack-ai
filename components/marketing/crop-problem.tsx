@@ -15,7 +15,7 @@ export function CropProblem() {
     <section id="crop-problem" aria-labelledby="crop-problem-title" className="bg-[#103b29] text-white">
       <div className={`${section} grid items-center gap-9 md:grid-cols-[0.9fr_1.1fr] lg:gap-16 xl:gap-24`}>
         <Image src={tomatoLeaf} alt="A farmer holding a yellowing tomato leaf with brown spots and green veins."
-          sizes="(min-width: 1280px) 520px, (min-width: 768px) 46vw, 100vw"
+          sizes="(min-width: 1280px) 520px, (min-width: 768px) 46vw, (min-resolution: 2.5dppx) 67vw, 100vw"
           className="aspect-[5/3] w-full rounded-[1.5rem_32%_1.5rem_1.5rem] object-cover md:aspect-[4/5] md:h-full md:max-h-[36rem]" />
         <div>
           <h2 id="crop-problem-title" className={heading}>A yellow leaf doesn’t <span className="text-[#c9ed9f]">tell the whole story.</span></h2>

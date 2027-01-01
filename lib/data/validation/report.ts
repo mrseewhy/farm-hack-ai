@@ -1,8 +1,7 @@
 import { z } from "zod";
+import { reportReasons } from "@/lib/choices";
 
 /** A grower may pick a reason, write details, do both, or do neither. */
-export const reportReasons = ["harmful", "worse", "wrong", "unclear"] as const;
-
 export const reportSchema = z.object({
   messageId: z.uuid(),
   reason: z.enum(reportReasons).nullable(),

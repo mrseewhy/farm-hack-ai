@@ -40,7 +40,7 @@ export function About() {
           src={farmer}
           alt="A grower checking her phone among tomato plants."
           loading="eager"
-          sizes="(min-width: 1280px) 1120px, (min-width: 768px) 92vw, 165vw"
+          sizes="(min-width: 1280px) 1120px, (min-width: 768px) 92vw, (min-resolution: 2.5dppx) 90vw, 165vw"
           className="aspect-[5/4] w-full rounded-[40%_1.5rem_1.5rem_1.5rem] object-cover object-[94%_center] md:aspect-[4/5] xl:aspect-square"
         />
       </section>
