@@ -763,7 +763,7 @@ export function ChatScreen({
   const historyDrawer = !guest && (
     <Sheet open={mobileDrawerOpen} onOpenChange={setMobileDrawerOpen}>
       <SheetTrigger render={
-        <Button className="h-11 gap-2 rounded-[10px] px-3 font-semibold md:hidden" aria-label={t("yourConversations", language)} />
+        <Button disabled={!hydrated} className="h-11 gap-2 rounded-[10px] px-3 font-semibold md:hidden" aria-label={t("yourConversations", language)} />
       }>
         <MessagesSquare className="size-4" />
         <span className="max-w-20 truncate max-[360px]:sr-only">{t("chats", language)}</span>
@@ -1232,7 +1232,7 @@ export function ChatScreen({
   );
 
   return (
-    <CompactLayout chat navigationAction={historyDrawer}>
+    <CompactLayout chat showSaved={Boolean(guest)} navigationAction={historyDrawer}>
       <div className={cn("relative isolate flex min-w-0 flex-1", starting ? "field-sky" : "bg-sidebar dark:bg-background")}>
         {starting && (
           <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 -z-10 overflow-hidden">

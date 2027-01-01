@@ -1,7 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { randomBytes } from "node:crypto";
 import { Pool } from "pg";
-import { expectCleanPhoto, taggedPhoto, answerCrop, signUp, uniqueEmail } from "./helpers";
+import { expectCleanPhoto, taggedPhoto, answerCrop, sendSymptom, signUp, uniqueEmail } from "./helpers";
 
 const local = ["localhost", "127.0.0.1", "[::1]"];
 test.skip(
@@ -18,7 +18,8 @@ async function guest(page: Page, ip: string) {
   await page.setExtraHTTPHeaders({ "x-forwarded-for": ip });
   await page.goto("/chat");
   await expect(page.locator("textarea")).toBeEnabled();
-  await expect(page.locator('a[href^="/login"], a[href^="/signup"]')).toHaveCount(0);
+  // No account prompt before the first question. The menu alone offers the way back in.
+  await expect(page.locator('main a[href^="/login"], a[href^="/signup"], a[href*="from=chat"]')).toHaveCount(0);
 }
 
 function testIp() {
@@ -237,11 +238,63 @@ test("a returning farmer can sign in after one guest question and keep the reply
   await expect(page.getByText(/observed signs/i)).toHaveCount(2);
 });
 
+test("a returning farmer opens saved chats, and the guest chat here stays where it was", async ({ page, browser }) => {
+  const email = uniqueEmail("came-back"), password = "Vunata-e2e-2026";
+  const before = await (await browser.newContext()).newPage();
+  await signUp(before, { email, password });
+  await sendSymptom(before, "Old leaves are curling");
+  await before.context().close();
+  const signIn = async () => {
+    await page.getByLabel(/email address/i).fill(email);
+    await page.getByLabel(/^password$/i).fill(password);
+    await page.getByRole("button", { name: "Sign in" }).click();
+  };
+  const receipt = async () => (await page.context().cookies()).find(({ name }) => name === "farmhack-guest")?.value;
+  const main = page.getByRole("main");
+
+  // Someone else asked a guest question on this phone.
+  await page.setViewportSize({ width: 320, height: 680 });
+  await guest(page, testIp());
+  await page.locator("textarea").fill("Is my tomato thirsty?");
+  await page.getByRole("button", { name: /send message/i }).click();
+  await answerCrop(page, "Tomato");
+  await expect(page.getByText(/observed signs/i)).toBeVisible();
+  const held = await receipt();
+  expect(held).toBeTruthy();
+
+  await page.getByRole("button", { name: "Open menu" }).click();
+  await page.getByRole("navigation", { name: "Mobile" }).getByRole("link", { name: "Open saved chats" }).click();
+  await expect(page).toHaveURL("/login");
+  await expect(page.getByRole("link", { name: "Back to your chat" })).toHaveCount(0);
+  await signIn();
+  await expect(page).toHaveURL("/chat");
+  await page.getByRole("button", { name: "Your conversations" }).click();
+  await expect(page.getByRole("button", { name: "Old leaves are curling", exact: true })).toBeVisible();
+  await expect(page.getByText("Is my tomato thirsty?")).toHaveCount(0);
+  expect(await receipt()).toBe(held);
+  const owner = await db.query("select c.user_id from conversations c join messages m on m.conversation_id = c.id where m.content = 'Is my tomato thirsty?' order by m.id desc limit 1");
+  expect(owner.rows[0].user_id).toMatch(/^guest:/);
+
+  // After signing out, the guest chat is still here. Its own link moves it.
+  await page.context().clearCookies({ name: /session/ });
+  await page.goto("/chat");
+  await expect(main.getByText("Is my tomato thirsty?")).toBeVisible();
+  await main.getByRole("link", { name: "Sign in", exact: true }).click();
+  await expect(page).toHaveURL("/login?from=chat");
+  await signIn();
+  await expect(page).toHaveURL(/\/chat\/\d+$/);
+  await expect(main.getByText("Is my tomato thirsty?", { exact: true })).toBeVisible();
+  expect(await receipt()).toBeFalsy();
+  // Once signed in, the menu on public pages goes straight to the chats.
+  await page.goto("/about");
+  for (const link of await page.getByRole("link", { name: "Open saved chats" }).all()) await expect(link).toHaveAttribute("href", "/chat");
+});
+
 test("unavailable guest access offers retry without a premature auth prompt", async ({ page }) => {
   await page.setExtraHTTPHeaders({ "x-forwarded-for": "unavailable" });
   await page.goto("/chat");
   await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
-  await expect(page.locator('a[href^="/login"], a[href^="/signup"]')).toHaveCount(0);
+  await expect(page.locator('main a[href^="/login"], a[href^="/signup"], a[href*="from=chat"]')).toHaveCount(0);
   await page.setExtraHTTPHeaders({ "x-forwarded-for": testIp() });
   await page.getByRole("button", { name: "Try again" }).click();
   await expect(page.locator("textarea")).toBeEnabled();

@@ -1,5 +1,5 @@
 import { signUp, signUpAdmin, uniqueAdminEmail, uniqueEmail } from "./helpers";
-import { test, expect } from "@playwright/test";
+import { test, expect, type Page, type Locator } from "@playwright/test";
 
 const pages = [
   ["/", "Home"],
@@ -10,6 +10,16 @@ const pages = [
   ["/contact", "Contact"],
 ];
 
+const saved = "Open saved chats";
+/** Ordinary sign-in only. `from=chat` would move this browser's guest chat. */
+async function expectSavedLinks(scope: Page | Locator, count: number) {
+  // The phone menu and the wide header each hold one, and only one shows.
+  const links = scope.locator('a[href^="/login"]').filter({ hasText: saved });
+  await expect(links).toHaveCount(count && count + 1);
+  for (const link of await links.all()) await expect(link).toHaveAttribute("href", "/login");
+  await expect(scope.locator('header a[href*="from=chat"], footer a[href*="from=chat"], header a[href^="/signup"], footer a[href^="/signup"]')).toHaveCount(0);
+}
+
 for (const width of [320, 1280]) {
   test(`public pages and chat navigation at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 800 });
@@ -18,7 +28,7 @@ for (const width of [320, 1280]) {
     for (const [path, label] of pages) {
       if (width === 320) await page.getByRole("button", { name: "Open menu" }).click();
       const nav = page.getByRole("navigation", { name: width === 320 ? "Mobile" : "Main" });
-      await expect(nav.getByRole("link")).toHaveText(pages.map(([, name]) => name));
+      await expect(nav.getByRole("link")).toHaveText([...pages.map(([, name]) => name), ...(width === 320 ? [saved] : [])]);
       await nav.getByRole("link", { name: label, exact: true }).click();
       await expect(page).toHaveURL(path);
       await expect(page.locator("main h1")).toBeVisible();
@@ -27,7 +37,8 @@ for (const width of [320, 1280]) {
         await expect(page.locator("main header h1")).toContainText(label);
         await expect(page.locator("main header p")).toBeVisible();
       }
-      await expect(page.locator('a[href^="/login"], a[href^="/signup"]')).toHaveCount(0);
+      // One way back in from the menu and one from the footer. Nothing asks for an account.
+      await expectSavedLinks(page, 2);
       const actions = page.getByRole("link", { name: "Ask Vunata" });
       await expect(actions.first()).toBeVisible();
       for (const action of await actions.all()) await expect(action).toHaveAttribute("href", "/chat");
@@ -52,7 +63,7 @@ test("partner enquiry, FAQ links and privacy header", async ({ page }) => {
   await page.getByRole("link", { name: "Privacy Policy" }).click();
   await expect(page.locator("main header h1")).toHaveText("Privacy Policy");
   await expect(page.locator("main header p")).toBeVisible();
-  await expect(page.locator('a[href^="/login"], a[href^="/signup"]')).toHaveCount(0);
+  await expectSavedLinks(page, 2);
 });
 
 test("Home offers crop examples and short introductions to the other pages", async ({ page }) => {
@@ -134,7 +145,7 @@ for (const width of [320, 1280]) {
       await page.goto(path);
       const banner = page.getByRole("banner");
       await expect(banner).toHaveCount(1);
-      await expect(banner.locator('a[href^="/login"], a[href^="/signup"]')).toHaveCount(0);
+      await expectSavedLinks(banner, path === "/login" ? 0 : 1);
       await expect(page.locator("main#main")).toBeVisible();
       const footer = page.getByRole("contentinfo");
       await expect(footer).toHaveText(`© ${new Date().getFullYear()} Vunata`);
@@ -149,7 +160,7 @@ for (const width of [320, 1280]) {
       }
       if (width === 320) await banner.getByRole("button", { name: "Open menu" }).click();
       const nav = banner.getByRole("navigation", { name: width === 320 ? "Mobile" : "Main" });
-      await expect(nav.getByRole("link")).toHaveText(pages.map(([, name]) => name));
+      await expect(nav.getByRole("link")).toHaveText([...pages.map(([, name]) => name), ...(width === 320 && path !== "/login" ? [saved] : [])]);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
       await nav.getByRole("link", { name: "Home" }).click();
       await expect(page).toHaveURL("/");

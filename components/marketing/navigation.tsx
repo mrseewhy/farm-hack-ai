@@ -7,15 +7,22 @@ import { ArrowUpRight, Menu, X } from "lucide-react";
 import { Brand } from "@/components/app/brand";
 import { useHydrated } from "@/lib/use-hydrated";
 import { ThemeToggle } from "@/components/app/theme-toggle";
-import { siteLinks } from "./links";
+import { savedLink, siteLinks } from "./links";
 
-export function Navigation({ showChatLink = true, action }: {
+// People here are already signing in.
+const withoutSaved = ["/login", "/join", "/two-step"];
+
+export function Navigation({ showChatLink = true, role, showSaved = true, action }: {
   showChatLink?: boolean;
+  role?: string | null;
+  /** Off where the person is already looking at their own chats or workspace. */
+  showSaved?: boolean;
   action?: React.ReactNode;
 } = {}) {
   const hydrated = useHydrated();
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
+  const saved = showSaved && !withoutSaved.includes(pathname) ? savedLink(role) : null;
   const trigger = useRef<HTMLButtonElement>(null);
   return (
     <header
@@ -50,6 +57,11 @@ export function Navigation({ showChatLink = true, action }: {
         <div className="flex shrink-0 items-center gap-1 text-sm sm:gap-4">
           <div className="hidden items-center gap-4 lg:flex [&_button]:size-11">
             <ThemeToggle />
+            {saved && (
+              <Link href={saved.href} className="flex min-h-11 items-center text-[0.9375rem] font-semibold whitespace-nowrap text-primary underline-offset-4 hover:underline">
+                {saved.label}
+              </Link>
+            )}
           </div>
           {action}
           {showChatLink && (
@@ -92,6 +104,12 @@ export function Navigation({ showChatLink = true, action }: {
             <ArrowUpRight className="size-4 text-primary" aria-hidden />
           </Link>
         ))}
+        {saved && (
+          <Link href={saved.href} className="flex min-h-13 items-center justify-between border-b font-semibold text-primary">
+            {saved.label}
+            <ArrowUpRight className="size-4" aria-hidden />
+          </Link>
+        )}
         <div className="flex items-center justify-between pt-3 [&_button]:size-11">
           <span className="text-sm text-muted-foreground">Theme</span>
           <ThemeToggle />

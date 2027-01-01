@@ -1,8 +1,7 @@
-import { isTeam } from "@/lib/roles";
 import Link from "next/link";
 import { ArrowUp, ArrowUpRight } from "lucide-react";
 import { Brand } from "@/components/app/brand";
-import { siteLinks } from "./links";
+import { savedLink, siteLinks } from "./links";
 
 export function Footer({ role, compact = false }: { role?: string | null; compact?: boolean }) {
   return (
@@ -23,6 +22,7 @@ export function Footer({ role, compact = false }: { role?: string | null; compac
 }
 
 function FooterLinks({ role }: { role?: string | null }) {
+  const saved = savedLink(role);
   return (
     <div className="grid gap-8 py-16 text-sm leading-6 text-muted-foreground sm:grid-cols-2 sm:text-[0.9375rem] lg:grid-cols-[1.2fr_1.2fr_1fr] lg:py-24 [&_a:hover]:text-primary [&_h2]:mb-3 [&_h2]:text-lg [&_h2]:font-semibold [&_h2]:text-foreground [&_a]:flex [&_a]:min-h-11 [&_a]:items-center">
       <div className="sm:col-span-2 lg:col-span-1">
@@ -40,7 +40,7 @@ function FooterLinks({ role }: { role?: string | null }) {
         <Link href="/chat" className="gap-2 font-semibold text-primary">
           Ask Vunata <ArrowUpRight className="size-4" aria-hidden />
         </Link>
-        {isTeam(role) && <Link href="/admin/dashboard">Dashboard</Link>}
+        <Link href={saved.href}>{saved.label}</Link>
         {role && <Link href="/profile">My profile</Link>}
         <Link href="/terms">Terms of Use</Link>
         <Link href="/privacy">Privacy Policy</Link>

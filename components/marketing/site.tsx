@@ -17,7 +17,7 @@ export async function Site({ children }: { children: React.ReactNode }) {
   const role = session?.user.role;
   return (
     <div id="top" className="flex page-shell flex-col [--radius:0.75rem]">
-      <Navigation />
+      <Navigation role={role} />
       <main id="main" className="flex-1 scroll-mt-24">{children}</main>
       <Footer role={role} />
     </div>
