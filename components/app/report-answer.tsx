@@ -9,6 +9,7 @@ import { t } from "@/lib/i18n";
 import type { Language } from "@/lib/preferences";
 import { ContactPermission } from "@/components/app/contact-permission";
 import { reportAnswer } from "@/lib/data/actions/report";
+import { useHydrated } from "@/lib/use-hydrated";
 import { reportReasons } from "@/lib/data/validation/report";
 
 const reasonLabel = { harmful: "reportHarmful", worse: "reportWorse", wrong: "reportWrong", unclear: "reportUnclear" } as const;
@@ -18,6 +19,7 @@ export function ReportAnswer({ messageId, reported, withdrawn, permission, langu
   messageId: string; reported: boolean; withdrawn: boolean; language: Language;
   permission: { method: "call" | "whatsapp"; ending: string } | null;
 }) {
+  const hydrated = useHydrated();
   const [open, setOpen] = useState(false);
   const [sent, setSent] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -44,7 +46,7 @@ export function ReportAnswer({ messageId, reported, withdrawn, permission, langu
     <>
     {withdrawn && contact}
     <div className="mt-3">
-      <Button type="button" size="sm" variant="ghost" aria-expanded={open} aria-controls={id}
+      <Button type="button" size="sm" variant="ghost" disabled={!hydrated} aria-expanded={open} aria-controls={id}
         className="h-auto min-h-11 whitespace-normal rounded-xl px-3 font-semibold text-muted-foreground"
         onClick={() => { setOpen(!open); setFailed(false); }}>
         <Flag aria-hidden className="size-4" />{t("reportTitle", language)}

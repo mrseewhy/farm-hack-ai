@@ -8,6 +8,7 @@ import { Label } from "@/components/ui/label";
 import { agreeToContact, stopContact } from "@/lib/data/actions/case";
 import { contactMethods } from "@/lib/data/validation/case";
 import { t } from "@/lib/i18n";
+import { useHydrated } from "@/lib/use-hydrated";
 import type { Language } from "@/lib/preferences";
 
 type Permission = { method: "call" | "whatsapp"; ending: string };
@@ -17,6 +18,7 @@ const label = { call: "contactCall", whatsapp: "contactWhatsapp" } as const;
 export function ContactPermission({ messageId, saved, language }: {
   messageId: string; saved: Permission | null; language: Language;
 }) {
+  const hydrated = useHydrated();
   const [permission, setPermission] = useState(saved);
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -34,7 +36,7 @@ export function ContactPermission({ messageId, saved, language }: {
         <p ref={status} role="status" tabIndex={-1} className="outline-none">
           {t("contactAgreed", language)} {t(label[permission.method], language)} · …{permission.ending}
         </p>
-        <Button type="button" variant="outline" disabled={busy}
+        <Button type="button" variant="outline" disabled={!hydrated || busy}
           className="mt-3 h-auto min-h-11 whitespace-normal rounded-xl px-4"
           onClick={async () => {
             setBusy(true);
@@ -54,7 +56,7 @@ export function ContactPermission({ messageId, saved, language }: {
   return (
     <div className="mt-3">
       {changed && <p ref={status} role="status" tabIndex={-1} className="mb-2 text-sm text-muted-foreground outline-none">{t("contactStopped", language)}</p>}
-      <Button type="button" size="sm" variant="ghost" aria-expanded={open} aria-controls={id}
+      <Button type="button" size="sm" variant="ghost" disabled={!hydrated} aria-expanded={open} aria-controls={id}
         className="h-auto min-h-11 whitespace-normal rounded-xl px-3 font-semibold text-muted-foreground"
         onClick={() => { setOpen(!open); setFailed(false); }}>
         <Phone aria-hidden className="size-4" />{t("contactTitle", language)}

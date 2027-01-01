@@ -5,12 +5,14 @@ import { Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { confirmWithdrawal } from "@/lib/data/actions/case";
 import { t } from "@/lib/i18n";
+import { useHydrated } from "@/lib/use-hydrated";
 import type { Language } from "@/lib/preferences";
 
 /** Asks the farmer to confirm they read a withdrawal, so staff know it arrived. */
 export function WithdrawalReceipt({ messageId, reviewId, read, language }: {
   messageId: string; reviewId: string; read: boolean; language: Language;
 }) {
+  const hydrated = useHydrated();
   const [state, setState] = useState<"idle" | "busy" | "done" | "failed">(read ? "done" : "idle");
 
   // Opening the chat is recorded apart from confirming. A failure is harmless.
@@ -25,7 +27,7 @@ export function WithdrawalReceipt({ messageId, reviewId, read, language }: {
   }
   return (
     <div className="mt-3">
-      <Button type="button" variant="outline" disabled={state === "busy"}
+      <Button type="button" variant="outline" disabled={!hydrated || state === "busy"}
         className="h-auto min-h-11 whitespace-normal rounded-xl px-4 font-semibold"
         onClick={async () => {
           setState("busy");

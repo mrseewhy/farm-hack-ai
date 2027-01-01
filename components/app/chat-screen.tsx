@@ -834,7 +834,7 @@ export function ChatScreen({
       language={language}
       conversations={conversations}
       currentId={currentConversationId}
-      busy={sending}
+      busy={!hydrated || sending}
       onNew={newChat}
       onSelect={selectConversation}
       onDelete={handleDeleteConversation}
@@ -1141,6 +1141,7 @@ export function ChatScreen({
                       size="sm"
                       variant="ghost"
                       className="mt-3 h-auto min-h-10 whitespace-normal rounded-xl bg-muted px-3 font-semibold text-primary"
+                      disabled={!hydrated}
                       onClick={() => openFeedback(message.id)}
                     >
                       {t("feedbackTitle", language)}
@@ -1370,7 +1371,7 @@ export function ChatScreen({
                 </h1>
                 <CropPicker language={language} plant={plant} disabled={!hydrated || sending}
                   setPlant={(crop) => { setPlant(crop); setCropChoice([]); }} />
-                <Button onClick={newChat} disabled={sending} size="icon" variant="outline"
+                <Button onClick={newChat} disabled={!hydrated || sending} size="icon" variant="outline"
                   className="size-11 rounded-xl bg-card text-primary md:hidden" aria-label={t("newChat", language)}>
                   <Plus className="size-5" />
                 </Button>
@@ -1392,6 +1393,7 @@ export function ChatScreen({
                   <div className="ml-auto flex flex-wrap items-center gap-1">
                     <Button
                       size="sm"
+                      disabled={!hydrated}
                       onClick={() => selectConversation(reminder.conversationId)}
                     >
                       {t("reminderAction", language)}
