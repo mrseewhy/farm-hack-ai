@@ -59,6 +59,7 @@ import {
 } from "@/lib/data/actions";
 import { askGuest, closeGuest, deleteGuest, guestStartAgain, guestWithoutPhoto, noteRefusal, prepareGuest, retryGuest } from "@/lib/data/actions/guest";
 import { lagosTime } from "@/lib/clock";
+import { INTAKE, nextQuestion, type IntakeKind } from "@/lib/intake";
 import { cn } from "@/lib/utils";
 
 export type Message = {
@@ -100,6 +101,8 @@ export type Message = {
       failed: number;
     };
     basis?: AnswerBasis | null;
+    /** Read the help line before anything else. */
+    urgent?: boolean;
   };
 };
 
@@ -186,6 +189,7 @@ export function ChatScreen({
   const [paused, setPaused] = useState(answersPaused);
   const refused = guestBlocked ?? (guest === "used" || guest === "network" || guest === "full" ? guest : null);
   const gated = refused !== null || guest === "unavailable";
+  const followUp = guest === "answered";
   // An account or a saved guest chat has its own language. Before that, a guest
   // gets the one last chosen in this browser.
   const [savedLanguage, setLanguage] = useState<Language | null>(initialLanguage ?? null);
@@ -248,6 +252,8 @@ export function ChatScreen({
   // Crops named in the draft that the grower has not chosen. Sending waits.
   const [cropChoice, setCropChoice] = useState<string[]>([]);
   const cropQuestion = useRef<HTMLDivElement>(null);
+  // One optional question before the first message. The answer is an i18n key.
+  const [intake, setIntake] = useState<{ kind: IntakeKind; answer: string | null } | null>(null);
   const [declinedCrops, setDeclinedCrops] = useState<string[]>([]);
   const [reminder, setReminder] = useState<Reminder | null>(null);
   const [reminderDismissed, setReminderDismissed] = useState(false);
@@ -263,6 +269,17 @@ export function ChatScreen({
       behavior: reduceMotion ? "auto" : "smooth",
     });
   }, [guest, messages.length]);
+
+  // Ask once the farmer pauses. An answered question stays while they edit.
+  const asking = !gated && !messages.length && !followUp;
+  useEffect(() => {
+    if (!asking || intake?.answer) return;
+    const timer = window.setTimeout(() => {
+      const kind = draft.trim().length < 8 ? null : nextQuestion(draft);
+      setIntake(kind && { kind, answer: null });
+    }, 700);
+    return () => window.clearTimeout(timer);
+  }, [asking, draft, intake?.answer]);
 
   useEffect(() => {
     if (cropChoice.length) cropQuestion.current?.focus();
@@ -368,6 +385,7 @@ export function ChatScreen({
     setPlant(UNSPECIFIED_CROP);
     setCropChoice([]);
     setDeclinedCrops([]);
+    setIntake(null);
     setFeedbackStage(null);
     setMessages([]);
     setCurrentConversationId(null);
@@ -454,9 +472,15 @@ export function ChatScreen({
   const submission = useRef<{ id: string; of: string } | null>(null);
 
   function submissionId(crop: string) {
-    const of = JSON.stringify([draft.trim(), crop, language, uploadingFile?.name, uploadingFile?.size, uploadingFile?.lastModified]);
+    const of = JSON.stringify([messageText(), crop, language, uploadingFile?.name, uploadingFile?.size, uploadingFile?.lastModified]);
     if (submission.current?.of !== of) submission.current = { id: crypto.randomUUID(), of };
     return submission.current.id;
+  }
+
+  /** What is sent: the farmer's words, then their answer to the optional question. */
+  function messageText() {
+    const answer = asking && draft.trim() && intake?.answer;
+    return answer ? `${draft.trim()}\n${t(answer, language)}.` : draft.trim();
   }
 
   async function sendMessage(confirmedCrop?: string) {
@@ -502,7 +526,7 @@ export function ChatScreen({
 
       if (guest) {
         const form = new FormData();
-        form.set("content", draft.trim());
+        form.set("content", messageText());
         form.set("crop", crop);
         form.set("language", language);
         if (photo) form.set("file", photo);
@@ -529,11 +553,12 @@ export function ChatScreen({
         return;
       }
 
+      const text = messageText();
       const result = await createMessage({
         conversationId: currentConversationId,
         crop,
         role: "user",
-        content: draft.trim(),
+        content: text,
         language,
         submissionId: submissionId(crop),
         awaitingPhoto: Boolean(photo),
@@ -602,7 +627,7 @@ export function ChatScreen({
         id: userMessage.id,
         conversationId: convId,
         role: "user",
-        content: draft.trim(),
+        content: text,
         language,
         status: "sent",
         createdAt: new Date(),
@@ -610,6 +635,7 @@ export function ChatScreen({
       };
 
       submission.current = null;
+      setIntake(null);
       setMessages((prev) => [...prev.filter((m) => m.id !== newMessage.id), newMessage]);
       setDraft("");
       setUploadingFile(null);
@@ -916,6 +942,14 @@ export function ChatScreen({
                     {t("uncertainty", language)} · {t(message.assessment.uncertainty.level, language)}
                   </span>
                 </div>
+                {message.assessment.urgent && (
+                  <section aria-labelledby={`urgent-${message.id}`} className="mb-5 rounded-xl border-2 border-destructive bg-destructive/5 p-4">
+                    <h3 id={`urgent-${message.id}`} className="flex items-center gap-2 font-heading text-lg leading-snug font-semibold text-destructive">
+                      <AlertTriangle aria-hidden className="size-5 shrink-0" />{t("urgentHelp", language)}
+                    </h3>
+                    <p className="mt-1 text-base leading-7 font-medium wrap-anywhere">{message.assessment.whenToSeekHelp}</p>
+                  </section>
+                )}
                 <div className="space-y-5">
                   {message.assessment.observedSigns.length > 0 && (
                     <AssessmentRow
@@ -982,7 +1016,7 @@ export function ChatScreen({
                     </AssessmentRow>
                   )}
                 </div>
-                {message.assessment.whenToSeekHelp && (
+                {message.assessment.whenToSeekHelp && !message.assessment.urgent && (
                   <div className="mt-3">
                     <AssessmentRow
                       icon={<AlertTriangle className="size-3.5" />}
@@ -1113,8 +1147,7 @@ export function ChatScreen({
   // Generated titles may be shortened. Use the original question
   // when available so the heading can truncate naturally at the screen edge.
   const heading = title && messages[0]?.content.startsWith(title.replace(/…$/, ""))
-    ? messages[0].content : title || t("conversationTitle", language);
-  const followUp = guest === "answered";
+    ? messages[0].content.split("\n")[0] : title || t("conversationTitle", language);
   const composer = needsPolicy ? (
     <AcceptPolicy language={language} onAccepted={() => setNeedsPolicy(false)} />
   ) : (
@@ -1194,6 +1227,27 @@ export function ChatScreen({
         )}
         disabled={!hydrated || sending}
       />
+      {asking && (
+        // Always here, so a screen reader announces the question when it appears.
+        <div aria-live="polite">
+          {intake && draft.trim() && !cropChoice.length && (
+            <div role="group" aria-labelledby="intake-question" className="mb-2 rounded-xl bg-muted p-3">
+              <p id="intake-question" className="text-sm leading-5 font-semibold">
+                {t(INTAKE[intake.kind].question, language)} <span className="font-normal text-muted-foreground">{t("optional", language)}</span>
+              </p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {[...INTAKE[intake.kind].answers, INTAKE[intake.kind].unsure].map((key) => (
+                  <button key={key} type="button" disabled={sending} aria-pressed={intake.answer === key}
+                    onClick={() => setIntake({ ...intake, answer: intake.answer === key ? null : key })}
+                    className="min-h-11 rounded-xl border bg-card px-3 py-2 text-left text-sm leading-5 font-medium hover:border-primary/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-60 aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground">
+                    {t(key === INTAKE[intake.kind].unsure ? "notSure" : key, language)}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
       <div className="flex items-center justify-between gap-2">
         {!followUp && (
           <div className="flex items-center gap-1">

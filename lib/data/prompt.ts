@@ -9,7 +9,8 @@ import type { CreateMessageInput } from "@/lib/data/validation/chat";
 type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 function conversationTitle(content: string) {
-  const text = content.trim().replace(/\s+/g, " ");
+  // The first line. An answer to the optional question is added below it.
+  const text = content.trim().split("\n")[0].trim().replace(/\s+/g, " ");
   const characters = Array.from(text);
   if (characters.length <= 64) return text || "Crop photo";
   const prefix = characters.slice(0, 63).join("");

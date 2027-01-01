@@ -1,6 +1,7 @@
 import { db, conversations, messages, messageImages, assessments, assessmentJobs } from "@/lib/data/dal";
 import { answerBasis } from "@/lib/answer-basis";
 import { approved, correction, noticeId, noticeRead, permission, hiddenReply, withdrawn, redactReply } from "@/lib/review-policy";
+import { isUrgent } from "@/lib/intake";
 import { retryStatus } from "@/lib/data/retry-status";
 import { getTableColumns, sql, eq, and, inArray } from "drizzle-orm";
 
@@ -93,7 +94,10 @@ export async function loadConversation(ownerId: string, conversationId: number) 
     if (!row) return message;
     try {
       const assessment = JSON.parse(row.structuredResult);
-      return { ...message, assessment: { ...assessment, basis: answerBasis(assessment, row.details, row.approved) } };
+      return { ...message, assessment: {
+        ...assessment, basis: answerBasis(assessment, row.details, row.approved),
+        urgent: isUrgent(assessment.whenToSeekHelp ?? "", row.spreading),
+      } };
     } catch {
       return message;
     }

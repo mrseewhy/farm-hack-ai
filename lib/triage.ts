@@ -35,7 +35,8 @@ export const REASONS = {
 } as const;
 export type Reason = keyof typeof REASONS;
 
-const plain = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase()
+/** Lowercase without accents, so words match however they were typed. */
+export const plain = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase()
   .replace(/ɗ/g, "d").replace(/’/g, "'");
 
 // Farmers often type without tone marks, so match with them removed. The

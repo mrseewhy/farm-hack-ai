@@ -3,9 +3,10 @@ import { ArrowUp, ArrowUpRight } from "lucide-react";
 import { Brand } from "@/components/app/brand";
 import { savedLink, siteLinks } from "./links";
 
-export function Footer({ role, compact = false }: { role?: string | null; compact?: boolean }) {
+export function Footer({ role, compact = false, chat = false }: { role?: string | null; compact?: boolean; chat?: boolean }) {
+  // Rem follows the reader's text size, so large text on a small phone gives the chat this room too.
   return (
-    <footer className={`dark shrink-0 bg-background text-foreground ${compact ? "pt-3" : ""}`}>
+    <footer className={`dark shrink-0 bg-background text-foreground ${compact ? "pt-3" : ""} ${chat ? "[@media(max-height:30rem)]:hidden" : ""}`}>
       <div className="mx-auto max-w-7xl px-5 sm:px-8">
         {!compact && <FooterLinks role={role} />}
         <div className="relative flex items-center justify-center border-t pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] text-sm text-muted-foreground">
