@@ -12,6 +12,7 @@ import { guestIp } from "@/lib/guest-ip";
 import { guestCookie, guestOwner, guestReceipt } from "@/lib/data/guest";
 import { continueWithoutPhoto, removeUnsent, savePrompt } from "@/lib/data/prompt";
 import { answersPaused } from "@/lib/data/answer-pause";
+import { deleteChat } from "@/lib/data/delete-chat";
 import { storePhoto } from "@/lib/data/store-photo";
 import { GUEST_ACCESS_HOURS } from "@/lib/jobs";
 import { executeAssessment, retryNow } from "@/lib/assessment-service";
@@ -125,4 +126,19 @@ export async function guestWithoutPhoto() {
 export async function guestStartAgain() {
   const unsent = await unsentGuest();
   if (unsent) await releaseGuest(unsent.owner, unsent.id, unsent.messageId);
+}
+
+/** Forget the chat in this browser. It stays on the server, and nobody can reopen it. */
+export async function closeGuest() {
+  (await cookies()).set(guestCookie, "", {
+    path: "/", maxAge: 0, secure: process.env.NODE_ENV === "production", httpOnly: true,
+  });
+}
+
+/** Delete this browser's own guest chat. The IP record stays, so the limit does not start over. */
+export async function deleteGuest(): Promise<boolean> {
+  const receipt = await guestReceipt();
+  if (receipt && !await deleteChat(receipt.owner, receipt.id)) return false;
+  await closeGuest();
+  return true;
 }

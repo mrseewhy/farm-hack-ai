@@ -85,7 +85,8 @@ If a password, API key or database address was exposed, the developer replaces i
 ## If a farmer asks to stop
 
 - **Stop contact:** the farmer presses **Stop and delete my number** in the chat. If they ask by phone, record that you reached them, decide about the advice and the visit, then close the case. Closing deletes the number.
-- **Delete a chat:** a signed-in farmer can do this in the app. Staff cannot delete one chat for them, and a guest cannot delete theirs yet.
+- **Delete a chat:** a signed-in farmer does this in the app. A guest can do it from their chat for 24 hours, under **Sharing this phone?**
+- **Delete an old guest chat:** after 24 hours the guest writes to us from the Contact page with their chat number. The number alone is not proof. Ask them to describe the question, the crop and roughly when they sent it, and check that it matches. If it does, an administrator opens `/admin/review/` followed by the number, then **Delete this guest chat**. An open case must be closed first. If they have no number, ask for the same details and look for the chat in the review queue. If you cannot find it or it does not match, say so and do not delete anything. It is removed after the normal retention time.
 - **Withdraw from the app:** they can withdraw their acceptance in Profile. An administrator can delete the whole account if they ask.
 - **Withdraw from the field trial:** follow the [field trial guide](field-trial/README.md#if-a-farmer-withdraws).
 

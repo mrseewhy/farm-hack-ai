@@ -10,7 +10,7 @@
 export const CONSENT_POLICY_VERSION = "2026-12-31.3";
 
 /** The date shown on the notice. */
-export const CONSENT_POLICY_DATE = "2026-12-31";
+export const CONSENT_POLICY_DATE = "2027-01-01";
 
 export const DATA_PROCESSING_CONSENT = "data_processing";
 

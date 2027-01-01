@@ -57,7 +57,7 @@ import {
   recordFollowUp,
   getFollowUpReminders,
 } from "@/lib/data/actions";
-import { askGuest, guestStartAgain, guestWithoutPhoto, prepareGuest, retryGuest } from "@/lib/data/actions/guest";
+import { askGuest, closeGuest, deleteGuest, guestStartAgain, guestWithoutPhoto, prepareGuest, retryGuest } from "@/lib/data/actions/guest";
 import { lagosTime } from "@/lib/clock";
 import { cn } from "@/lib/utils";
 
@@ -674,6 +674,26 @@ export function ChatScreen({
     }
   }
 
+  /** Either way this browser can no longer open the chat. Only one deletes it. */
+  async function leaveGuest(forGood: boolean) {
+    if (!window.confirm(t(forGood ? "deleteConfirm" : "closeHereConfirm", language))) return;
+    setSending(true);
+    setError(null);
+    try {
+      if (forGood && !await deleteGuest()) {
+        setError(t("photoDeleteFailed", language));
+        return;
+      }
+      if (!forGood) await closeGuest();
+      if (draftKey) try { sessionStorage.removeItem(draftKey); } catch {}
+      router.refresh();
+    } catch {
+      setError(t("errorDeleteConversation", language));
+    } finally {
+      setSending(false);
+    }
+  }
+
   async function retryAsGuest() {
     setSending(true);
     setProgress("analyzing");
@@ -844,9 +864,6 @@ export function ChatScreen({
                   message.jobStatus === "limited" ? "limitReached" : guest ? "guestFailed" :
                   message.retry?.canTryNow === false && !paused ? "noMoreTries" : "errorAssessmentFailed", language)
                   .replace("{time}", message.retry?.nextTryAt ? lagosTime(message.retry.nextTryAt, t("tomorrow", language)) : "")}</p>
-                {guest && message.jobStatus === "queued" && guestClosesAt && (
-                  <p className="mt-2">{t("guestOpenUntil", language).replace("{time}", lagosTime(guestClosesAt, t("tomorrow", language)))}</p>
-                )}
                 {message.jobStatus === "photo" && (
                   <div className="mt-2 flex flex-wrap gap-2">
                     {[...(message.content.trim() ? [true] : []), false].map((keep) => (
@@ -1340,6 +1357,7 @@ export function ChatScreen({
                     </div>
                   </header>
                   {composer}
+                  {guest && <p className="mt-2 px-2 text-center text-xs leading-5 text-[#375445] dark:text-[#d4e9dc]">{t("guestLimit", language)}</p>}
                   <ChatStarters
                     language={language}
                     plant={plant}
@@ -1350,13 +1368,18 @@ export function ChatScreen({
                 </div>
               ) : gated ? (
                 <header className="m-auto max-w-md px-4 py-5 text-center">
-                  <PlantIllustration className="mx-auto mb-6 h-24 w-36" />
-                  <h1 className="text-3xl font-semibold tracking-tight">
+                  <PlantIllustration className="mx-auto mb-6 hidden h-24 w-36 [@media(min-height:680px)]:block" />
+                  <h1 className="text-2xl font-semibold tracking-tight text-balance [@media(min-height:680px)]:text-3xl">
                     {t(guest === "unavailable" ? "appName" : "guestInvitation", language)}
                   </h1>
                   <p className="mt-3 text-pretty text-muted-foreground">
-                    {t(guest === "unavailable" ? "guestUnavailable" : "heroSubtitle", language)}
+                    {t(guest === "unavailable" ? "guestUnavailable" : "guestUsed", language)}
                   </p>
+                  {guest !== "unavailable" && (
+                    <Link href="/contact?topic=privacy" className="mt-3 inline-flex min-h-11 items-center text-sm font-semibold text-primary underline underline-offset-4">
+                      {t("askToDelete", language)}
+                    </Link>
+                  )}
                 </header>
               ) : (
                 <div className="mx-auto w-full max-w-3xl px-4 py-5 sm:px-6">
@@ -1368,9 +1391,14 @@ export function ChatScreen({
                   {transcript}
                   {followUp && (
                     <section aria-labelledby="continue-chat" className="mt-5 flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-[#e9f3e4] p-4 sm:p-5 dark:bg-[#123526]">
-                      <h2 id="continue-chat" className="min-w-0 flex-1 basis-56 text-lg leading-snug font-semibold tracking-tight text-balance">
-                        {t("guestInvitation", language)}
-                      </h2>
+                      <div className="min-w-0 flex-1 basis-56">
+                        <h2 id="continue-chat" className="text-lg leading-snug font-semibold tracking-tight text-balance">
+                          {t("guestInvitation", language)}
+                        </h2>
+                        {guestClosesAt && <p className="mt-1 text-sm leading-6">
+                          {t("guestOpenUntil", language).replace("{time}", lagosTime(guestClosesAt, t("tomorrow", language)))}
+                        </p>}
+                      </div>
                       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm font-semibold">
                         <Link href="/login?from=chat" onClick={saveFollowUp} className="inline-flex min-h-11 items-center rounded-[10px] bg-primary px-4 text-primary-foreground hover:bg-primary/90">
                           {t("signIn", language)}
@@ -1380,6 +1408,21 @@ export function ChatScreen({
                         </Link>
                       </div>
                     </section>
+                  )}
+                  {followUp && initialConversation && (
+                    <details className="mt-3 rounded-2xl border bg-card px-4 py-1 text-sm leading-6 sm:px-5">
+                      <summary className="flex min-h-11 cursor-pointer items-center font-semibold text-primary">{t("sharedPhone", language)}</summary>
+                      <div className="grid gap-4 pt-1 pb-3 sm:grid-cols-2">
+                        {[false, true].map((forGood) => (
+                          <div key={String(forGood)}>
+                            <p>{t(forGood ? "deleteHereInfo" : "closeHereInfo", language)}</p>
+                            <Button variant={forGood ? "destructive" : "outline"} className="mt-2 min-h-11" disabled={!hydrated || sending}
+                              onClick={() => leaveGuest(forGood)}>{t(forGood ? "deleteConversation" : "closeHere", language)}</Button>
+                          </div>
+                        ))}
+                        <p className="text-muted-foreground sm:col-span-2">{t("chatNumber", language).replace("{id}", String(initialConversation.id))}</p>
+                      </div>
+                    </details>
                   )}
                 </div>
               )}

@@ -4,7 +4,7 @@ import { recordActivity } from "@/lib/data/activity";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
-import { db, conversations, messages, messageImages } from "@/lib/data/dal";
+import { db, conversations } from "@/lib/data/dal";
 import { loadConversation } from "@/lib/data/load-conversation";
 import { hasAccepted } from "@/lib/data/consents";
 import { continueWithoutPhoto, removeUnsent, savePrompt } from "@/lib/data/prompt";
@@ -18,7 +18,7 @@ import {
 } from "@/lib/data/validation";
 import { UsageUnavailable } from "@/lib/assessment-usage";
 import { parseInput } from "@/lib/errors";
-import { deleteStoredImage } from "@/lib/media";
+import { deleteChat } from "@/lib/data/delete-chat";
 import {
   executeAssessment,
   type AssessmentRunResult,
@@ -105,46 +105,12 @@ export async function createMessage(input: CreateMessageInput) {
 export async function deleteConversation(conversationId: number) {
   const user = await getCurrentUser();
 
-  // Verify ownership
-  const conversation = await db
-    .select({ id: conversations.id })
-    .from(conversations)
-    .where(
-      and(eq(conversations.id, conversationId), eq(conversations.userId, user.id))
-    )
-    .limit(1);
+  const [owned] = await db.select({ id: conversations.id }).from(conversations)
+    .where(and(eq(conversations.id, conversationId), eq(conversations.userId, user.id)));
+  if (!owned) throw new Error("Conversation not found or access denied");
 
-  if (conversation.length === 0) {
-    throw new Error("Conversation not found or access denied");
-  }
-
-  // Fetch all stored public_ids for images in this conversation
-  const images = await db
-    .select({ cloudinaryPublicId: messageImages.cloudinaryPublicId })
-    .from(messageImages)
-    .innerJoin(messages, eq(messageImages.messageId, messages.id))
-    .where(eq(messages.conversationId, conversationId));
-
-  // Delete stored media
-  for (const img of images) {
-    try {
-      await deleteStoredImage(img.cloudinaryPublicId);
-    } catch {
-      // Preserve the IDs for a later attempt. Both storage backends treat
-      // already-deleted files as success, including partially deleted batches.
-      return { success: false, conversationId };
-    }
-  }
-
-  // Delete DB records (cascade handles messages, images, assessments, jobs)
-  await db.transaction(async tx => {
-    const [deleted] = await tx.delete(conversations)
-      .where(and(eq(conversations.id, conversationId), eq(conversations.userId, user.id)))
-      .returning({ id: conversations.id });
-    if (deleted) await recordActivity(tx, user.id, "chat_removed", deleted.id);
-  });
-
-  return { success: true, conversationId };
+  const success = await deleteChat(user.id, conversationId, (tx) => recordActivity(tx, user.id, "chat_removed", conversationId));
+  return { success, conversationId };
 }
 
 /**

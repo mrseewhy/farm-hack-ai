@@ -40,6 +40,7 @@ import {
 } from "drizzle-orm";
 import { assignCase, readCases, reviewCases, reviewerCase, reviewStaff } from "@/lib/data/review-cases";
 import { upToAssigned } from "@/lib/data/photo-access";
+import { deleteChat } from "@/lib/data/delete-chat";
 import { saveReport } from "@/lib/data/answer-reports";
 import { saveReview } from "@/lib/data/safety-reviews";
 import { saveCaseUpdate } from "@/lib/data/case-updates";
@@ -437,6 +438,24 @@ export async function getSafetyReviews(assessmentId: number) {
 }
 
 /**
+ * Delete a guest chat for someone who asked after their 24 hours. A signed-in
+ * farmer deletes their own. An open case must be closed first, so a report of
+ * harm cannot disappear this way.
+ */
+export async function deleteGuestChat(id: number): Promise<{ error?: string }> {
+  const staff = await getCurrentStaff();
+  if (staff.role !== "admin") return { error: "Only an administrator can delete a guest chat." };
+  const chat = z.number().int().positive().safeParse(id);
+  const [found] = chat.success ? await db.select({ owner: conversations.userId }).from(conversations).where(eq(conversations.id, chat.data)) : [];
+  if (!found?.owner.startsWith("guest:")) return { error: "This is not a guest chat, or it has already been deleted." };
+  if ((await readCases(sql`c.conversation_id = ${id}`)).length) return { error: "This chat has an open case. Close the case first." };
+  const done = await deleteChat(found.owner, id, (tx) => tx.insert(adminAuditEvents).values({
+    adminId: staff.id, action: "delete_guest_chat", targetType: "conversation", targetId: String(id),
+  }));
+  return done ? {} : { error: "A photo could not be removed, so the chat is still here. Please try again." };
+}
+
+/**
  * Get an individual conversation for admin review.
  * Unlike the farmer-scoped getConversation, this does not require the
  * caller to own the conversation. Logs an audit event for this access.
@@ -454,6 +473,7 @@ export async function getAdminConversation(conversationId: number) {
   const conversation = await db
     .select({
       id: conversations.id, title: conversations.title, crop: conversations.crop, updatedAt: conversations.updatedAt,
+      guest: sql<boolean>`${conversations.userId} like 'guest:%'`,
     })
     .from(conversations)
     .where(eq(conversations.id, conversationId))

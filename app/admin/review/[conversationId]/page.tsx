@@ -12,6 +12,7 @@ import {
 } from "@/lib/data/actions/admin";
 import { AssignReview } from "@/components/app/assign-review";
 import { dueText, duration, MAX_CHECK_DAYS, PRIORITIES, REASONS } from "@/lib/triage";
+import { DeleteGuestChat } from "@/components/app/delete-guest-chat";
 import { CaseUpdateForm } from "@/components/app/case-update-form";
 import type { CaseUpdateInput } from "@/lib/data/validation/case";
 import { SafetyReviewForm } from "@/components/app/safety-review-form";
@@ -577,7 +578,10 @@ export default async function AdminReviewPage({
         </CardContent>
       </Card>
 
-      <div className="mt-6 flex justify-end">
+      <div className="mt-6">
+        {conversation.guest && session.user.role === "admin" && <DeleteGuestChat id={conversation.id} />}
+      </div>
+      <div className="flex justify-end">
         <Link
           href="/admin/dashboard"
           className={cn(buttonVariants({ variant: "outline" }), "inline-flex min-h-11 items-center gap-2 rounded-xl")}

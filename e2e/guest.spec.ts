@@ -1,7 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { randomBytes } from "node:crypto";
 import { Pool } from "pg";
-import { expectCleanPhoto, taggedPhoto, answerCrop, sendSymptom, signUp, uniqueEmail } from "./helpers";
+import { expectCleanPhoto, taggedPhoto, answerCrop, sendSymptom, signUp, signUpAdmin, uniqueAdminEmail, uniqueEmail } from "./helpers";
 
 const local = ["localhost", "127.0.0.1", "[::1]"];
 test.skip(
@@ -424,4 +424,104 @@ test("the language still works when the browser blocks storage", async ({ page }
   await page.reload();
   await expect(page.locator("#email")).toBeVisible();
   expect(problems).toEqual([]);
+});
+
+async function askGuestQuestion(page: Page, ip: string, text: string, photo = false) {
+  await guest(page, ip);
+  if (photo) await page.locator("input[type=file]").setInputFiles(await taggedPhoto());
+  await page.locator("textarea").fill(text);
+  await page.getByRole("button", { name: /send message/i }).click();
+  await expect(page.getByText(/observed signs/i).first()).toBeVisible();
+  return (await db.query("select m.conversation_id id from guest_prompts g join messages m on m.id = g.message_id where g.ip = $1", [ip])).rows[0].id as number;
+}
+const limit = "One free question for each internet connection. You can reopen the answer here for 24 hours.";
+const exists = async (id: number) => (await db.query("select 1 from conversations where id = $1", [id])).rowCount === 1;
+
+test("two phones share one free question, and each choice does what it says", async ({ page, browser }) => {
+  const ip = testIp();
+  await page.setViewportSize({ width: 320, height: 568 });
+  await guest(page, ip);
+  await expect(page.getByText(limit)).toBeInViewport({ ratio: 1 });
+  const id = await askGuestQuestion(page, ip, "Spots on the lower leaves", true);
+  await expect(page.getByText(/You can open this chat on this device until \d{1,2}:\d\d [ap]m tomorrow\./)).toBeVisible();
+
+  // The second phone is told why, and sees nothing of the first.
+  const second = await (await browser.newContext({ viewport: { width: 320, height: 568 }, extraHTTPHeaders: { "x-forwarded-for": ip } })).newPage();
+  await second.goto("/chat");
+  await expect(second.getByText(/free question for this internet connection has been used/i)).toBeVisible();
+  await expect(second.getByRole("link", { name: "Ask us to delete an old guest chat" })).toBeInViewport({ ratio: 1 });
+  await expect(second.getByRole("link", { name: "Ask us to delete an old guest chat" })).toHaveAttribute("href", "/contact?topic=privacy");
+  await expect(second.getByText("Sharing this phone?")).toHaveCount(0);
+  expect(await second.content()).not.toContain("Spots on the lower leaves");
+  expect(await second.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+
+  await page.getByText("Sharing this phone?").click();
+  await expect(page.getByText(`Chat number ${id}.`)).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  const { rows: [{ photo, file }] } = await db.query("select i.id photo, i.cloudinary_public_id file from message_images i join messages m on m.id = i.message_id where m.conversation_id = $1", [id]);
+  expect((await page.request.get(`/api/photos/${photo}`)).status()).toBe(200);
+
+  // Saying no changes nothing. Saying yes removes the words, photo and answer.
+  page.once("dialog", (dialog) => dialog.dismiss());
+  await page.getByRole("button", { name: "Delete conversation" }).click();
+  expect(await exists(id)).toBe(true);
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.getByRole("button", { name: "Delete conversation" }).click();
+  await expect(page.getByText(/free question for this internet connection has been used/i)).toBeVisible();
+  expect(await exists(id)).toBe(false);
+  expect((await db.query("select 1 from assessments where conversation_id = $1", [id])).rowCount).toBe(0);
+  const { access } = await import("node:fs/promises");
+  await expect(access(file.replace("e2e/", ".e2e-uploads/"))).rejects.toThrow();
+  // The shared limit does not start over for either phone.
+  expect((await db.query("select message_id from guest_prompts where ip = $1", [ip])).rows).toEqual([{ message_id: null }]);
+  await second.reload();
+  await expect(second.locator("textarea")).toHaveCount(0);
+  await second.context().close();
+});
+
+test("closing a guest chat hides it here, and an administrator can delete it on request", async ({ page, browser }) => {
+  const id = await askGuestQuestion(page, testIp(), "Holes in the young leaves");
+  const held = (await page.context().cookies()).find(({ name }) => name === "farmhack-guest")!;
+  await page.getByText("Sharing this phone?").click();
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.getByRole("button", { name: "Close on this phone" }).click();
+  await expect(page.getByText(/free question for this internet connection has been used/i)).toBeVisible();
+  expect((await page.context().cookies()).some(({ name }) => name === "farmhack-guest")).toBe(false);
+  await page.goBack();
+  await expect(page.getByText("Holes in the young leaves")).toHaveCount(0);
+  expect(await exists(id)).toBe(true);
+
+  const admin = await (await browser.newContext()).newPage();
+  await signUpAdmin(admin, { email: uniqueAdminEmail() });
+  admin.on("dialog", (dialog) => dialog.accept());
+  const open = async () => { await admin.goto(`/admin/review/${id}`); await admin.getByText("Delete this guest chat").click(); };
+  // A reported answer cannot be made to disappear.
+  const { rows: [{ answer }] } = await db.query("select id answer from assessments where conversation_id = $1", [id]);
+  await db.query("insert into answer_reports (assessment_id, source, reason) values ($1, 'report', 'harmful')", [answer]);
+  await open();
+  await admin.getByRole("button", { name: "Delete for good" }).click();
+  await expect(admin.getByText("This chat has an open case. Close the case first.")).toBeVisible();
+  expect(await exists(id)).toBe(true);
+  await db.query("delete from answer_reports where assessment_id = $1", [answer]);
+  await db.query("update assessments set spreading = false, structured_result = jsonb_set(structured_result::jsonb, '{uncertainty,level}', '\"low\"')::text where id = $1", [answer]);
+  await open();
+  await admin.getByRole("button", { name: "Delete for good" }).click();
+  await expect(admin).toHaveURL("/admin/dashboard");
+  expect(await exists(id)).toBe(false);
+  await admin.goto("/admin/activity?view=mine");
+  await expect(admin.locator("main li").filter({ hasText: "Deleted a guest chat" })).toContainText(`#${id}`);
+
+  // A farmer's own chat never offers this.
+  const farmer = await (await browser.newContext()).newPage();
+  await signUp(farmer, { email: uniqueEmail("own-chat") });
+  await sendSymptom(farmer, "Yellow leaves");
+  await admin.goto(`/admin/review/${farmer.url().split("/").at(-1)}`);
+  await expect(admin.getByRole("link", { name: "Back to dashboard" }).first()).toBeVisible();
+  await expect(admin.getByText("Delete this guest chat")).toHaveCount(0);
+
+  // The old receipt opens nothing, and deleting with it is harmless.
+  await page.context().addCookies([held]);
+  await page.goto("/chat");
+  await expect(page.locator("textarea")).toHaveCount(0);
+  await Promise.all([admin, farmer].map((tab) => tab.context().close()));
 });

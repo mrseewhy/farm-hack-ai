@@ -13,7 +13,7 @@ const control = "min-h-11 min-w-0 w-full rounded-xl border bg-background px-3 te
 const link = "inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-primary hover:underline";
 const references: Record<string, string> = {
   question: "Question", photo: "Chat", chat_removed: "Chat", guest_saved: "Chat", feedback: "Chat",
-  view_report: "Chat", view_photo: "Chat", record_safety_review: "Assessment", enquiry_status: "Enquiry", enquiry_sent: "Enquiry",
+  view_report: "Chat", view_photo: "Chat", delete_guest_chat: "Chat", record_safety_review: "Assessment", enquiry_status: "Enquiry", enquiry_sent: "Enquiry",
 };
 
 export function ActivityLog({ feed }: { feed: Awaited<ReturnType<typeof activityFeed>> }) {
