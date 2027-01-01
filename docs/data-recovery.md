@@ -35,6 +35,7 @@ If someone asks about their account but cannot sign in, use password recovery. D
 | Staff audit log | Which staff member did what, with chat, answer or enquiry numbers | No limit set yet |
 | Deletion list | The account ID, chat number or enquiry number, and when | 35 days |
 | AI usage records | Model, time taken and cost. No text, photo or link to the person | See the privacy policy |
+| Question totals | Language, times and choices such as "Helped", with no link to the person | Same as AI usage records |
 | Guest and daily limits | A scrambled network code, or an account ID | 24 hours |
 | Contact messages | Kept apart from accounts | 365 days |
 | Photo files | Only when storage refuses to delete them. Nobody can open them | Until storage confirms |
