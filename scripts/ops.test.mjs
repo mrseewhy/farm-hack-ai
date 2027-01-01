@@ -8,7 +8,7 @@
 // a scheduler, or a provider account.
 
 import test from "node:test";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 
 import {
@@ -375,4 +375,17 @@ test("public ids: only a whole id is accepted, and a reference can be typed loos
   assert.equal(chatReference(id), "A1B2-C3D4");
   for (const typed of ["A1B2-C3D4", "a1b2c3d4", " a1b2 c3d4 ", "a1b2%20c3d4"]) assert.equal(readReference(typed), "a1b2c3d4");
   for (const bad of ["27", "A1B2", "A1B2-C3DZ", id]) assert.equal(readReference(bad), null, bad);
+});
+
+test("the documents name every table and every page", () => {
+  const read = (file) => readFileSync(new URL(`../${file}`, import.meta.url), "utf8");
+  const tables = [...read("lib/data/dal/schema.ts").matchAll(/pgTable\("(\w+)"/g)].map(([, name]) => name);
+  assert.ok(tables.length > 30);
+  const architecture = read("docs/architecture.md");
+  assert.deepEqual(tables.filter((name) => !architecture.includes(`\`${name}\``)), []);
+  const walk = (folder) => readdirSync(new URL(`../${folder}`, import.meta.url), { withFileTypes: true })
+    .flatMap((entry) => entry.isDirectory() ? walk(`${folder}/${entry.name}`) : /^(page\.tsx|route\.ts)$/.test(entry.name) ? [folder] : []);
+  const pages = walk("app").map((folder) => folder.replace(/^app/, "").replace(/\/\([^)]*\)/, "") || "/").filter((page) => !page.startsWith("/api"));
+  const requirements = read("PDR.md");
+  assert.deepEqual(pages.filter((page) => !requirements.includes(`\`${page}\``)), []);
 });

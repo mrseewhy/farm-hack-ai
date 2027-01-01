@@ -4,6 +4,8 @@ This document explains how a farmer's message becomes a cautious, structured cro
 
 ## Goals and constraints
 
+**Updated 1 January 2027.** Dated figures say where they were measured.
+
 - **Useful** multimodal plant guidance (text + photo) for any food or garden plant, in four languages.
 - **Safe** by default: no unsupported pesticide/dosage advice, no definite diagnosis, escalation when evidence is thin.
 - **Grounded** in traceable public guidance rather than unverifiable model memory.
@@ -24,7 +26,7 @@ flowchart TB
   end
 
   subgraph Edge["Request proxy — proxy.ts"]
-    AuthGate["Session + role gate\n(unauthenticated → /login)"]
+    AuthGate["Session + role gate\n(/chat is open to guests)"]
   end
 
   subgraph Server["Next.js server"]
@@ -52,8 +54,9 @@ flowchart TB
 
 ## Request path (a farmer sends a message)
 
-1. **Route guard.** `proxy.ts` matches every non-API path. Unauthenticated users on `/chat` or `/admin` are redirected to `/login`; roles are checked and unknown roles are signed out. The route-group layouts (`app/(farmer)/layout.tsx`, `app/admin/layout.tsx`) repeat the check server-side.
+1. **Route guard.** `proxy.ts` matches every non-API path. `/chat` is open to guests. Without a session, `/chat/[id]` and `/admin` lead to `/login`. Roles are checked, unknown roles are signed out, and staff without a second sign-in step can open nothing in `/admin`. The route-group layouts (`app/(farmer)/layout.tsx`, `app/admin/layout.tsx`) repeat the check server-side.
 2. **Server action.** The client calls a server action (for example `createMessage`, `runAssessment`, `uploadCropImage`). Inputs are validated with Zod. The acting user comes from the Better Auth session, never from client input.
+   **Guests.** `askGuest` takes the same path with a private cookie instead of a session. The cookie's hash is the owner (`guest:…`), so every check below is the same. It works for 24 hours in that browser. Signing in from the chat moves the conversation to the account. `takeGuestSlot` limits how many questions a browser, a connection and everyone together may ask.
 3. **Ownership scoping.** Every conversation, message, assessment, and follow-up query is filtered by `conversations.userId = session.user.id`, so one farmer cannot read or mutate another's data. Staff actions call `getCurrentStaff()`. The staff directory and platform activity require the admin role. Account changes recheck the actor, session, target and role within a transaction.
 4. **Photo upload.** The browser accepts up to 10 MiB and converts photos larger than 4 MiB to JPEG with a maximum long edge of 1,600 pixels before sending. This leaves room for the multipart request. The server action `uploadCropImage` independently checks size and type. It confirms conversation ownership and that the target message belongs to that conversation *before* uploading, so a failed access check cannot leave an orphaned file. If binding the upload to the database fails, the Cloudinary asset is deleted. `storeCropImage` decodes every photo and stores only a new upright JPEG of at most 1,200 pixels (`lib/clean-photo.ts`). Location, device, owner and time details, and anything hidden after the image data, never reach Cloudinary. Damaged files, photos over 64 megapixels and photos that take over 10 seconds to decode are refused. Guest photos take the same path.
 5. **Evidence assembly.** Text and photos are read by the server from the stored message and its attachments, not from the request body. Unreachable or unusable images are dropped and counted. With no usable photo and no text, the model call is skipped. Only earlier turns are eligible for prompt history, and withdrawn replies are excluded.
@@ -80,6 +83,10 @@ erDiagram
   messages ||--o{ assessments : "assistant reply"
   messages ||--o{ follow_ups : "feedback on"
   assessments ||--o{ answer_reports : "concern about"
+  assessments ||--o| crop_checks : "how the crop did"
+  messages ||--o| question_metrics : "timed by"
+  question_metrics ||--o{ ai_events : "attempts"
+  enquiries ||--o| enquiry_plans : "followed up by"
   assessments ||--o| review_assignments : "reviewed by"
   assessments ||--o| contact_permissions : "contact agreed"
   assessments ||--o{ case_updates : "followed up by"
@@ -119,6 +126,8 @@ erDiagram
 - `link_taps` and `staffed_answers` — daily taps on the WhatsApp link, and WhatsApp questions a person dealt with ([guide](whatsapp-service.md)). No number, name, message or photo.
 - `enquiry_plans` — the owner, next step and, for partners, stage, agreed cases, money received and renewal date. Deleted with the enquiry.
 - `service_costs` — real spending in naira, entered by an administrator on the Results page. Estimated AI cost is kept apart.
+- `guest_slots` and `guest_refusals` — scrambled network codes for the last 24 hours, and daily counts of guests turned away.
+- `enquiries` — messages from the Contact page. Never joined to an account.
 - `deletion_log` — deletions people asked for, kept for 35 days so they can be repeated after a backup is restored ([guide](data-recovery.md)).
 - `user_consents` — consent records with policy version and source. `data_processing` is the privacy policy. `pilot`, `research` and `follow_up` are optional choices. A decision adds a row, and withdrawing fills in `revoked_at`.
 - `guidance_reviews` — an assigned expert's decision on one guidance revision, with their name, role, notes and time.
@@ -157,13 +166,14 @@ All scheduled routes require `Authorization: Bearer $CRON_SECRET` and return 503
 
 ## Known gaps
 
-- The GitHub Actions workflow has not yet run on a hosted runner; its commands were executed locally.
 - The CSP still allows inline scripts; a per-request nonce policy is outstanding.
 - Alert thresholds are sensible defaults, not tuned against production traffic.
 - Cost is an estimate at configured rates, not a billing record.
 - Guidance is source-backed, not expert-reviewed. References remain in the admin workspace; the farmer view shows no source links.
 - Guided intake is suggestion-based; there is no validated step-by-step questionnaire.
-- Follow-up reminders are in-app only (no SMS/email/push) and time-based rather than outcome-driven.
-- Mobile performance is measured in desktop/dev; low-end device and throttled-network profiling remains outstanding.
+- Follow-up reminders are in the app only, with no SMS, email or push message.
+- Page sizes were measured on a computer on 1 January 2027. Speed on a low-end phone and iOS Safari has not been measured.
+- The live site runs on Vercel's Hobby plan, which is for non-commercial use, and its jobs can start at any minute of their hour.
+- A restore has been rehearsed with made-up data on a local database, not on Neon.
 
 See [`../evaluation/report.md`](../evaluation/report.md) for the evaluation design and [`validation-plan.md`](./validation-plan.md) for the route to real-world validation.

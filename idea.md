@@ -1,5 +1,7 @@
 # Project idea: multilingual crop health assistant
 
+> **Kept as history.** The first idea, from before anything was built. The current checklist is [docs/review-tasks.md](docs/review-tasks.md), and the product today is described in [PDR.md](PDR.md).
+
 ## Purpose
 
 Help Nigerian farmers notice crop problems early, understand possible causes, and take informed next steps. The motivating example is severe tomato loss after subtle symptoms were missed. The product must never assume that yellowing alone identifies a particular pest or disease.

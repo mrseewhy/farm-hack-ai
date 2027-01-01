@@ -1,5 +1,7 @@
 # Fellowship application — FarmHack AI
 
+> **Kept as history.** An application dated 7 November 2026, under the name FarmHack AI. The current checklist is [docs/review-tasks.md](../docs/review-tasks.md), and the product today is described in [PDR.md](../PDR.md).
+
 **Applicant:** Olusegun Adeyemi
 **Project:** FarmHack AI — multilingual, evidence-grounded plant guidance for smallholder farmers
 **Live application:** <https://farm-hack-ai.vercel.app/>

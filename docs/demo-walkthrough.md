@@ -1,5 +1,7 @@
 # Demo walkthrough (video / live script)
 
+> **Kept as history.** A script for the version live on 7 November 2026, which required signing in first. The current checklist is [docs/review-tasks.md](../docs/review-tasks.md), and the product today is described in [PDR.md](../PDR.md).
+
 A ~6-minute script that shows the farmer journey, the safety behaviour, image handling, and the admin view. It is written so a live demo is repeatable and honest about what is and is not being shown.
 
 > **Recording note.** No video file is committed to this repository. The recorded

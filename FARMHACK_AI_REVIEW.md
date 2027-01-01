@@ -1,4 +1,6 @@
 # FarmHack AI — Comprehensive UX Review
+
+> **Kept as history.** A review of the first live version on 7 November 2026. Much of it has changed, including password recovery and guest questions. The current checklist is [docs/review-tasks.md](docs/review-tasks.md), and the product today is described in [PDR.md](PDR.md).
 **Tested:** https://farm-hack-ai.vercel.app\
 **Date:** Sat Nov 07 2026\
 **Scope:** Login → Signup → Chat → Profile → Sign out → Login again\

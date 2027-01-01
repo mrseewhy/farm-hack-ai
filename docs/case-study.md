@@ -1,5 +1,7 @@
 # Case study — Vunata
 
+> **Kept as history.** Written in November 2026 about the first version. Figures are from then. The current checklist is [docs/review-tasks.md](../docs/review-tasks.md), and the product today is described in [PDR.md](../PDR.md).
+
 ## The problem
 
 Tomato is a high-value crop across Nigeria, and smallholder growers routinely lose a large share of a harvest to diseases such as late blight, early blight, bacterial wilt, and viral infections. In practice, diagnosis is hard to get: agricultural extension officers are few and far between, telephone advice is scarce, and much of the online material is in English, assumes access to unfamiliar products, or pushes pesticide decisions a farmer cannot safely evaluate.

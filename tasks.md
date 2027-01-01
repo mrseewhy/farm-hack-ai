@@ -1,5 +1,7 @@
 # Implementation tasks
 
+> **Kept as history.** The first build plan, from November 2026. Its unticked items were finished or replaced since. The current checklist is [docs/review-tasks.md](docs/review-tasks.md), and the product today is described in [PDR.md](PDR.md).
+
 Tasks are ordered so the interface is designed and demonstrated before backend services are connected. Check a task only after its stated behaviour works.
 
 ## Phase 1 — UI foundation

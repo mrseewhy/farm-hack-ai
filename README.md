@@ -16,15 +16,13 @@ The public sample replies are written examples and do not use a guest question. 
 
 - **Public site** — Home (`/`), About (`/about`), Partners (`/partners`), How it works (`/how-it-works`), FAQs (`/faqs`) and Contact (`/contact`). The chat buttons open `/chat`. The first guest answer stays in `/chat` with sign-in and registration links below it. Sending a follow-up opens `/login?from=chat`. The tab keeps the text as an unsent draft until the matching conversation is added to the account.
 - **Farmer app** (`/chat`, `/chat/[id]`, `/profile`) — a mobile-friendly chat for any plant, with an icon-led plant picker, photo upload, a short structured assessment card, language switch, and outcome feedback.
-- **Staff workspace** (`/admin/dashboard`, `/admin/guidance`, `/admin/review/[conversationId]`, `/admin/enquiries`, `/admin/farmers`, `/admin/activity`) — usage metrics, AI telemetry, a review queue for uncertain assessments, and a guidance library with explicit provenance.
+- **Staff workspace** (`/admin/dashboard`, `/admin/guidance`, `/admin/review/[conversationId]`, `/admin/enquiries`, `/admin/farmers`, `/admin/results`, `/admin/activity`) — the review queue, service alerts, AI health, guidance with its sources, enquiries with owners, and results with costs.
 - **AI pipeline** — Gemini multimodal call → Zod validation with one repair attempt → multilingual safety audit → no-evidence policy → persisted assessment.
 - **Evaluation harness** (`evaluation/`) — 63 synthetic cases (text, image, follow-up and mixed-language), fingerprinted recordings, and offline replay and release checks.
 
-See the roadmap and per-item evidence in [`more-tasks.md`](./more-tasks.md) and the evaluation write-up in [`evaluation/report.md`](./evaluation/report.md).
+The [product requirements](PDR.md) describe roles, pages and rules. The [delivery checklist](docs/review-tasks.md) has active work and evidence, and [`evaluation/report.md`](./evaluation/report.md) has the evaluation. Older plans and reviews are marked as history at the top.
 
 ## Guest chat
-
-Run `npm run db:migrate` before starting this revision. Migration 0010 adds the IP ledger and a retry timestamp to assessment usage.
 
 - `/chat` accepts one guest question from a browser every 24 hours, with an optional photo. Saved conversation URLs remain private. A connection may ask `GUEST_QUESTIONS_PER_NETWORK` (10) and all guests together `GUEST_QUESTIONS_PER_DAY` (100) in any 24 hours. Places are taken one at a time in the database, so the limits hold across all instances.
 - The address itself is never stored. `guest_slots` keeps a keyed code made from it (`lib/guest-limit.ts`), using the first half of an IPv6 address. The hourly job deletes codes older than 24 hours. Without `BETTER_AUTH_SECRET` guests are turned away. `guest_refusals` holds daily totals of visitors turned away, by reason, and the dashboard shows them.
@@ -41,7 +39,18 @@ Run `npm run db:migrate` before starting this revision. Migration 0010 adds the 
 ## Live deployment
 
 The prototype is deployed at **<https://www.vunata.com.ng/>** (Vercel, production
-Neon Postgres, production Cloudinary, live Gemini). The November deployment was verified
+Neon Postgres, production Cloudinary, live Gemini). Vercel deploys every push to `main`.
+
+**To release a change:**
+
+1. Run the checks in [Everyday commands](#everyday-commands) against a local database.
+2. If there is a new file in `drizzle/`, apply it to the live database **first**, with `npm run db:migrate`. Vercel does not do this. New columns need a default, so the old version keeps working until the new one is up.
+3. Push to `main`. Wait for the four GitHub checks and the Vercel deployment.
+4. Open the home page, `/chat` and `/api/status`.
+
+**To undo a change,** use **Instant Rollback** in Vercel. Database changes stay, which is safe when step 2 was followed. To bring back data, follow [downloads, deletion and backups](docs/data-recovery.md).
+
+**History.** The November 2026 deployment was verified
 end to end at its original address, <https://farm-hack-ai.vercel.app/>, on **2026-11-07**:
 
 - Signup, login, language selection, chat, photo upload, text assessment, image
@@ -63,7 +72,7 @@ remain visible in admin telemetry.
 
 - **Next.js** (App Router, React Server Components) + **TypeScript** + **Tailwind CSS** + shadcn/ui
 - **PostgreSQL** via **Drizzle ORM**
-- **Better Auth** for sessions, roles (`farmer`, `manager`, `admin`), and password changes
+- **Better Auth** for sessions, roles (`farmer`, `reviewer`, `manager`, `admin`), and password changes
 - **Google Gemini** via `@google/generative-ai`
 - **Cloudinary** for crop photo storage
 - **Zod** for structured AI output validation and server-action input validation
@@ -108,10 +117,8 @@ Setup adds only missing guidance drafts. Repeating it preserves existing revisio
 
 ## Engineering and operations
 
-Local verification on 2026-12-18 passed **128 unit tests** with and without
-`CRON_SECRET`, **2 database integration tests**, and **16 Playwright journeys**
-against disposable PostgreSQL 18. TypeScript, ESLint and a production build
-also passed. Hosted CI and live provider delivery were outside this run.
+Every push to `main` runs the checks below on GitHub. Results for each piece of work,
+with dates, are in the [delivery checklist](docs/review-tasks.md).
 
 - **CI.** [`.github/workflows/ci.yml`](./.github/workflows/ci.yml) runs four jobs:
   typecheck/lint/unit tests/production build; PostgreSQL migration gate plus the
@@ -464,8 +471,8 @@ For a field pilot set `REQUIRE_EXPERT_GUIDANCE=1`. This excludes existing source
 - **Synthetic evaluation.** Tests measure technical behaviour and safety rules, not diagnostic accuracy.
 - **Guidance is source-backed, not expert-reviewed.** References and provenance remain in the admin workspace; source links are intentionally not shown in the farmer view. No article has been expert-reviewed yet.
 - **Guided intake is suggestion-based.** Common-sign chips help a farmer start; they are not a validated clinical questionnaire.
-- **Follow-up reminders are time-based and in-app only.** A configurable window (default 48h) triggers a prompt; there is no SMS, email, or push delivery.
-- **Mobile performance is measured on desktop/dev.** Images use `next/image`, and Lighthouse accessibility/best-practices/SEO are 1.0, but low-end device and throttled-network profiling is not possible with the current tooling.
+- **Follow-up reminders are in the app only.** After 48 hours by default the chat asks how the crop did. There is no SMS, email or push message.
+- **Speed on real phones is not measured.** Page sizes were measured on a computer on 1 January 2027 (FH-33 in the checklist). A low-end Android phone and iOS Safari still need a person. The Lighthouse scores of 1.0 are from November 2026.
 - **Provider quotas** can limit live evaluation and pilot volume on the free tier.
 
 See [`docs/validation-plan.md`](./docs/validation-plan.md) for the path to real-world use.

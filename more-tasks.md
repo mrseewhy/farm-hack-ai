@@ -1,5 +1,7 @@
 # Vunata: Product Improvement Roadmap
 
+> **Kept as history.** The improvement plan verified on 7 November 2026. Its test counts and results are from that day. The current checklist is [docs/review-tasks.md](docs/review-tasks.md), and the product today is described in [PDR.md](PDR.md).
+
 **Context:** No agricultural expert or validated agricultural dataset is currently available. The goal is a reliable, testable AI decision-support prototype, not a claim of verified disease-diagnosis accuracy.
 
 **Objectives:** Useful AI functionality, responsible AI engineering, measurable technical performance, practical farmer experience, and a credible path to agricultural validation.

@@ -1,4 +1,6 @@
 # FarmHack AI | Project review
+
+> **Kept as history.** The review of 19 December 2026, at commit `050f6ef`, that the checklist is based on. It describes problems as they were then. The current checklist is [docs/review-tasks.md](../docs/review-tasks.md), and the product today is described in [PDR.md](../PDR.md).
 19 December 2026 · main · 050f6ef · Product, engineering and pilot readiness
 
 ## 01 / Decision brief
