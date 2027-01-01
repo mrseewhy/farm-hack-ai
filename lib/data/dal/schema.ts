@@ -248,6 +248,32 @@ export const serviceCosts = pgTable("service_costs", {
   check("service_costs_amount_check", sql`${table.naira} >= 0 and (${table.minutes} is null or ${table.minutes} >= 0)`),
 ]);
 
+/** How often the public WhatsApp link was opened each day. A tap is not a conversation. */
+export const linkTaps = pgTable("link_taps", {
+  day: date("day").notNull(),
+  link: text("link").notNull(), // whatsapp
+  count: integer("count").notNull(),
+}, (table) => [primaryKey({ columns: [table.day, table.link] })]);
+
+/**
+ * A crop question a person answered on WhatsApp, written down by staff when it
+ * ends. No number, name, message or photo. The link to a web answer is set only
+ * when the grower gave their chat reference and confirmed it is theirs.
+ */
+export const staffedAnswers = pgTable("staffed_answers", {
+  id: serial("id").primaryKey(),
+  day: date("day").notNull(),
+  language: text("language").notNull(),
+  result: text("result").notNull(), // see STAFFED_RESULTS in lib/results.ts
+  minutes: integer("minutes").notNull(),
+  conversationId: integer("conversation_id").references(() => conversations.id, { onDelete: "set null" }),
+  addedBy: text("added_by").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+}, (table) => [
+  index("staffed_answers_day_idx").on(table.day),
+  check("staffed_answers_minutes_check", sql`${table.minutes} between 0 and 1440`),
+]);
+
 /** The latest run of each scheduled job. A late one means the schedule is being missed. */
 export const scheduledRuns = pgTable("scheduled_runs", {
   job: text("job").primaryKey(), // retry | retention | health
@@ -839,6 +865,8 @@ export const tables = {
   operationalAlerts,
   questionMetrics,
   serviceCosts,
+  linkTaps,
+  staffedAnswers,
   scheduledRuns,
   serviceOperators,
   retentionRuns,

@@ -62,9 +62,12 @@ export function ChatActions({ sample = false, whatsappUrl }: { sample?: boolean;
           </a>
         )}
         {whatsappUrl && (
-          <a href={whatsappUrl} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-2 font-semibold text-primary underline-offset-4 hover:underline">
-            <MessageCircle aria-hidden className="size-5" /> Message the team on WhatsApp
-          </a>
+          <span>
+            <a href={whatsappUrl} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-2 font-semibold text-primary underline-offset-4 hover:underline">
+              <MessageCircle aria-hidden className="size-5" /> Message the team on WhatsApp
+            </a>
+            <span className="block text-sm text-muted-foreground">A person replies when they can. There are no AI answers there.</span>
+          </span>
         )}
       </div>
     </div>

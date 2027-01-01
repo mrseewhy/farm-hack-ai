@@ -103,7 +103,7 @@ export function HowItWorks({ whatsappUrl }: { whatsappUrl?: string }) {
             {whatsappUrl && (
               <div className="mt-6 border-t pt-4">
                 <a href={whatsappUrl} className={textLink}><MessageCircle className="size-5" aria-hidden />Message the team on WhatsApp <ArrowRight className="size-4" aria-hidden /></a>
-                <p className="mt-1 text-sm leading-relaxed text-muted-foreground">WhatsApp is for contacting the team. Use the website for an AI assessment. Saved chats and photos stay on the website.</p>
+                <p className="mt-1 text-sm leading-relaxed text-muted-foreground">A person on the team replies when they can. Use the website for an AI answer. Saved chats and photos stay on the website.</p>
               </div>
             )}
           </div>

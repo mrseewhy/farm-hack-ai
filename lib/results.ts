@@ -28,3 +28,16 @@ export function wait(hours: number | null): string {
   if (hours === null) return "None yet";
   return hours < 1 ? `${Math.max(1, Math.round(hours * 60))} min` : hours < 48 ? `${Math.round(hours)} h` : `${Math.round(hours / 24)} days`;
 }
+
+/** How a WhatsApp question ended. Only the first two are completed answers. */
+export const STAFFED_RESULTS = {
+  answered: "A person answered it",
+  referred: "Sent to an extension officer",
+  web: "Moved to the web chat",
+  silent: "They stopped replying",
+  stopped: "They asked us to stop",
+} as const;
+export type StaffedResult = keyof typeof STAFFED_RESULTS;
+
+/** People write in any of these, and other languages, on WhatsApp. */
+export const STAFFED_LANGUAGES = ["English", "Pidgin", "Yoruba", "Hausa", "Igbo", "Other"] as const;

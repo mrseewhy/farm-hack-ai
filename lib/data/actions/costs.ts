@@ -8,7 +8,8 @@ import { db } from "@/lib/data/dal";
 import { adminAuditEvents, serviceCosts } from "@/lib/data/dal/schema";
 import { getResults } from "@/lib/data/results";
 import { getRequestSession } from "@/lib/request-session";
-import { COST_KINDS, PERIODS, type CostKind } from "@/lib/results";
+import { findChat } from "@/lib/data/public-chat";
+import { COST_KINDS, PERIODS, STAFFED_LANGUAGES, STAFFED_RESULTS, type CostKind, type StaffedResult } from "@/lib/results";
 import { staffReady } from "@/lib/roles";
 
 async function staff() {
@@ -34,13 +35,38 @@ const costSchema = z.object({
   note: z.string().trim().max(200),
 });
 
+const lagosToday = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Lagos" }).format(new Date());
+
+const staffedSchema = z.object({
+  day: z.iso.date(), language: z.enum(STAFFED_LANGUAGES), result: z.enum(Object.keys(STAFFED_RESULTS) as StaffedResult[]),
+  minutes: z.coerce.number().int().min(0).max(1440), reference: z.string().trim().max(40),
+  agreed: z.literal("on"), confirmed: z.literal("on").optional(),
+});
+
+/** Write down one WhatsApp question that a person dealt with. Managers can do this too. */
+export async function addStaffedAnswer(form: FormData): Promise<{ error?: string }> {
+  const user = await staff();
+  const parsed = staffedSchema.safeParse(Object.fromEntries(form));
+  if (!parsed.success || parsed.data.day > lagosToday()) return { error: "Check the date and minutes, and that the grower agreed." };
+  const { reference, confirmed, day, language, result, minutes } = parsed.data;
+  if (reference && !confirmed) return { error: "Ask the grower to describe the question in that chat before you link it." };
+  const conversationId = reference ? await findChat(reference) : null;
+  if (reference && !conversationId) return { error: "No chat has that number. Leave it empty if you are not sure." };
+  await db.transaction(async (tx) => {
+    const { rows: [{ id }] } = await tx.execute<{ id: number }>(sql`insert into staffed_answers (day, language, result, minutes, conversation_id, added_by)
+      values (${day}, ${language}, ${result}, ${minutes}, ${conversationId}, ${user.id}) returning id`);
+    await tx.insert(adminAuditEvents).values({ adminId: user.id, action: "add_staffed_answer", targetType: "staffed_answer", targetId: String(id), metadata: JSON.stringify({ result, linked: !!conversationId }) });
+  });
+  revalidatePath("/admin/results");
+  return {};
+}
+
 /** Administrators only. Returned errors, because Next hides thrown ones. */
 export async function addCost(form: FormData): Promise<{ error?: string }> {
   const user = await staff();
   if (user.role !== "admin") return { error: "Only an administrator can add costs." };
   const parsed = costSchema.safeParse(Object.fromEntries(form));
-  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Lagos" }).format(new Date());
-  if (!parsed.success || parsed.data.day > today) return { error: "Check the date, type and amount. Use whole naira." };
+  if (!parsed.success || parsed.data.day > lagosToday()) return { error: "Check the date, type and amount. Use whole naira." };
   await db.transaction(async (tx) => {
     const [{ id }] = await tx.insert(serviceCosts).values({ ...parsed.data, addedBy: user.id }).returning({ id: serviceCosts.id });
     await tx.insert(adminAuditEvents).values({ adminId: user.id, action: "add_cost", targetType: "cost", targetId: String(id), metadata: JSON.stringify({ kind: parsed.data.kind, naira: parsed.data.naira }) });

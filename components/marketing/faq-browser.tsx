@@ -37,7 +37,7 @@ export function FAQBrowser({ whatsappUrl, limit }: { whatsappUrl?: string; limit
         },
         ...(whatsappUrl ? [{
           title: "Can I continue my website chat on WhatsApp?",
-          answer: <>No. <a href={whatsappUrl}>Message the team on WhatsApp</a> for enquiries. To get an AI reply or continue a crop question, use <Link href="/chat">the web chat</Link>. Your saved messages and photos don’t transfer to WhatsApp.</>,
+          answer: <>No. <a href={whatsappUrl}>Message the team on WhatsApp</a> to reach a person, who replies when they can. To get an AI reply or continue a crop question, use <Link href="/chat">the web chat</Link>. Your saved messages and photos don’t transfer to WhatsApp.</>,
         }] : []),
       ],
     },

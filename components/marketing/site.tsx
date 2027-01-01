@@ -3,14 +3,7 @@ import { auth } from "@/lib/auth";
 import { Navigation } from "./navigation";
 import { Footer } from "./footer";
 export { PageHeader } from "./page-header";
-
-export function contactDetails() {
-  const email = process.env.FARMHACK_CONTACT_EMAIL?.trim() || undefined;
-  const number = process.env.FARMHACK_WHATSAPP_NUMBER?.replace(/[+\s()-]/g, "");
-  const whatsappUrl = number && /^[1-9]\d{6,14}$/.test(number)
-    ? `https://wa.me/${number}` : undefined;
-  return { email, whatsappUrl };
-}
+export { contactDetails } from "@/lib/contact-details";
 
 export async function Site({ children }: { children: React.ReactNode }) {
   const session = await auth.api.getSession({ headers: await headers() });

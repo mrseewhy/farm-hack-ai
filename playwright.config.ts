@@ -44,6 +44,7 @@ export default defineConfig({
       REQUIRE_EXPERT_GUIDANCE: "0",
       ALERT_WEBHOOK_URL: "",
       RESEND_API_KEY: "",
+      FARMHACK_WHATSAPP_NUMBER: "+234 800 000 0000",
       ALERT_EMAIL_TO: "",
       CRON_SECRET: "local-e2e-cron",
       AI_MAX_ASSESSMENTS_PER_DAY: "20",

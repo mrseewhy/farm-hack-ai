@@ -116,6 +116,7 @@ erDiagram
 - `service_operators` — who gets service alerts, and the backup.
 - `question_metrics` — one row per question: channel, language, time of each step. Its link to the message is cleared when the chat is deleted.
 - `retention_runs` — audit trail for scheduled deletion.
+- `link_taps` and `staffed_answers` — daily taps on the WhatsApp link, and WhatsApp questions a person dealt with ([guide](whatsapp-service.md)). No number, name, message or photo.
 - `enquiry_plans` — the owner, next step and, for partners, stage, agreed cases, money received and renewal date. Deleted with the enquiry.
 - `service_costs` — real spending in naira, entered by an administrator on the Results page. Estimated AI cost is kept apart.
 - `deletion_log` — deletions people asked for, kept for 35 days so they can be repeated after a backup is restored ([guide](data-recovery.md)).

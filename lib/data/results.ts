@@ -22,7 +22,7 @@ export async function getResults(days: number) {
   const since = sql`(now() - make_interval(days => ${days}::int))`;
   // created_at columns without a time zone are in UTC.
   const old = sql`(now() at time zone 'UTC' - make_interval(days => ${days}::int))`;
-  const [access, service, followUp, costs, model] = await Promise.all([
+  const [access, service, followUp, costs, model, whatsapp] = await Promise.all([
     db.execute<Access & { everyone: boolean }>(sql`
       with asked as (
         select q.*, exists (select 1 from ai_events e where e.case_id = q.id and e.outcome in ('ok', 'filtered')) as advised,
@@ -77,12 +77,19 @@ export async function getResults(days: number) {
           where q.asked_at > ${since} and exists (select 1 from ai_events d where d.case_id = q.id and d.outcome in ('ok', 'filtered'))
             and not exists (select 1 from ${reviewCases} c where c.pending and c.id = a.id)) as resolved
       from ai_events e where e.case_id is not null and e.created_at > ${old}`),
+    db.execute<{ taps: number; logged: number; completed: number; referred: number; web: number; silent: number; stopped: number; linked: number; minutes: number | null }>(sql`
+      select (select coalesce(sum(count), 0)::int from link_taps where link = 'whatsapp' and day > (now() at time zone 'Africa/Lagos')::date - ${days}::int) as taps,
+        count(*)::int as logged, count(*) filter (where result in ('answered', 'referred'))::int as completed,
+        count(*) filter (where result = 'referred')::int as referred, count(*) filter (where result = 'web')::int as web,
+        count(*) filter (where result = 'silent')::int as silent, count(*) filter (where result = 'stopped')::int as stopped,
+        count(conversation_id)::int as linked, percentile_cont(0.5) within group (order by minutes)::float as minutes
+      from staffed_answers where day > (now() at time zone 'Africa/Lagos')::date - ${days}::int`),
   ]);
   const nobody: Access = { channel: "", language: "", questions: 0, answered: 0, first: 0, firstAnswered: 0, firstAccepted: 0, firstHelped: 0, claimed: 0, week: 0, weekDue: 0, month: 0, monthDue: 0 };
   return {
     everyone: access.rows.find((row) => row.everyone) ?? nobody,
     groups: access.rows.filter((row) => !row.everyone),
-    service: service.rows[0], followUp: followUp.rows[0], costs: costs.rows, model: model.rows[0],
+    service: service.rows[0], followUp: followUp.rows[0], costs: costs.rows, model: model.rows[0], whatsapp: whatsapp.rows[0],
   };
 }
 export type Results = Awaited<ReturnType<typeof getResults>>;

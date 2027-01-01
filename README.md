@@ -289,7 +289,7 @@ The product was renamed from FarmHack AI in December 2026. The `FARMHACK_*` vari
 | `DATABASE_URL` | PostgreSQL connection string | Yes |
 | `BETTER_AUTH_URL` | App origin (e.g. `http://localhost:3000`) | Yes |
 | `BETTER_AUTH_SECRET` | Secret for session signing | Yes |
-| `FARMHACK_WHATSAPP_NUMBER` | Public team contact number with country code. Opens WhatsApp for enquiries. AI answers and history are available in the web chat only. | No |
+| `FARMHACK_WHATSAPP_NUMBER` | Public team number with country code. The link goes through `/whatsapp`, which counts the tap. A person answers there, so set it only when someone is on duty ([guide](docs/whatsapp-service.md)). | No |
 | `FARMHACK_CONTACT_EMAIL` | Optional public email link. The website contact form works independently. | No |
 | `CLOUDINARY_CLOUD_NAME` | Cloudinary cloud name for photo uploads | Yes (for photos) |
 | `CLOUDINARY_API_KEY` | Cloudinary API key | Yes (for photos) |

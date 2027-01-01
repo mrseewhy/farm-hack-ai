@@ -3,6 +3,7 @@ import { AdminShell } from "@/components/app/admin-shell";
 import { getServiceResults } from "@/lib/data/actions/costs";
 import { COST_KINDS, PERIODS, each, naira, share, wait } from "@/lib/results";
 import { Costs } from "./costs";
+import { StaffedForm } from "./staffed";
 
 export const metadata = { title: "Results | Vunata" };
 
@@ -31,9 +32,10 @@ function Measures({ title, rows, children }: { title: string; rows: readonly Row
 
 export default async function ResultsPage({ searchParams }: PageProps<"/admin/results">) {
   const { days } = await searchParams;
-  const { everyone: all, groups, service, followUp, costs, model, period, entries, canEdit } = await getServiceResults(Number(days));
+  const { everyone: all, groups, service, followUp, costs, model, whatsapp, period, entries, canEdit } = await getServiceResults(Number(days));
   const spent = costs.reduce((sum, { naira: amount }) => sum + amount, 0);
   const minutes = costs.reduce((sum, cost) => sum + cost.minutes, 0);
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Lagos" }).format(new Date());
   const perQuestion = each(spent, all.questions);
   const perResolved = each(spent, model.resolved);
   const turnedAway = service.used + service.network + service.full;
@@ -85,6 +87,16 @@ export default async function ResultsPage({ searchParams }: PageProps<"/admin/re
           ["An adviser visited", share(followUp.visited, followUp.replied), ""],
         ]} />
 
+        <Measures title="WhatsApp, answered by people" rows={[
+          ["Completed answers", String(whatsapp.completed), `${whatsapp.referred} of these were sent to an extension officer. ${whatsapp.logged} conversation${whatsapp.logged === 1 ? "" : "s"} recorded.`],
+          ["Link opened", String(whatsapp.taps), "Taps on the website’s WhatsApp link. Most taps are not conversations, so never report these as answers."],
+          ["Moved to the web chat", String(whatsapp.web), ""],
+          ["Ended without an answer", String(whatsapp.silent + whatsapp.stopped), `${whatsapp.silent} stopped replying. ${whatsapp.stopped} asked us to stop.`],
+          ["Staff time for each", whatsapp.minutes === null ? "None yet" : `${Math.round(whatsapp.minutes)} min`, "Half took this long or less."],
+        ]}>
+          <StaffedForm today={today} />
+        </Measures>
+
         <Measures title="Cost" rows={[
           ["Spent", naira(spent), "Everything entered below for this period."],
           ["For each question", perQuestion === null ? "None yet" : naira(perQuestion), `${all.questions} question${all.questions === 1 ? "" : "s"}, answered or not.`],
@@ -93,7 +105,7 @@ export default async function ResultsPage({ searchParams }: PageProps<"/admin/re
           ["AI estimate", `$${model.dollars.toFixed(model.dollars < 1 ? 4 : 2)}`, `${model.attempts} attempt${model.attempts === 1 ? "" : "s"} for ${model.questions} question${model.questions === 1 ? "" : "s"}. An estimate in dollars, not added to the total.${model.unreported ? ` ${model.unreported} cancelled calls may also be charged.` : ""}`],
         ]}>
           {missing.length > 0 && <p className="mt-3 rounded-xl bg-amber-500/10 p-3 text-sm leading-6">Nothing is entered for {missing.join(", ")} in this period, so the real cost is higher.</p>}
-          <Costs entries={entries} canEdit={canEdit} today={new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Lagos" }).format(new Date())} />
+          <Costs entries={entries} canEdit={canEdit} today={today} />
         </Measures>
         <p className="text-sm leading-6 text-muted-foreground">Before you share these with a partner, check that no group is so small that someone could work out who it is.</p>
       </div>
