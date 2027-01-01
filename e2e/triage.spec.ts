@@ -1,10 +1,11 @@
 import { expect, test } from "@playwright/test";
 import { Pool } from "pg";
-import { sendSymptom, signUp, signUpAdmin, uniqueAdminEmail, uniqueEmail, chatNumber, reference } from "./helpers";
+import { chatCleanup, sendSymptom, signUp, signUpAdmin, uniqueAdminEmail, uniqueEmail, chatNumber, reference } from "./helpers";
 
 test("an urgent case is assigned, and once overdue it reaches the backup", async ({ page, browser, request }) => {
   test.skip(process.env.E2E_DISPOSABLE_DB !== "1", "Disposable local database required");
   const db = new Pool({ connectionString: process.env.DATABASE_URL });
+  const clean = await chatCleanup(db);
   await signUp(page, { email: uniqueEmail("triage") });
   await sendSymptom(page, "Brown marks are spreading to the next row");
   const chat = await chatNumber(page);
@@ -12,6 +13,9 @@ test("an urgent case is assigned, and once overdue it reaches the backup", async
   await page.getByRole("radio", { name: "My crop got worse" }).check();
   await page.getByRole("button", { name: "Send report" }).click();
   await expect(page.getByText("You reported this answer.")).toBeVisible();
+
+  // Older than any other open case, so it is on the first page of the queue.
+  await db.query("update assessments set created_at = created_at - interval '45 minutes' where conversation_id = $1", [chat]);
 
   const stamp = Date.now();
   const names = [`Reviewer ${stamp}`, `Backup ${stamp}`];
@@ -64,5 +68,6 @@ test("an urgent case is assigned, and once overdue it reaches the backup", async
   expect(JSON.stringify(health)).not.toContain(names[0]);
 
   await Promise.all([reviewer.context().close(), backup.context().close()]);
+  await clean();
   await db.end();
 });

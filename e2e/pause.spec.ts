@@ -1,12 +1,14 @@
 import { expect, test, type Page } from "@playwright/test";
 import { Pool } from "pg";
-import { answerCrop, invite, join, sendSymptom, setUpSecondStep, signUp, signUpAdmin, taggedPhoto, uniqueAdminEmail, uniqueEmail, testIp, chatNumber, reference } from "./helpers";
+import { chatCleanup, answerCrop, invite, join, sendSymptom, setUpSecondStep, signUp, signUpAdmin, taggedPhoto, uniqueAdminEmail, uniqueEmail, testIp, chatNumber, reference } from "./helpers";
 
 test.skip(process.env.E2E_DISPOSABLE_DB !== "1", "Disposable local database required");
 const db = new Pool({ connectionString: process.env.DATABASE_URL });
 // A pause left behind would stop every later test.
 test.afterEach(() => db.query("update answer_pauses set resumed_at = now(), resumed_by = 'test', resume_note = 'test' where resumed_at is null"));
-test.afterAll(() => db.end());
+let cleanUp: () => Promise<unknown>;
+test.beforeAll(async () => { cleanUp = await chatCleanup(db); });
+test.afterAll(async () => { await cleanUp(); await db.end(); });
 
 const notice = (page: Page) => page.getByRole("status").filter({ hasText: "Vunata has paused new answers" });
 const fits = async (page: Page, width: number) => expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);

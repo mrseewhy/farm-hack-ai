@@ -1,10 +1,12 @@
 import { expect, test, type Page } from "@playwright/test";
 import { Pool } from "pg";
-import { answerCrop, sendSymptom, signUp, signUpAdmin, uniqueAdminEmail, uniqueEmail, testIp, chatNumber, reference, publicId } from "./helpers";
+import { chatCleanup, answerCrop, sendSymptom, signUp, signUpAdmin, uniqueAdminEmail, uniqueEmail, testIp, chatNumber, reference, publicId } from "./helpers";
 
 test.skip(process.env.E2E_DISPOSABLE_DB !== "1", "Disposable local database required");
 const db = new Pool({ connectionString: process.env.DATABASE_URL });
-test.afterAll(async () => { await db.end(); });
+let cleanUp: () => Promise<unknown>;
+test.beforeAll(async () => { cleanUp = await chatCleanup(db); });
+test.afterAll(async () => { await cleanUp(); await db.end(); });
 
 const answerOf = async (where: string, value: unknown) => (await db.query(
   `select a.id, a.conversation_id, a.assistant_message_id reply from assessments a

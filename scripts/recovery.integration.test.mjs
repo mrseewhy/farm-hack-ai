@@ -19,7 +19,8 @@ test("a restored backup has its deletions, withdrawals and bans applied again", 
   const admin = new pg.Client({ connectionString: at("postgres") });
   await admin.connect();
   const pools = [];
-  const open = (name) => { const pool = new pg.Pool({ connectionString: at(name) }); pools.push(pool); return pool; };
+  const open = (name) => { const pool = new pg.Pool({ connectionString: at(name) }); pool.on("error", () => {}); pools.push(pool); return pool; };
+  // Dropping a copy may cut off a connection that is still closing. The pools expect that.
   t.after(async () => {
     await Promise.all(pools.map((pool) => pool.end().catch(() => {})));
     for (const name of [live, backup]) await admin.query(`drop database if exists ${name} with (force)`);

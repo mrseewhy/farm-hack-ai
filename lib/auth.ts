@@ -27,6 +27,9 @@ export const pool = new Pool({
   statement_timeout: 30_000,
   query_timeout: 30_000,
 });
+// The database may close a connection nobody is using. Without this, Node
+// treats that as a fatal error. The pool opens a new one for the next query.
+pool.on("error", (error) => console.error("Idle database connection closed:", error.message));
 
 export const auth = betterAuth({
   database: pool,

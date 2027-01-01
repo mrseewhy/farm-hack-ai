@@ -3,11 +3,26 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
+import pg from "pg";
 
 const url = process.env.DATABASE_URL;
 const local = url && ["localhost", "127.0.0.1", "[::1]"].includes(new URL(url).hostname);
 const skip = process.env.RUN_DB_INTEGRATION !== "1" ? "set RUN_DB_INTEGRATION=1 to run"
   : !local ? "needs a disposable local database" : false;
+
+test("the app carries on after the database closes an idle connection", { skip }, async (t) => {
+  const { pool } = await import("@/lib/auth");
+  const logged = t.mock.method(console, "error", () => {});
+  const { rows: [{ pid }] } = await pool.query("select pg_backend_pid() as pid");
+  const other = new pg.Client({ connectionString: url });
+  await other.connect();
+  t.after(() => other.end());
+  const closed = new Promise((resolve) => pool.once("error", resolve));
+  await other.query("select pg_terminate_backend($1)", [pid]);
+  await closed;
+  assert.match(logged.mock.calls[0].arguments[0], /Idle database connection closed/);
+  assert.notEqual((await pool.query("select pg_backend_pid() as pid")).rows[0].pid, pid);
+});
 
 test("queue pages match the full list, with the right totals and newest decision", { skip }, async (t) => {
   const [{ db }, { pool }, { QUEUE_PAGE, countCases, queuePage, readCases, reviewerCase }, { sql }] = await Promise.all([

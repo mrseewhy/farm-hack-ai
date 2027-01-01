@@ -1,10 +1,12 @@
 import { expect, test, type Page } from "@playwright/test";
 import { Pool } from "pg";
-import { answerCrop, signUpAdmin, uniqueAdminEmail, testIp, reference } from "./helpers";
+import { chatCleanup, answerCrop, signUpAdmin, uniqueAdminEmail, testIp, reference } from "./helpers";
 
 test.skip(process.env.E2E_DISPOSABLE_DB !== "1", "Disposable local database required");
 const db = new Pool({ connectionString: process.env.DATABASE_URL });
-test.afterAll(async () => { await db.end(); });
+let cleanUp: () => Promise<unknown>;
+test.beforeAll(async () => { cleanUp = await chatCleanup(db); });
+test.afterAll(async () => { await cleanUp(); await db.end(); });
 
 const day = (ahead: number) => new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Lagos" }).format(Date.now() + ahead * 86_400_000);
 const fits = async (page: Page, width: number) =>

@@ -1,6 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { Pool } from "pg";
-import { expectCleanPhoto, taggedPhoto, answerCrop, sendSymptom, signUp, signUpAdmin, uniqueAdminEmail, uniqueEmail, networkKey, testIp, reference, publicId } from "./helpers";
+import { chatCleanup, expectCleanPhoto, taggedPhoto, answerCrop, sendSymptom, signUp, signUpAdmin, uniqueAdminEmail, uniqueEmail, networkKey, testIp, reference, publicId } from "./helpers";
 
 const local = ["localhost", "127.0.0.1", "[::1]"];
 test.skip(
@@ -11,7 +11,9 @@ test.skip(
 );
 
 const db = new Pool({ connectionString: process.env.DATABASE_URL });
-test.afterAll(async () => { await db.end(); });
+let cleanUp: () => Promise<unknown>;
+test.beforeAll(async () => { cleanUp = await chatCleanup(db); });
+test.afterAll(async () => { await cleanUp(); await db.end(); });
 
 async function guest(page: Page, ip: string) {
   await page.setExtraHTTPHeaders({ "x-forwarded-for": ip });
