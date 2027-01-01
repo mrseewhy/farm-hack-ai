@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { authorizeCron } from "@/lib/cron";
 import { runRetentionCleanup } from "@/lib/retention-service";
+import { runScheduled } from "@/lib/scheduled";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -19,7 +20,7 @@ export async function GET(request: Request) {
     );
   }
 
-  const summary = await runRetentionCleanup();
+  const summary = await runScheduled("retention", () => runRetentionCleanup());
   return NextResponse.json(
     { ok: summary.status === "succeeded", ...summary },
     { headers: { "cache-control": "no-store" } }

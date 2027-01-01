@@ -21,6 +21,10 @@ export type AlertSnapshot = {
   deadJobs: number;
   stalledJobs?: number;
   oldestJobMinutes?: number;
+  /** Questions that were due for another try three hours ago or more. */
+  lateJobs?: number;
+  /** Scheduled jobs that missed a run or failed, with hours since the last good start. */
+  schedules?: Array<{ job: string; hours: number; ok: boolean | null }>;
   /** The latest daily cleanup, or null before the first one. */
   cleanup?: { status: string; hours: number; chats: number } | null;
   /** Photo files storage has not deleted yet, and the age of the oldest. */
@@ -52,8 +56,13 @@ export const ALERT_THRESHOLDS = {
   deadJobs: 1,
 } as const;
 
-/** Do not repeat the same alert more often than this. */
-export const ALERT_COOLDOWN_MINUTES = 30;
+/** Times allow for Vercel starting a job at any minute of its hour. */
+export const SCHEDULES = {
+  retry: { label: "hourly job", everyHours: 1, lateAfterHours: 3 },
+  retention: { label: "daily cleanup", everyHours: 24, lateAfterHours: 30 },
+  health: { label: "daily health check", everyHours: 24, lateAfterHours: 30 },
+} as const;
+export type ScheduledJob = keyof typeof SCHEDULES;
 
 export function errorRate(snapshot: Pick<AlertSnapshot, "totalAssessments" | "errors">): number {
   return snapshot.totalAssessments > 0
@@ -153,18 +162,36 @@ export function evaluateAlerts(snapshot: AlertSnapshot): OperationalAlert[] {
       metric: "assessment_queue_dead",
       value: String(snapshot.deadJobs),
       threshold: `>= ${ALERT_THRESHOLDS.deadJobs}`,
-      message: `${snapshot.deadJobs} assessment retry job(s) exhausted their attempts.`,
+      message: `${snapshot.deadJobs} question(s) ran out of tries in the last ${window}. Those people have no answer.`,
     });
   }
 
-  if ((snapshot.stalledJobs ?? 0) > 0 || (snapshot.oldestJobMinutes ?? 0) > 1500) {
+  for (const { job, hours, ok } of snapshot.schedules ?? []) {
+    // The cleanup keeps its own record, and has its own alert below.
+    if (job === "retention" || !(job in SCHEDULES)) continue;
+    const late = hours >= SCHEDULES[job as keyof typeof SCHEDULES]?.lateAfterHours;
+    if (!late && ok !== false) continue;
+    const { label } = SCHEDULES[job as keyof typeof SCHEDULES];
+    alerts.push({
+      key: `schedule_${job}`,
+      severity: "critical",
+      metric: `schedule_${job}_hours`,
+      value: String(hours),
+      threshold: late ? `every ${SCHEDULES[job as keyof typeof SCHEDULES].everyHours}h` : "a run without errors",
+      message: late
+        ? `The ${label} has not run for ${hours} hour(s). Check Cron Jobs in Vercel.`
+        : `The last ${label} stopped with an error. Check the Vercel logs.`,
+    });
+  }
+
+  if ((snapshot.stalledJobs ?? 0) > 0 || (snapshot.oldestJobMinutes ?? 0) > 1500 || ((snapshot.lateJobs ?? 0) > 0 && snapshot.pausedMinutes == null)) {
     alerts.push({
       key: "assessment_queue_delay",
       severity: "warning",
       metric: "oldest_job_minutes",
       value: String(snapshot.oldestJobMinutes ?? 0),
-      threshold: "expired lease or over 25 hours",
-      message: `Oldest job is ${snapshot.oldestJobMinutes ?? 0} minutes old. Expired leases: ${snapshot.stalledJobs ?? 0}.`,
+      threshold: "expired lease, 3 hours late or over 25 hours old",
+      message: `Oldest job is ${snapshot.oldestJobMinutes ?? 0} minutes old. Expired leases: ${snapshot.stalledJobs ?? 0}. More than 3 hours late: ${snapshot.lateJobs ?? 0}.`,
     });
   }
 
@@ -223,18 +250,6 @@ export function evaluateAlerts(snapshot: AlertSnapshot): OperationalAlert[] {
     });
   }
   return alerts;
-}
-
-export function shouldSuppressAlert(
-  lastAlertAt: Date | null,
-  now: Date,
-  cooldownMinutes: number = ALERT_COOLDOWN_MINUTES
-): boolean {
-  if (!lastAlertAt) return false;
-  return (
-    now.getTime() - lastAlertAt.getTime() <
-    Math.max(0, cooldownMinutes) * 60_000
-  );
 }
 
 /** Slack-compatible payload with structured fields for any webhook consumer. */

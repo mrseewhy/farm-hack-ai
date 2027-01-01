@@ -28,6 +28,7 @@ export async function queueQuestion(tx: Transaction, messageId: number) {
     select m.conversation_id, m.id, c.user_id, m.language, ${ASSESSMENT_JOB_MAX_ATTEMPTS}, now() + make_interval(mins => ${HANDOVER_MINUTES})
     from messages m join conversations c on c.id = m.conversation_id where m.id = ${messageId}
     on conflict (message_id) do nothing`);
+  await tx.execute(sql`update question_metrics set ready_at = now() where message_id = ${messageId} and ready_at is null`);
 }
 
 /**
@@ -48,11 +49,14 @@ export async function lockChat(tx: Transaction, conversationId: number) {
 export async function removeUnsent(tx: Transaction, userId: string, conversationId: number, messageId: number) {
   // The lock also covers the empty check, so a send in another tab is not lost with it.
   if (await lockChat(tx, conversationId) !== userId) throw new Error("Access denied to conversation");
+  const { rows: [metric] } = await tx.execute<{ id: string }>(sql`select id from question_metrics where message_id = ${messageId}`);
   const [removed] = await tx.delete(messages).where(and(
     eq(messages.id, messageId), eq(messages.conversationId, conversationId), eq(messages.awaitingPhoto, true),
   )).returning({ id: messages.id });
   if (!removed) return { success: false, removedConversation: false };
   await tx.delete(assessmentUsage).where(eq(assessmentUsage.messageId, messageId));
+  // Never asked, so never counted. Its link went with the message above.
+  await tx.execute(sql`delete from question_metrics where id = ${metric?.id ?? null}`);
   await tx.execute(sql`delete from activity_events where user_id = ${userId} and action = 'question' and target_id = ${messageId}`);
   const [empty] = await tx.delete(conversations).where(and(
     eq(conversations.id, conversationId),
@@ -102,6 +106,9 @@ export async function savePrompt(tx: Transaction, userId: string, input: CreateM
     conversationId: conversation.id, role: "user", status: "sent", content, language, crop, submissionId, awaitingPhoto,
   }).returning();
   await tx.insert(assessmentUsage).values({ userId, messageId: message.id });
+  const guest = userId.startsWith("guest:");
+  await tx.execute(sql`insert into question_metrics (message_id, channel, language, first) values (${message.id}, ${guest ? "guest" : "account"}, ${language},
+    not exists (select 1 from messages m join conversations c on c.id = m.conversation_id where c.user_id = ${userId} and m.role = 'user' and m.id <> ${message.id}))`);
   if (!awaitingPhoto) await queueQuestion(tx, message.id);
   return { message, conversation, repeated: false };
 }

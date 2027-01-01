@@ -3,6 +3,7 @@ import { sql } from "drizzle-orm";
 import { photosWaiting } from "@/lib/data/photo-deletion";
 import { countCases } from "@/lib/data/review-cases";
 import type { AlertSnapshot } from "@/lib/alerts";
+import { lastRuns } from "@/lib/scheduled";
 
 /**
  * Operational snapshot for alerting. Aggregates are computed in Postgres so
@@ -48,7 +49,8 @@ export async function getOperationalSnapshot(
   const jobs = await db.execute(sql`
     SELECT
       count(*) FILTER (WHERE status = 'queued')::int AS queued,
-      count(*) FILTER (WHERE status = 'dead')::int AS dead,
+      count(*) FILTER (WHERE status = 'dead' AND completed_at >= (now() at time zone 'UTC') - make_interval(mins => ${safeWindow}))::int AS dead,
+      count(*) FILTER (WHERE status = 'queued' AND available_at < (now() at time zone 'UTC') - interval '3 hours')::int AS late,
       count(*) FILTER (WHERE status = 'running' AND updated_at < (now() at time zone 'UTC') - interval '4 minutes')::int AS stalled,
       coalesce(extract(epoch from ((now() at time zone 'UTC') - min(created_at)
         filter (where status in ('queued', 'running')))) / 60, 0)::int AS oldest
@@ -78,6 +80,8 @@ export async function getOperationalSnapshot(
     deadJobs: Number(jobRow.dead ?? 0),
     stalledJobs: Number(jobRow.stalled ?? 0),
     oldestJobMinutes: Number(jobRow.oldest ?? 0),
+    lateJobs: Number(jobRow.late ?? 0),
+    schedules: await lastRuns(),
     cleanup: cleanup ?? null,
     photosWaiting: await photosWaiting(),
     pausedMinutes: pause.rows[0]?.minutes ?? null,

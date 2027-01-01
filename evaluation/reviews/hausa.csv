@@ -122,6 +122,7 @@
 "5 App wording","deleteHereInfo","This deletes your question, photo and answer from Vunata for good. It does not give you another free question.","Wannan yana share tambayarka, hotonka da amsarka daga Vunata gaba ɗaya. Ba ya ba ka wata tambayar kyauta.","","",""
 "5 App wording","chatNumber","Chat number {id}. Write it down if you may want us to delete this chat later.","Lambar tattaunawa {id}. Rubuta ta idan za ka so mu share tattaunawar daga baya.","","",""
 "5 App wording","activity_delete_guest_chat","Deleted a guest chat","An share tattaunawar baƙo","","",""
+"5 App wording","activity_set_operators","Chose who gets service alerts","An zaɓi wanda zai karɓi gargaɗin aiki","","",""
 "5 App wording","activity_delete_enquiry","Deleted an enquiry","An share saƙon tuntuɓa","","",""
 "5 App wording","urgentHelp","Get help first","Fara neman taimako","","",""
 "5 App wording","optional","Optional","Ba dole ba","","",""

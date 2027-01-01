@@ -31,11 +31,9 @@ import {
 import { lagosTime } from "../lib/clock.ts";
 import { chatReference, isPublicId, readReference } from "../lib/public-id.ts";
 import {
-  ALERT_COOLDOWN_MINUTES,
   buildAlertWebhookPayload,
   errorRate,
   evaluateAlerts,
-  shouldSuppressAlert,
 } from "../lib/alerts.ts";
 import {
   DEFAULT_CONVERSATION_RETENTION_DAYS,
@@ -202,15 +200,20 @@ test("alerts: error-rate, latency, quota, and error-spike thresholds fire", () =
   assert.equal(errorRate({ totalAssessments: 10, errors: 3 }), 0.3);
 });
 
-test("alerts: a recent alert is suppressed during the cooldown", () => {
-  const now = new Date("2026-11-07T10:00:00.000Z");
-  const recent = new Date(now.getTime() - 5 * 60_000);
-  const stale = new Date(
-    now.getTime() - (ALERT_COOLDOWN_MINUTES + 1) * 60_000
-  );
-  assert.equal(shouldSuppressAlert(recent, now), true);
-  assert.equal(shouldSuppressAlert(stale, now), false);
-  assert.equal(shouldSuppressAlert(null, now), false);
+test("alerts: a missed or broken schedule is reported, and a late start is not", () => {
+  const quiet = { windowMinutes: 60, totalAssessments: 0, errors: 0, quotaFailures: 0, p95LatencyMs: 0, degradedRate: 0, errorEvents: 0, queuedJobs: 0, deadJobs: 0 };
+  const keys = (...schedules) => evaluateAlerts({ ...quiet, schedules }).map(({ key }) => key);
+  assert.deepEqual(keys(), []);
+  assert.deepEqual(keys({ job: "retry", hours: 2, ok: true }, { job: "health", hours: 25, ok: true }), []);
+  assert.deepEqual(keys({ job: "retry", hours: 3, ok: true }), ["schedule_retry"]);
+  assert.deepEqual(keys({ job: "health", hours: 30, ok: true }), ["schedule_health"]);
+  assert.deepEqual(keys({ job: "retry", hours: 0, ok: false }), ["schedule_retry"]);
+  // A run in progress has not failed.
+  assert.deepEqual(keys({ job: "retry", hours: 0, ok: null }), []);
+  // Questions left waiting, unless staff paused answers on purpose.
+  const late = (extra) => evaluateAlerts({ ...quiet, lateJobs: 2, ...extra }).map(({ key }) => key);
+  assert.deepEqual(late({}), ["assessment_queue_delay"]);
+  assert.deepEqual(late({ pausedMinutes: 500 }), ["answers_paused"]);
 });
 
 test("alerts: webhook payload names the severity and metric", () => {

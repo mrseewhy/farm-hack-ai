@@ -98,6 +98,7 @@ export async function runRetentionCleanup(
       UPDATE enquiries SET rate_key = null
       WHERE rate_key IS NOT NULL AND created_at < now() - interval '1 hour'
     `);
+    await db.execute(sql`DELETE FROM question_metrics WHERE asked_at < ${telemetryCutoff.toISOString()}::timestamptz`);
     const telemetry = await db.execute(sql`
       DELETE FROM ai_events WHERE created_at < ${telemetryCutoff.toISOString()}
     `);
@@ -105,7 +106,7 @@ export async function runRetentionCleanup(
       DELETE FROM error_events WHERE created_at < ${errorCutoff.toISOString()}
     `);
     await db.execute(sql`
-      DELETE FROM operational_alerts WHERE created_at < ${telemetryCutoff.toISOString()}
+      DELETE FROM operational_alerts WHERE created_at < ${telemetryCutoff.toISOString()} AND NOT open
     `);
 
     const telemetryDeleted = telemetry.rowCount ?? 0;

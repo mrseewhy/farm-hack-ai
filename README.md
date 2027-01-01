@@ -143,11 +143,12 @@ also passed. Hosted CI and live provider delivery were outside this run.
   private local `.next/test-mail.jsonl` file and alert delivery is disabled.
 - **Error tracking and alerting.** `instrumentation.ts` records bounded server
   errors (route shape, message, digest, stack hash — never bodies or cookies) in
-  `error_events`. The protected `/api/cron/health` route evaluates error rate,
-  p95 latency, quota failures, degraded runs, server-error spikes, and retry
-  backlog over both the last hour and the last 25 hours. It deduplicates alerts for 30 minutes and delivers to
-  `ALERT_WEBHOOK_URL` and/or Resend email. Delivery failures are stored on the
-  alert row rather than swallowed.
+  `error_events`. Every hour, and in the daily `/api/cron/health` run, the app checks
+  for failures, slow answers, missed schedules, late questions, stuck photo files and
+  overdue reviews. Each problem opens one alert for the operator chosen on the
+  dashboard, by email and/or `ALERT_WEBHOOK_URL`. A failed send is tried again each
+  hour, and an urgent alert nobody takes goes to the backup. `/api/status` lets an
+  outside monitor notice a full outage. See [service alerts](docs/service-alerts.md).
 - **Cost and percentile reporting.** `ai_events` now stores provider token
   counts and an estimated integer micro-USD cost at configured rates. The admin
   dashboard shows p50/p95 latency, cost per assessment, quota failures, queue
@@ -199,7 +200,7 @@ also passed. Hosted CI and live provider delivery were outside this run.
 | --- | --- | --- |
 | `/api/cron/retry-assessments` | every hour (24 daily entries) | Retry queued assessments (10 per run, 3 at a time) |
 | `/api/cron/retention` | daily at 03:00 UTC | Enforce retention |
-| `/api/cron/health` | daily at 04:00 UTC | Evaluate thresholds and deliver alerts |
+| `/api/cron/health` | daily at 04:00 UTC | Check for problems and send alerts. The hourly job does the same |
 
 All three require `Authorization: Bearer $CRON_SECRET`; without the secret they
 return 503 rather than exposing destructive work. Vercel sends that header when

@@ -136,11 +136,14 @@ function isUniqueViolation(error: unknown): boolean {
  * Persist one AI telemetry event and emit it as a structured log line.
  * Monitoring must never break an assessment.
  */
-async function recordAiEvent(event: AiEvent, conversationId: number) {
+async function recordAiEvent(event: AiEvent, { conversationId, messageId }: { conversationId: number; messageId: number }) {
   logAiEvent(event);
 
   try {
-    await db.insert(aiEvents).values(aiEventToRow(event, conversationId));
+    await db.insert(aiEvents).values({
+      ...aiEventToRow(event, conversationId),
+      caseId: sql`(select id from question_metrics where message_id = ${messageId})`,
+    });
   } catch (error) {
     console.error("Failed to persist AI telemetry event:", error);
   }
@@ -405,6 +408,7 @@ async function runReservedAssessment(
   const guidanceContext = formatGuidanceContext(guidanceArticles);
   const guidanceCitations = buildGuidanceCitations(guidanceArticles);
 
+  await db.execute(sql`update question_metrics set started_at = now() where message_id = ${input.messageId}`);
   const startedAt = Date.now();
   let aiResult: Awaited<ReturnType<typeof assessCropHealth>>;
   try {
@@ -444,7 +448,7 @@ async function runReservedAssessment(
         ...usage,
         estimatedCostMicroUsd: usage ? estimateCostMicroUsd(usage.inputTokens, usage.outputTokens) : 0,
       }),
-      input.conversationId
+      input
     );
 
     if (input.enqueueOnFailure !== false) {
@@ -529,6 +533,8 @@ async function runReservedAssessment(
         .update(assessments)
         .set({ assistantMessageId: assistantMessage.id })
         .where(eq(assessments.id, record.id));
+      // clock_timestamp, because now() is when this step began.
+      await tx.execute(sql`update question_metrics set answered_at = clock_timestamp() where message_id = ${input.messageId}`);
 
       return {
         assessmentId: record.id,
@@ -537,7 +543,7 @@ async function runReservedAssessment(
     });
   } catch (insertError) {
     // The answer was paid for, even though it was not saved.
-    await recordAiEvent(buildAiEvent({ ...telemetry, occurredAt: new Date().toISOString() }), input.conversationId);
+    await recordAiEvent(buildAiEvent({ ...telemetry, occurredAt: new Date().toISOString() }), input);
     if (insertError instanceof AnswersPaused) {
       await refundAttempt(input.messageId);
       return holdForResume(input);
@@ -572,7 +578,7 @@ async function runReservedAssessment(
 
   await recordAiEvent(
     buildAiEvent({ ...telemetry, occurredAt: new Date().toISOString() }),
-    input.conversationId
+    input
   );
 
   return { assessment: { ...assessment, basis: answerBasis(assessment, details, false) }, ...saved };

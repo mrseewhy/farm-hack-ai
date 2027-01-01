@@ -23,3 +23,5 @@ export {
   recordFollowUp,
 } from "./admin";
 export type { AiTelemetrySummary } from "./admin";
+export { getServiceStatus } from "./service";
+export type { ServiceStatus } from "./service";

@@ -9,12 +9,13 @@ import {
 import { AdminShell } from "@/components/app/admin-shell";
 import { GuidanceSignOff } from "@/components/app/guidance-sign-off";
 import { AnswerPause } from "@/components/app/answer-pause";
+import { ServiceAlerts } from "@/components/app/service-alerts";
 import { currentPause } from "@/lib/data/answer-pause";
 import { chatReference } from "@/lib/public-id";
 import { getRequestSession } from "@/lib/request-session";
 import { formatMicroUsd } from "@/lib/cost";
 import {
-  getAdminOverview, getGuidanceToCheck, getReviewQueue, getAiTelemetrySummary, type AiTelemetrySummary,
+  getAdminOverview, getGuidanceToCheck, getReviewQueue, getAiTelemetrySummary, getServiceStatus, type AiTelemetrySummary, type ServiceStatus,
 } from "@/lib/data/actions";
 
 export const metadata = { title: "Admin dashboard | Vunata" };
@@ -128,7 +129,25 @@ function ReviewQueue({ reports, view, page, outside = false }: { reports: Report
   );
 }
 
-function Health({ data }: { data: AiTelemetrySummary }) {
+const seconds = (ms: number | null) => ms === null ? "—" : ms < 60_000 ? `${(ms / 1000).toFixed(1)} s` : `${Math.round(ms / 60_000)} min`;
+
+/** How long people wait for an answer, and when the scheduled jobs last ran. */
+function Waiting({ service: { timing, schedules } }: { service: ServiceStatus }) {
+  return (
+    <div className="mt-5 border-t pt-4 text-sm">
+      <h3 className="font-semibold">From Send to an answer on screen</h3>
+      <p className="mt-1 text-muted-foreground">{timing.asked} question{timing.asked === 1 ? "" : "s"} in 7 days. {timing.answered} answered, {timing.seen} seen while the page was still open.</p>
+      {timing.seen > 0 && <p className="mt-2"><strong>{seconds(timing.visible.half)}</strong> for half of them. <strong>{seconds(timing.visible.slow)}</strong> for the slowest 1 in 20.</p>}
+      {timing.answered > 0 && <div className="mt-3 overflow-x-auto"><table className="w-full max-w-lg text-left">
+        <thead className="text-muted-foreground"><tr><th className="py-1 pr-4 font-normal">Step</th><th className="py-1 pr-4 font-normal">Half take up to</th><th className="py-1 font-normal">Slowest 1 in 20</th></tr></thead>
+        <tbody>{timing.steps.map((step) => <tr key={step.label} className="border-t"><th scope="row" className="py-2 pr-4 font-medium">{step.label}</th><td className="py-2 pr-4 tabular-nums">{seconds(step.half)}</td><td className="py-2 tabular-nums">{seconds(step.slow)}</td></tr>)}</tbody>
+      </table></div>}
+      <p className="mt-4 text-muted-foreground">Scheduled jobs · {schedules.map(({ label, hours }) => `${label} ${hours === null ? "has not run yet" : hours < 1 ? "ran in the last hour" : `ran ${hours} h ago`}`).join(" · ")}</p>
+    </div>
+  );
+}
+
+function Health({ data, service }: { data: AiTelemetrySummary; service: ServiceStatus | null }) {
   const { queue } = data;
   const stats = [
     ["Assessments", data.total], ["Errors", data.error],
@@ -196,6 +215,7 @@ function Health({ data }: { data: AiTelemetrySummary }) {
           </details>
         </>
       )}
+      {service && <Waiting service={service} />}
     </div>
   );
 }
@@ -229,11 +249,11 @@ export default async function AdminDashboard({ searchParams }: PageProps<"/admin
       </AdminShell>
     );
   }
-  const [overview, reviews, health, guidance, pause] = await Promise.allSettled([
-    getAdminOverview(), getReviewQueue(), getAiTelemetrySummary(), getGuidanceToCheck(), currentPause(),
+  const [overview, reviews, health, guidance, pause, service] = await Promise.allSettled([
+    getAdminOverview(), getReviewQueue(), getAiTelemetrySummary(), getGuidanceToCheck(), currentPause(), getServiceStatus(),
   ]);
   // A failed query should never look like an empty queue or zero activity.
-  for (const result of [overview, reviews, health, guidance, pause]) {
+  for (const result of [overview, reviews, health, guidance, pause, service]) {
     if (result.status === "rejected") console.error("Dashboard data unavailable", result.reason);
   }
 
@@ -246,6 +266,7 @@ export default async function AdminDashboard({ searchParams }: PageProps<"/admin
             at: `${pause.value.pausedAt.toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "Africa/Lagos" })} WAT`,
           }} />
         )}
+        {service.status === "rejected" ? <Unavailable section="service alerts" /> : <ServiceAlerts status={service.value} admin={session.user.role === "admin"} />}
         <section aria-label="Vunata activity" className={panel}>
           {overview.status === "rejected" ? <Unavailable section="activity totals" /> : (
             <dl className="grid grid-cols-2 gap-y-4 py-4 md:grid-cols-4 md:divide-x">
@@ -276,7 +297,7 @@ export default async function AdminDashboard({ searchParams }: PageProps<"/admin
         {guidance.status === "rejected" ? <Unavailable section="guidance waiting for you" /> :
           guidance.value.length > 0 && <GuidanceToCheck items={guidance.value} />}
         <section id="ai-health" aria-label="AI health" className={panel}>
-          {health.status === "fulfilled" ? <Health data={health.value} /> : <Unavailable section="AI health" />}
+          {health.status === "fulfilled" ? <Health data={health.value} service={service.status === "fulfilled" ? service.value : null} /> : <Unavailable section="AI health" />}
         </section>
       </div>
     </AdminShell>

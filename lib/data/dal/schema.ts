@@ -177,6 +177,8 @@ export const aiEvents = pgTable("ai_events", {
   inputTokens: integer("input_tokens").notNull().default(0),
   outputTokens: integer("output_tokens").notNull().default(0),
   estimatedCostMicroUsd: integer("estimated_cost_micro_usd").notNull().default(0),
+  // The question this attempt was for (question_metrics). Null before this existed.
+  caseId: uuid("case_id"),
   // Calls we stopped waiting for. Google may still charge for them, but never
   // tells us how much, so they are counted instead of priced.
   unreportedCalls: integer("unreported_calls").notNull().default(0),
@@ -190,6 +192,49 @@ export const aiEvents = pgTable("ai_events", {
   index("ai_events_created_at_idx").on(table.createdAt),
   index("ai_events_outcome_idx").on(table.outcome),
   index("ai_events_failure_kind_idx").on(table.failureKind),
+]);
+
+/**
+ * One row for each question, kept after the chat is deleted so that totals stay
+ * right. No text, name or account: when the chat goes, the link to it goes too.
+ * Every attempt, retry and cost for the question shares its `id`.
+ */
+export const questionMetrics = pgTable("question_metrics", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  messageId: integer("message_id").unique().references(() => messages.id, { onDelete: "set null" }),
+  channel: text("channel").notNull(), // guest | account
+  language: text("language").notNull(),
+  // The first question this person asked.
+  first: boolean("first").notNull(),
+  askedAt: timestamp("asked_at", { withTimezone: true }).defaultNow().notNull(),
+  // Nothing was missing, such as a photo, and the question could be answered.
+  readyAt: timestamp("ready_at", { withTimezone: true }),
+  // The start of the latest attempt, and when an answer was saved.
+  startedAt: timestamp("started_at", { withTimezone: true }),
+  answeredAt: timestamp("answered_at", { withTimezone: true }),
+  // From pressing Send to the answer on screen, measured by the browser. Null
+  // when nobody was still looking at the page.
+  visibleMs: integer("visible_ms"),
+}, (table) => [
+  index("question_metrics_asked_idx").on(table.askedAt),
+]);
+
+/** The latest run of each scheduled job. A late one means the schedule is being missed. */
+export const scheduledRuns = pgTable("scheduled_runs", {
+  job: text("job").primaryKey(), // retry | retention | health
+  startedAt: timestamp("started_at", { withTimezone: true }).notNull(),
+  finishedAt: timestamp("finished_at", { withTimezone: true }),
+  ok: boolean("ok"),
+});
+
+/** Who gets service alerts, and who gets one that nobody has taken. */
+export const serviceOperators = pgTable("service_operators", {
+  duty: text("duty").primaryKey(), // operator | backup
+  userId: text("user_id").notNull(),
+  setBy: text("set_by").notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+}, (table) => [
+  check("service_operators_duty_check", sql`${table.duty} in ('operator', 'backup')`),
 ]);
 
 // One row for each guest question in the last 24 hours. network_key is a keyed
@@ -433,8 +478,9 @@ export const errorEvents = pgTable("error_events", {
 ]);
 
 /**
- * Operational alerts emitted by the protected health-check cron. Rows are kept
- * even when webhook delivery fails so the dashboard can show alert history.
+ * Service alerts. A problem has one open row from when it is first seen until a
+ * check no longer finds it. It is sent again each day, or at the next hourly
+ * check if it could not be delivered. See lib/service-alerts.ts.
  */
 export const operationalAlerts = pgTable("operational_alerts", {
   id: serial("id").primaryKey(),
@@ -447,7 +493,18 @@ export const operationalAlerts = pgTable("operational_alerts", {
   delivered: boolean("delivered").notNull().default(false),
   deliveryError: text("delivery_error"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
+  // False for alerts from before this was tracked.
+  open: boolean("open").notNull().default(false),
+  message: text("message").notNull().default(""),
+  sendAt: timestamp("send_at", { withTimezone: true }).defaultNow().notNull(),
+  deliveredAt: timestamp("delivered_at", { withTimezone: true }),
+  takenBy: text("taken_by"),
+  takenAt: timestamp("taken_at", { withTimezone: true }),
+  // When the backup was told that nobody had taken it.
+  escalatedAt: timestamp("escalated_at", { withTimezone: true }),
+  closedAt: timestamp("closed_at", { withTimezone: true }),
 }, (table) => [
+  uniqueIndex("operational_alerts_one_open").on(table.alertKey).where(sql`${table.open}`),
   index("operational_alerts_key_created_idx").on(
     table.alertKey,
     table.createdAt
@@ -711,6 +768,9 @@ export const tables = {
   safetyReviews,
   errorEvents,
   operationalAlerts,
+  questionMetrics,
+  scheduledRuns,
+  serviceOperators,
   retentionRuns,
   photoDeletions,
   deletionLog,

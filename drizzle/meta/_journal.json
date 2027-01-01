@@ -232,6 +232,13 @@
       "when": 1798796074952,
       "tag": "0032_deletion_log",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1798796480490,
+      "tag": "0033_service_alerts",
+      "breakpoints": true
     }
   ]
 }

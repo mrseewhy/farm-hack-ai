@@ -57,6 +57,8 @@ import {
 } from "@/lib/data/actions";
 import { askGuest, closeGuest, deleteGuest, guestStartAgain, guestWithoutPhoto, noteRefusal, prepareGuest, retryGuest } from "@/lib/data/actions/guest";
 import { readQuietly } from "@/lib/background";
+import { noteAnswerSeen } from "@/lib/data/actions/timing";
+import { startSendTime, takeSendTime } from "@/lib/send-time";
 import type { HistoryPage } from "@/lib/data/chat-history";
 import { chatReference } from "@/lib/public-id";
 import { lagosTime } from "@/lib/clock";
@@ -283,6 +285,14 @@ export function ChatScreen({
   useEffect(() => {
     if (cropChoice.length) cropQuestion.current?.focus();
   }, [cropChoice]);
+
+  // How long the last question took, from Send to the answer on this screen.
+  const answeredCount = messages.filter((message) => message.assessment).length;
+  useEffect(() => {
+    if (!answeredCount) return;
+    const ms = takeSendTime(answeredCount);
+    if (ms !== null) noteAnswerSeen(guest ? null : currentConversationId, ms).catch(() => {});
+  }, [answeredCount, guest, currentConversationId]);
 
   // The version of the chat on screen. See chatVersion in lib/data/chat-history.ts.
   const shown = useRef(initialConversation?.version ?? null);
@@ -533,6 +543,7 @@ export function ChatScreen({
         return;
       }
     }
+    startSendTime(answeredCount);
     setProgress("saving");
     setSending(true);
     setError(null);

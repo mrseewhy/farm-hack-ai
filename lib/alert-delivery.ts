@@ -8,6 +8,9 @@ import type { OperationalAlert } from "@/lib/alerts";
  * report the snapshot and the alert row can record the failure.
  */
 
+/** Nothing failed: there is nowhere to send alerts yet. */
+export const NO_CHANNEL = "Nowhere to send alerts. Set ALERT_WEBHOOK_URL, or RESEND_API_KEY and EMAIL_FROM with an operator or ALERT_EMAIL_TO.";
+
 export type AlertDeliveryResult = {
   delivered: boolean;
   channels: string[];
@@ -25,7 +28,9 @@ function alertText(alerts: OperationalAlert[]): string {
 
 export async function deliverAlerts(
   alerts: OperationalAlert[],
-  payload: Record<string, unknown>
+  payload: Record<string, unknown>,
+  /** Staff on duty, as well as the addresses in ALERT_EMAIL_TO. */
+  people: string[] = []
 ): Promise<AlertDeliveryResult> {
   if (alerts.length === 0) {
     return { delivered: true, channels: [], error: null };
@@ -61,16 +66,14 @@ export async function deliverAlerts(
 
   const resendKey = process.env.RESEND_API_KEY;
   const emailFrom = process.env.EMAIL_FROM;
-  const emailTo = process.env.ALERT_EMAIL_TO;
-  if (resendKey && emailFrom && emailTo) {
+  const emailTo = [...new Set([...people, ...(process.env.ALERT_EMAIL_TO ?? "").split(",")]
+    .map((address) => address.trim()).filter(Boolean))];
+  if (resendKey && emailFrom && emailTo.length) {
     try {
       const resend = new Resend(resendKey);
       const result = await resend.emails.send({
         from: emailFrom,
-        to: emailTo
-          .split(",")
-          .map((address) => address.trim())
-          .filter(Boolean),
+        to: emailTo,
         subject: `[Vunata] ${alerts.length} operational alert${alerts.length === 1 ? "" : "s"}`,
         text: alertText(alerts),
       });
@@ -99,6 +102,6 @@ export async function deliverAlerts(
     channels: [],
     error:
       failures.join("; ") ||
-      "No alert channel configured (ALERT_WEBHOOK_URL or RESEND_API_KEY + ALERT_EMAIL_TO + EMAIL_FROM).",
+      NO_CHANNEL,
   };
 }

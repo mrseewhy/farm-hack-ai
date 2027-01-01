@@ -110,7 +110,10 @@ erDiagram
 - `review_assignments` — the reviewer and backup for a case. Suspended or former staff are ignored when cases are read.
 - `safety_reviews` — human decisions on flagged or reported assessments. `seen_report_id` is the newest report staff had been shown, so a later one reopens the case. `notes` are for staff only. `correction` is shown to the farmer and used in later prompts in place of withdrawn advice, and only an `unsafe` decision can hold one. After `reinstate_requested`, a different person must approve before the advice returns.
 - `error_events` — bounded server errors from `onRequestError` (no bodies, cookies, query strings, or raw stacks).
-- `operational_alerts` — fired alerts, including delivery outcome.
+- `operational_alerts` — one open row for each problem, with delivery, who took it and when it closed.
+- `scheduled_runs` — the latest run of each scheduled job.
+- `service_operators` — who gets service alerts, and the backup.
+- `question_metrics` — one row per question: channel, language, time of each step. Its link to the message is cleared when the chat is deleted.
 - `retention_runs` — audit trail for scheduled deletion.
 - `deletion_log` — deletions people asked for, kept for 35 days so they can be repeated after a backup is restored ([guide](data-recovery.md)).
 - `user_consents` — consent records with policy version and source. `data_processing` is the privacy policy. `pilot`, `research` and `follow_up` are optional choices. A decision adds a row, and withdrawing fills in `revoked_at`.
@@ -137,7 +140,8 @@ Deletions cascade: removing a conversation removes its messages, assessments, an
 | Concern | Implementation |
 | --- | --- |
 | Scheduled retries | `/api/cron/retry-assessments` runs hourly, claims `assessment_jobs` with `FOR UPDATE SKIP LOCKED`, works on three at a time and uses backoff that fits a guest's 24 hours; exhausted jobs become dead and raise an alert. |
-| Alerting | `/api/cron/health` evaluates error rate, p95 latency, quota failures, degraded rate, server-error spikes, queue depth and stalled jobs over one-hour and 25-hour windows, with a 30-minute per-alert cooldown, then delivers to a webhook and/or email. |
+| Alerting | `lib/service-alerts.ts` checks every hour and once a day: error rate, latency, quota, set-up faults, server errors, late or dead jobs, missed schedules, cleanup, photo files and overdue reviews, over one-hour and 25-hour windows. Each problem has one open alert, sent to the operator, retried if delivery fails, and passed to the backup after two hours if urgent and not taken. See [service alerts](service-alerts.md). |
+| Timing | `question_metrics` has one row per question with the time of each step, and the browser reports Send to visible answer. `ai_events.case_id` links every attempt to it. It holds no text or account, and stays when a chat is deleted. |
 | Error tracking | `instrumentation.ts` records a bounded message, route shape, digest, and stack hash. No request body or cookie is stored. |
 | Cost/percentiles | `ai_events` carries provider tokens and estimated micro-USD; the admin summary computes p50/p95 and cost per assessment in SQL. |
 | Image handling | The model receives a downscaled JPEG (1280 px long edge, q82) after quality checks, not the original asset. |
