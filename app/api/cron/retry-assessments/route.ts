@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { authorizeCron } from "@/lib/cron";
+import { dropOldGuestSlots } from "@/lib/data/guest-limit";
 import { RETRY_BATCH } from "@/lib/jobs";
 import { processAssessmentJobs } from "@/lib/assessment-service";
 
@@ -21,6 +22,8 @@ export async function GET(request: Request) {
     );
   }
 
+  // Here because this is the hourly job. The codes should not wait for the daily one.
+  await dropOldGuestSlots();
   const summary = await processAssessmentJobs(RETRY_BATCH);
   return NextResponse.json(
     { ok: true, ...summary },

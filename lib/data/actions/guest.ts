@@ -6,10 +6,12 @@ import { cookies, headers } from "next/headers";
 import { and, eq } from "drizzle-orm";
 import { auth } from "@/lib/auth";
 import { db, messages } from "@/lib/data/dal";
-import { guestPrompts } from "@/lib/data/dal/schema";
+import { guestSlots } from "@/lib/data/dal/schema";
+import { countRefusal, takeGuestSlot } from "@/lib/data/guest-limit";
+import { guestKey } from "@/lib/guest-limit";
 import { createMessageSchema } from "@/lib/data/validation/chat";
 import { guestIp } from "@/lib/guest-ip";
-import { guestCookie, guestOwner, guestReceipt } from "@/lib/data/guest";
+import { forgetGuest, getGuestChat, guestCookie, guestOwner, guestReceipt, hasAsked } from "@/lib/data/guest";
 import { continueWithoutPhoto, removeUnsent, savePrompt } from "@/lib/data/prompt";
 import { answersPaused } from "@/lib/data/answer-pause";
 import { deleteChat } from "@/lib/data/delete-chat";
@@ -38,10 +40,12 @@ export async function askGuest(form: FormData) {
   if (await auth.api.getSession({ headers: request })) return "used";
   // Already saved by an earlier press of Send.
   if (await guestReceipt()) return "saved";
+  if (await hasAsked()) return "used";
   const token = (await cookies()).get(guestCookie)?.value;
   if (!token || !receiptPattern.test(token)) return "unavailable";
   const ip = guestIp(request);
-  if (!ip) return "unavailable";
+  const key = ip && guestKey(ip);
+  if (!key) return "unavailable";
   const file = form.get("file");
   const input = createMessageSchema.safeParse({
     conversationId: null, role: "user", content: form.get("content"),
@@ -56,18 +60,16 @@ export async function askGuest(form: FormData) {
   if (await answersPaused()) return "paused";
 
   const userId = guestOwner(token);
-  // The unique IP reservation, prompt and usage slot commit together. A
-  // competing tab cannot reach storage or the model even with a stale UI.
+  // The place, prompt and usage slot commit together, so a stale page cannot
+  // reach storage or the model once a limit is reached.
   const saved = await db.transaction(async tx => {
-    const [slot] = await tx.insert(guestPrompts).values({ ip })
-      .onConflictDoNothing().returning({ ip: guestPrompts.ip });
-    if (!slot) return null;
+    const slot = await takeGuestSlot(tx, key);
+    if ("refused" in slot) return slot;
     const result = await savePrompt(tx, userId, input.data);
-    await tx.update(guestPrompts).set({ messageId: result.message.id })
-      .where(eq(guestPrompts.ip, ip));
+    await tx.update(guestSlots).set({ messageId: result.message.id }).where(eq(guestSlots.id, slot.id));
     return result;
   });
-  if (!saved) return "used";
+  if ("refused" in saved) return saved.refused;
   const conversationId = saved.conversation.id;
   const messageId = saved.message.id;
 
@@ -100,7 +102,7 @@ export async function retryGuest(): Promise<"done" | "failed" | "wait"> {
 async function releaseGuest(owner: string, conversationId: number, messageId: number) {
   await db.transaction(async (tx) => {
     // Before the message goes, because removing it clears this link.
-    await tx.delete(guestPrompts).where(eq(guestPrompts.messageId, messageId));
+    await tx.delete(guestSlots).where(eq(guestSlots.messageId, messageId));
     const { success } = await removeUnsent(tx, owner, conversationId, messageId);
     if (!success) tx.rollback();
   });
@@ -130,15 +132,20 @@ export async function guestStartAgain() {
 
 /** Forget the chat in this browser. It stays on the server, and nobody can reopen it. */
 export async function closeGuest() {
-  (await cookies()).set(guestCookie, "", {
-    path: "/", maxAge: 0, secure: process.env.NODE_ENV === "production", httpOnly: true,
-  });
+  const receipt = await guestReceipt();
+  await forgetGuest(receipt?.createdAt);
 }
 
-/** Delete this browser's own guest chat. The IP record stays, so the limit does not start over. */
+/** Count a guest who was turned away. The page asks once, and the server decides why. */
+export async function noteRefusal() {
+  const { state } = await getGuestChat();
+  if (state === "network" || state === "full" || (state === "used" && !await guestReceipt())) await countRefusal(state);
+}
+
+/** Delete this browser's own guest chat. Its place stays taken, so this does not give another question. */
 export async function deleteGuest(): Promise<boolean> {
   const receipt = await guestReceipt();
   if (receipt && !await deleteChat(receipt.owner, receipt.id)) return false;
-  await closeGuest();
+  await forgetGuest(receipt?.createdAt);
   return true;
 }

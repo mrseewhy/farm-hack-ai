@@ -6,6 +6,7 @@ import {
   retentionRuns,
 } from "@/lib/data/dal/schema";
 import { eq, lt, sql } from "drizzle-orm";
+import { dropOldGuestSlots } from "@/lib/data/guest-limit";
 import { deleteStoredImage } from "@/lib/media";
 import {
   RETENTION_BATCH_SIZE,
@@ -89,8 +90,11 @@ export async function runRetentionCleanup(
         AND (lease_until is null OR lease_until <= now())
     `);
     await db.execute(sql`
-      DELETE FROM guest_prompts WHERE created_at < ${conversationCutoff.toISOString()}::timestamptz
+      DELETE FROM guest_refusals WHERE day < ${telemetryCutoff.toISOString()}::date
     `);
+    await dropOldGuestSlots();
+    // These hold an IP address and browser details, so they go as soon as they expire.
+    await db.execute(sql`DELETE FROM "session" WHERE "expiresAt" < now()`);
     await db.execute(sql`DELETE FROM activity_events WHERE created_at < now() - interval '365 days'`);
     await db.execute(sql`DELETE FROM account_invitations WHERE sent_at < now() - interval '30 days'`);
     await db.execute(sql`DELETE FROM enquiries WHERE created_at < now() - interval '365 days'`);

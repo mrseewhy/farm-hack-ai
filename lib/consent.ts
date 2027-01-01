@@ -7,7 +7,7 @@
  * writes an append-only consent record. Farmers who accepted an earlier version
  * are asked again before their next question.
  */
-export const CONSENT_POLICY_VERSION = "2026-12-31.3";
+export const CONSENT_POLICY_VERSION = "2027-01-01.1";
 
 /** The date shown on the notice. */
 export const CONSENT_POLICY_DATE = "2027-01-01";

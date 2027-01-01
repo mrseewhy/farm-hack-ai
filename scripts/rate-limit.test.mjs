@@ -65,6 +65,7 @@ test("the rolling window starts exactly 24 hours before now", () => {
   );
 });
 import { guestIp } from "../lib/guest-ip.ts";
+import { guestKey, guestLimits, guestNetwork } from "../lib/guest-limit.ts";
 
 test("guest IP comes only from the configured edge, never a forwarded chain", () => {
   const headers = new Headers({
@@ -88,5 +89,27 @@ test("canonical guest IP collapses mapped IPv4 and rejects invalid addresses", (
   assert.equal(read("2001:DB8:0:0:0:0:0:1"), "2001:db8::1");
   for (const input of ["unknown", "", "10.0.0.1:1234", "fe80::1%eth0", "10.0.0.1/8"]) {
     assert.equal(read(input), null);
+  }
+});
+
+test("guests are counted by connection, and the address is not kept", () => {
+  assert.equal(guestNetwork("192.0.2.12"), "192.0.2.12");
+  for (const ip of ["2001:db8:1:2::1", "2001:db8:1:2:ffff:1:2:3", "2001:0db8:0001:0002:0:0:0:9"]) assert.equal(guestNetwork(ip), "2001:db8:1:2::/64");
+  assert.equal(guestNetwork("2001:db8::1"), "2001:db8:0:0::/64");
+  assert.equal(guestNetwork("::1"), "0:0:0:0::/64");
+  const key = guestKey("192.0.2.12", "a");
+  assert.match(key, /^[0-9a-f]{64}$/);
+  assert.ok(!key.includes("192"));
+  assert.notEqual(key, guestKey("192.0.2.13", "a"));
+  // Without the secret, the same address cannot be matched, and no secret means no guests.
+  assert.notEqual(key, guestKey("192.0.2.12", "b"));
+  assert.equal(guestKey("192.0.2.12", ""), null);
+});
+
+test("a mistyped guest limit never removes the limit", () => {
+  assert.deepEqual(guestLimits({}), { network: 10, total: 100 });
+  assert.deepEqual(guestLimits({ GUEST_QUESTIONS_PER_NETWORK: "3", GUEST_QUESTIONS_PER_DAY: "250" }), { network: 3, total: 250 });
+  for (const bad of ["", " ", "0", "-1", "lots", "1.5", "Infinity"]) {
+    assert.deepEqual(guestLimits({ GUEST_QUESTIONS_PER_NETWORK: bad, GUEST_QUESTIONS_PER_DAY: bad }), { network: 10, total: 100 });
   }
 });

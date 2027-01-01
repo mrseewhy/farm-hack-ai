@@ -1,6 +1,6 @@
 # Guest questions: how much to remember about a network
 
-> **Waiting for a decision.** Nothing described under "Recommended" has been built. Prepared 1 January 2027.
+> **Decided on 1 January 2027: option E and the sign-in record cleanup, as recommended.** "What happens today" below describes the rules before this change. Review the limits after a month, using the refusal counts on the dashboard.
 
 ## The question
 
@@ -67,10 +67,10 @@ Nigeria's Data Protection Act covers anything that can identify a person, includ
 
 | | Recommended | Decision |
 | --- | --- | --- |
-| Questions for each connection | 10 every 24 hours | |
-| Total guest questions a day | 100 | |
-| How long the scrambled code is kept | 24 hours | |
-| Delete expired sign-in records | Yes, daily | |
+| Questions for each connection | 10 every 24 hours | Agreed |
+| Total guest questions a day | 100 | Agreed |
+| How long the scrambled code is kept | 24 hours | Agreed |
+| Delete expired sign-in records | Yes, daily | Agreed |
 
 ## Sources
 

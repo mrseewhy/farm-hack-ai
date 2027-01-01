@@ -1,7 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
-import { randomBytes } from "node:crypto";
 import { Pool } from "pg";
-import { answerCrop, signUpAdmin, uniqueAdminEmail } from "./helpers";
+import { answerCrop, signUpAdmin, uniqueAdminEmail, testIp } from "./helpers";
 
 test.skip(process.env.E2E_DISPOSABLE_DB !== "1", "Disposable local database required");
 const db = new Pool({ connectionString: process.env.DATABASE_URL });
@@ -13,7 +12,7 @@ const fits = async (page: Page, width: number) =>
 
 test("a guest's report is followed through contact, a visit and closure", async ({ page, browser }) => {
   await page.setViewportSize({ width: 320, height: 680 });
-  await page.setExtraHTTPHeaders({ "x-forwarded-for": "2001:db8::" + randomBytes(6).toString("hex").match(/.{4}/g)!.join(":") });
+  await page.setExtraHTTPHeaders({ "x-forwarded-for": testIp() });
   const question = "Maize leaves look burned " + Date.now();
   await page.goto("/chat");
   await page.locator("textarea").fill(question);

@@ -1,5 +1,6 @@
-import { createHmac } from "node:crypto";
+import { createHmac, randomBytes } from "node:crypto";
 import { expect, type Page } from "@playwright/test";
+import { guestKey } from "../lib/guest-limit";
 import { CONSENT_POLICY_VERSION } from "../lib/consent";
 
 /**
@@ -182,3 +183,11 @@ export async function expectCleanPhoto(page: Page, address: string) {
   expect({ width, height, exif, orientation }).toEqual({ width: 600, height: 800, exif: undefined, orientation: undefined });
   expect(stored.includes("SECRET-PHONE")).toBe(false);
 }
+
+/** An address on a connection of its own. Guests are counted by the first half of it. */
+export function testIp(): string {
+  return `2001:db8:${randomBytes(4).toString("hex").match(/.{4}/g)!.join(":")}::1`;
+}
+
+/** The code stored in place of that address. */
+export const networkKey = (ip: string): string => guestKey(ip)!;

@@ -136,6 +136,7 @@ function Health({ data }: { data: AiTelemetrySummary }) {
     ["Quota failures", data.quotaFailures], ["Safety flags", data.safetyFlagTotal],
     ["Failed photos", data.imageFailureTotal], ["Est. cost", data.estimatedCostMicroUsd ? formatMicroUsd(data.estimatedCostMicroUsd) : "—"],
     ["Cost per assessment", data.estimatedCostMicroUsd ? formatMicroUsd(data.costPerAssessmentMicroUsd) : "—"],
+    ["Guest questions", `${data.guests.asked} of ${data.guests.limit}`],
     ["Calls with unknown cost", data.unreportedCalls],
     ["Tokens in / out", `${data.inputTokens.toLocaleString()} / ${data.outputTokens.toLocaleString()}`],
   ] as const;
@@ -166,6 +167,9 @@ function Health({ data }: { data: AiTelemetrySummary }) {
                 <div key={label}><dt className="text-muted-foreground">{label}</dt><dd className="mt-1 font-semibold">{value}</dd></div>
               ))}
             </dl>
+            <p className="mt-4 text-sm text-muted-foreground">
+              Guests turned away in 7 days · {data.guests.used} had already asked, {data.guests.network} shared a busy connection, {data.guests.full} came after the daily total was reached.
+            </p>
             {data.imageBytesOriginal > 0 && (
               <p className="mt-4 text-sm text-muted-foreground">
                 Photos downscaled · {data.imageOptimized}. Sent {Math.round(data.imageBytesSent / 1024).toLocaleString()} KB of {Math.round(data.imageBytesOriginal / 1024).toLocaleString()} KB.

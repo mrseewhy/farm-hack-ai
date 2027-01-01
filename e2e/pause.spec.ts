@@ -1,7 +1,6 @@
-import { randomBytes } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
 import { Pool } from "pg";
-import { answerCrop, invite, join, sendSymptom, setUpSecondStep, signUp, signUpAdmin, taggedPhoto, uniqueAdminEmail, uniqueEmail } from "./helpers";
+import { answerCrop, invite, join, sendSymptom, setUpSecondStep, signUp, signUpAdmin, taggedPhoto, uniqueAdminEmail, uniqueEmail, testIp } from "./helpers";
 
 test.skip(process.env.E2E_DISPOSABLE_DB !== "1", "Disposable local database required");
 const db = new Pool({ connectionString: process.env.DATABASE_URL });
@@ -55,7 +54,7 @@ test("a manager pauses answers, farmers keep their drafts, and only an administr
   await expect(page.getByRole("button", { name: "Ask us to contact you" })).toBeVisible();
 
   // A guest sees it before typing, and keeps their one question.
-  await guest.setExtraHTTPHeaders({ "x-forwarded-for": "2001:db8::" + randomBytes(6).toString("hex").match(/.{4}/g)!.join(":") });
+  await guest.setExtraHTTPHeaders({ "x-forwarded-for": testIp() });
   await guest.setViewportSize({ width: 320, height: 680 });
   await guest.goto("/chat");
   await expect(notice(guest)).toBeVisible();

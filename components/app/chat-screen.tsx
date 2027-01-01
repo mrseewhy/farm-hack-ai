@@ -57,7 +57,7 @@ import {
   recordFollowUp,
   getFollowUpReminders,
 } from "@/lib/data/actions";
-import { askGuest, closeGuest, deleteGuest, guestStartAgain, guestWithoutPhoto, prepareGuest, retryGuest } from "@/lib/data/actions/guest";
+import { askGuest, closeGuest, deleteGuest, guestStartAgain, guestWithoutPhoto, noteRefusal, prepareGuest, retryGuest } from "@/lib/data/actions/guest";
 import { lagosTime } from "@/lib/clock";
 import { cn } from "@/lib/utils";
 
@@ -171,7 +171,7 @@ export function ChatScreen({
   name?: string;
   guestRetentionDays?: number;
   guestClosesAt?: Date;
-  guest?: "ready" | "answered" | "used" | "unavailable";
+  guest?: "ready" | "answered" | "used" | "network" | "full" | "unavailable";
   initialLanguage: Language | null | undefined;
   conversationId?: number;
   initialConversation?: Conversation & {
@@ -180,11 +180,12 @@ export function ChatScreen({
 }) {
   const router = useRouter();
   const hydrated = useHydrated();
-  const [guestBlocked, setGuestBlocked] = useState(false);
+  const [guestBlocked, setGuestBlocked] = useState<"used" | "network" | "full" | null>(null);
   const [needsPolicy, setNeedsPolicy] = useState(!policyAccepted);
   // The server decides on every send. This only shows the notice.
   const [paused, setPaused] = useState(answersPaused);
-  const gated = guestBlocked || guest === "used" || guest === "unavailable";
+  const refused = guestBlocked ?? (guest === "used" || guest === "network" || guest === "full" ? guest : null);
+  const gated = refused !== null || guest === "unavailable";
   // An account or a saved guest chat has its own language. Before that, a guest
   // gets the one last chosen in this browser.
   const [savedLanguage, setLanguage] = useState<Language | null>(initialLanguage ?? null);
@@ -316,6 +317,18 @@ export function ChatScreen({
       window.removeEventListener("focus", sync);
     };
   }, [guest, messages.length, waiting, router]);
+
+  // Count guests who were turned away, once for each tab, so the limits can be reviewed.
+  useEffect(() => {
+    if (!refused) return;
+    try {
+      if (sessionStorage.getItem("farmhack:refused") === refused) return;
+      sessionStorage.setItem("farmhack:refused", refused);
+    } catch {
+      // Without storage it may be counted again after a reload.
+    }
+    noteRefusal().catch(() => {});
+  }, [refused]);
 
   // Ask the server whether any assessment is old enough to follow up on.
   // Reminders are guidance, not critical path, so a failure is only logged.
@@ -496,8 +509,8 @@ export function ChatScreen({
         setProgress("analyzing");
         await prepareGuest();
         const result = await askGuest(form).catch(() => "lost" as const);
-        if (result === "used") {
-          setGuestBlocked(true);
+        if (result === "used" || result === "network" || result === "full") {
+          setGuestBlocked(result);
           setDraft("");
           removeUpload();
           router.refresh();
@@ -1374,7 +1387,7 @@ export function ChatScreen({
                     {t(guest === "unavailable" ? "appName" : "guestInvitation", language)}
                   </h1>
                   <p className="mt-3 text-pretty text-muted-foreground">
-                    {t(guest === "unavailable" ? "guestUnavailable" : "guestUsed", language)}
+                    {t(refused ? ({ used: "guestUsed", network: "guestNetworkFull", full: "guestDayFull" })[refused] : "guestUnavailable", language)}
                   </p>
                   {guest !== "unavailable" && (
                     <Link href="/contact?topic=privacy" className="mt-3 inline-flex min-h-11 items-center text-sm font-semibold text-primary underline underline-offset-4">

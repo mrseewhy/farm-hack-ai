@@ -139,7 +139,7 @@ for (const width of [320, 1280]) {
     await legal.getByRole("link", { name: "Privacy Policy" }).click();
     await expect(page).toHaveURL("/privacy");
     await expect(page.locator("main header h1")).toHaveText("Privacy Policy");
-    await expect(page.getByText(/one question per IP address/i)).toBeVisible();
+    await expect(page.getByText(/one question every 24 hours/i)).toBeVisible();
     expect(await copyrightStyle()).toEqual(homeStyle);
     for (const path of ["/chat", "/login", "/signup", "/forgot-password", "/reset-password"]) {
       await page.goto(path);
@@ -225,7 +225,7 @@ test("a sample leads to the worked example without sending a guest question", as
   await expect(page.getByText(/Sample question from a tomato grower/)).toBeVisible();
   await page.getByRole("banner").getByRole("link", { name: "Ask Vunata" }).click();
   await page.getByRole("button", { name: "Privacy Policy" }).click();
-  await expect(page.getByText(/We store the IP address with the question/)).toBeVisible();
+  await expect(page.getByText(/We do not store the address/)).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.locator("textarea")).toBeEnabled();
 });

@@ -1,7 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
-import { randomBytes } from "node:crypto";
 import { Pool } from "pg";
-import { answerCrop, sendSymptom, signUp, signUpAdmin, uniqueAdminEmail, uniqueEmail } from "./helpers";
+import { answerCrop, sendSymptom, signUp, signUpAdmin, uniqueAdminEmail, uniqueEmail, testIp } from "./helpers";
 
 test.skip(process.env.E2E_DISPOSABLE_DB !== "1", "Disposable local database required");
 const db = new Pool({ connectionString: process.env.DATABASE_URL });
@@ -14,7 +13,7 @@ const reports = async (id: number) => (await db.query(
   "select source, reason, details from answer_reports where assessment_id = $1 order by id", [id])).rows;
 
 async function askAsGuest(page: Page, question: string) {
-  const ip = "2001:db8::" + randomBytes(6).toString("hex").match(/.{4}/g)!.join(":");
+  const ip = testIp();
   await page.setExtraHTTPHeaders({ "x-forwarded-for": ip });
   await page.goto("/chat");
   await page.locator("textarea").fill(question);

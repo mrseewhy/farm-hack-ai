@@ -8,7 +8,6 @@ import {
   integer,
   jsonb,
   primaryKey,
-  inet,
   boolean,
   index,
   uniqueIndex,
@@ -186,15 +185,25 @@ export const aiEvents = pgTable("ai_events", {
   index("ai_events_failure_kind_idx").on(table.failureKind),
 ]);
 
-// An IP controls admission only. Only the browser's random receipt can
-// reopen a guest conversation. Deleting a chat cannot reset the allowance.
-export const guestPrompts = pgTable("guest_prompts", {
-  ip: inet("ip").primaryKey(),
+// One row for each guest question in the last 24 hours. network_key is a keyed
+// code made from the address, which is never stored. It only limits how many
+// questions a connection may ask: a chat opens with the browser's own receipt.
+// Deleting a chat leaves its row, so it does not give another question.
+export const guestSlots = pgTable("guest_slots", {
+  id: serial("id").primaryKey(),
+  networkKey: text("network_key").notNull(),
   messageId: integer("message_id").unique().references(() => messages.id, { onDelete: "set null" }),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 }, (table) => [
-  index("guest_prompts_created_at_idx").on(table.createdAt),
+  index("guest_slots_created_at_idx").on(table.createdAt),
 ]);
+
+// How often guests were turned away each day, and why. Counts only.
+export const guestRefusals = pgTable("guest_refusals", {
+  day: date("day").notNull(),
+  reason: text("reason").notNull(), // used | network | full
+  count: integer("count").notNull(),
+}, (table) => [primaryKey({ columns: [table.day, table.reason] })]);
 
 export const assessmentUsage = pgTable("assessment_usage", {
   // Intentionally independent of chat deletion. Retain only the rolling window.
@@ -656,7 +665,8 @@ export const tables = {
   aiEvents,
   assessmentJobs,
   assessmentUsage,
-  guestPrompts,
+  guestSlots,
+  guestRefusals,
   userConsents,
   safetyReviews,
   errorEvents,

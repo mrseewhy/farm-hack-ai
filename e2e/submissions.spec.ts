@@ -1,7 +1,6 @@
-import { randomBytes } from "node:crypto";
 import { expect, test, type Page, type Route } from "@playwright/test";
 import { Pool } from "pg";
-import { signUp, taggedPhoto, uniqueEmail } from "./helpers";
+import { signUp, taggedPhoto, uniqueEmail, networkKey, testIp } from "./helpers";
 
 test.skip(process.env.E2E_DISPOSABLE_DB !== "1" || Boolean(process.env.E2E_BASE_URL), "Disposable local database required");
 const db = new Pool({ connectionString: process.env.DATABASE_URL });
@@ -152,7 +151,7 @@ test("a question is answered even if the farmer's phone goes off after sending",
 });
 
 test("a guest whose reply is lost still opens their own answer, and can undo a missing photo", async ({ page, browser }) => {
-  const ip = "2001:db8::" + randomBytes(6).toString("hex").match(/.{4}/g)!.join(":");
+  const ip = testIp();
   await page.setExtraHTTPHeaders({ "x-forwarded-for": ip });
   await page.goto("/chat");
   await expect(page.locator("textarea")).toBeEnabled();
@@ -170,7 +169,7 @@ test("a guest whose reply is lost still opens their own answer, and can undo a m
 
   // The same chat as if the server had stopped before the photo arrived.
   const { rows: [{ id, chat }] } = await db.query(
-    "select m.id, m.conversation_id chat from guest_prompts g join messages m on m.id = g.message_id where g.ip = $1", [ip]);
+    "select m.id, m.conversation_id chat from guest_slots g join messages m on m.id = g.message_id where g.network_key = $1", [networkKey(ip)]);
   await db.query("delete from assessments where message_id = $1", [id]);
   await db.query("delete from messages where conversation_id = $1 and role = 'assistant'", [chat]);
   await db.query("delete from message_images where message_id = $1", [id]);
@@ -179,7 +178,7 @@ test("a guest whose reply is lost still opens their own answer, and can undo a m
   await page.reload();
   await page.getByRole("button", { name: "Remove and start again" }).click();
   await expect(page.getByRole("heading", { level: 1, name: /what’s happening/i })).toBeVisible();
-  expect((await db.query("select 1 from guest_prompts where ip = $1", [ip])).rowCount).toBe(0);
+  expect((await db.query("select 1 from guest_slots where network_key = $1", [networkKey(ip)])).rowCount).toBe(0);
   await page.locator("textarea").fill("Brown patches again");
   await sendButton(page).click();
   await expect(answer(page)).toBeVisible();

@@ -1,7 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
-import { randomBytes } from "node:crypto";
 import { Pool } from "pg";
-import { expectCleanPhoto, taggedPhoto, answerCrop, sendSymptom, signUp, signUpAdmin, uniqueAdminEmail, uniqueEmail } from "./helpers";
+import { expectCleanPhoto, taggedPhoto, answerCrop, sendSymptom, signUp, signUpAdmin, uniqueAdminEmail, uniqueEmail, networkKey, testIp } from "./helpers";
 
 const local = ["localhost", "127.0.0.1", "[::1]"];
 test.skip(
@@ -20,10 +19,6 @@ async function guest(page: Page, ip: string) {
   await expect(page.locator("textarea")).toBeEnabled();
   // No account prompt before the first question. The menu alone offers the way back in.
   await expect(page.locator('main a[href^="/login"], a[href^="/signup"], a[href*="from=chat"]')).toHaveCount(0);
-}
-
-function testIp() {
-  return "2001:db8::" + randomBytes(6).toString("hex").match(/.{4}/g)!.join(":");
 }
 
 test("signup automatically reopens the same private guest question and photo", async ({ page, browser }) => {
@@ -50,7 +45,7 @@ test("signup automatically reopens the same private guest question and photo", a
   await expect(page.getByRole("main").getByText(question)).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
   const saved = await db.query(
-    "select m.content, m.conversation_id from guest_prompts g join messages m on m.id=g.message_id where g.ip=$1", [ip]
+    "select m.content, m.conversation_id from guest_slots g join messages m on m.id=g.message_id where g.network_key=$1", [networkKey(ip)]
   );
   expect(saved.rows[0].content).toBe(question);
   const id = saved.rows[0].conversation_id;
@@ -60,8 +55,7 @@ test("signup automatically reopens the same private guest question and photo", a
   await expectCleanPhoto(page, photo);
   const other = await browser.newPage({ extraHTTPHeaders: { "x-forwarded-for": ip } });
   await other.goto("/chat");
-  await expect(other.getByRole("heading", { level: 1, name: /sign in or create an account/i })).toBeVisible();
-  await expect(other.locator("textarea")).toHaveCount(0);
+  await expect(other.locator("textarea")).toBeEnabled();
   expect(await other.content()).not.toContain(question);
   // Sharing a network is not enough, and an old receipt stops working.
   expect((await other.request.get(photo)).status()).toBe(404);
@@ -109,10 +103,11 @@ test("an unrelated signup leaves the guest conversation private", async ({ page 
   expect((await page.context().cookies()).some(c => c.name === "farmhack-guest")).toBe(true);
 });
 
-test("two simultaneous guests on one IP can submit only one prompt", async ({ page, browser }) => {
+test("two simultaneous guests cannot share the last place on a connection", async ({ page, browser }) => {
   const second = await browser.newPage();
   const ip = testIp();
   await Promise.all([guest(page, ip), guest(second, ip)]);
+  await db.query("insert into guest_slots (network_key) select $1 from generate_series(1, 9)", [networkKey(ip)]);
   await Promise.all([page, second].map(async (tab, index) => {
     await tab.locator("textarea").fill(`Maize looks dry in field ${index}`);
     await tab.getByRole("button", { name: /send message/i }).click();
@@ -121,7 +116,7 @@ test("two simultaneous guests on one IP can submit only one prompt", async ({ pa
     await expect(tab).toHaveURL(/\/chat$/);
   }));
   const counts = await db.query(
-    "select count(*)::int n from guest_prompts g join assessments a on a.message_id=g.message_id where g.ip=$1", [ip]
+    "select count(*)::int n from guest_slots g join assessments a on a.message_id=g.message_id where g.network_key=$1", [networkKey(ip)]
   );
   expect(counts.rows[0].n).toBe(1);
   await expect.poll(async () => {
@@ -149,18 +144,18 @@ test("a provider outage queues the guest prompt and keeps the next turn gated", 
   await page.reload();
   await expect(page.getByRole("link", { name: "Sign in", exact: true })).toHaveAttribute("href", "/login?from=chat");
   const jobs = await db.query(
-    "select j.status from guest_prompts g join assessment_jobs j on j.message_id=g.message_id where g.ip=$1",
-    [ip]
+    "select j.status from guest_slots g join assessment_jobs j on j.message_id=g.message_id where g.network_key=$1",
+    [networkKey(ip)]
   );
   expect(jobs.rows).toEqual([{ status: "queued" }]);
 
   // A valid-looking cookie cannot extend the private transcript window.
   await db.query(
-    "update conversations set created_at=(now() at time zone 'UTC') - interval '25 hours' where id=(select conversation_id from messages join guest_prompts on guest_prompts.message_id=messages.id where ip=$1)",
-    [ip]
+    "update conversations set created_at=(now() at time zone 'UTC') - interval '25 hours' where id=(select conversation_id from messages join guest_slots on guest_slots.message_id=messages.id where network_key=$1)",
+    [networkKey(ip)]
   );
   await page.reload();
-  await expect(page.getByRole("heading", { level: 1, name: /sign in or create an account/i })).toBeVisible();
+  await expect(page.locator("textarea")).toBeEnabled();
   expect(await page.content()).not.toContain("e2e-force-provider-failure");
 });
 
@@ -170,9 +165,9 @@ test("a guest gets the answer by pressing Retry, and cannot retry without limit"
   await page.locator("textarea").fill("e2e-force-provider-failure: curled leaves");
   await page.getByRole("button", { name: /send message/i }).click();
   const retry = page.getByRole("button", { name: /retry analysis/i });
-  const own = "(select message_id from guest_prompts where ip=$1)";
-  const cool = () => db.query(`update assessment_usage set attempted_at=null where message_id=${own}`, [ip]);
-  const attempts = async () => (await db.query(`select attempts from assessment_jobs where message_id=${own}`, [ip])).rows[0].attempts;
+  const own = "(select message_id from guest_slots where network_key=$1)";
+  const cool = () => db.query(`update assessment_usage set attempted_at=null where message_id=${own}`, [networkKey(ip)]);
+  const attempts = async () => (await db.query(`select attempts from assessment_jobs where message_id=${own}`, [networkKey(ip)])).rows[0].attempts;
 
   await expect(retry).toBeVisible();
   await cool();
@@ -181,7 +176,7 @@ test("a guest gets the answer by pressing Retry, and cannot retry without limit"
   expect(await attempts()).toBe(1);
 
   // Two are kept for the worker. The database test covers an old page that still shows the button.
-  await db.query(`update assessment_jobs set attempts=3 where message_id=${own}`, [ip]);
+  await db.query(`update assessment_jobs set attempts=3 where message_id=${own}`, [networkKey(ip)]);
   await page.reload();
   await expect(page.getByText(/We’ll try again by about/)).toBeVisible();
   await expect(retry).toHaveCount(0);
@@ -190,12 +185,12 @@ test("a guest gets the answer by pressing Retry, and cannot retry without limit"
   const other = await (await browser.newContext()).newPage();
   await other.setExtraHTTPHeaders({ "x-forwarded-for": ip });
   await other.goto("/chat");
-  await expect(other.getByRole("heading", { level: 1, name: /sign in or create an account/i })).toBeVisible();
+  await expect(other.locator("textarea")).toBeEnabled();
   expect(await other.content()).not.toContain("curled leaves");
   await other.context().close();
 
-  await db.query(`update messages set content='curled leaves' where id=${own}`, [ip]);
-  await db.query(`update assessment_jobs set attempts=1 where message_id=${own}`, [ip]);
+  await db.query(`update messages set content='curled leaves' where id=${own}`, [networkKey(ip)]);
+  await db.query(`update assessment_jobs set attempts=1 where message_id=${own}`, [networkKey(ip)]);
   await cool();
   await page.reload();
   await retry.click();
@@ -343,7 +338,7 @@ test("follow-up button opens login without submitting a second guest turn", asyn
   await expect(page).toHaveURL(/\/login\?from=chat$/);
   await expect(page.getByRole("link", { name: "Create an account" })).toHaveAttribute("href", "/signup?from=chat");
   const result = await db.query(
-    "select count(*)::int n from messages where role='user' and conversation_id=(select conversation_id from messages join guest_prompts on guest_prompts.message_id=messages.id where ip=$1)", [ip]
+    "select count(*)::int n from messages where role='user' and conversation_id=(select conversation_id from messages join guest_slots on guest_slots.message_id=messages.id where network_key=$1)", [networkKey(ip)]
   );
   expect(result.rows[0].n).toBe(1);
   await page.getByRole("link", { name: "Back to your chat" }).click();
@@ -439,12 +434,15 @@ async function askGuestQuestion(page: Page, ip: string, text: string, photo = fa
   await page.locator("textarea").fill(text);
   await page.getByRole("button", { name: /send message/i }).click();
   await expect(page.getByText(/observed signs/i).first()).toBeVisible();
-  return (await db.query("select m.conversation_id id from guest_prompts g join messages m on m.id = g.message_id where g.ip = $1", [ip])).rows[0].id as number;
+  return (await db.query("select m.conversation_id id from guest_slots g join messages m on m.id = g.message_id where g.network_key = $1", [networkKey(ip)])).rows[0].id as number;
 }
-const limit = "One free question for each internet connection. You can reopen the answer here for 24 hours.";
+const limit = "One free question every 24 hours. You can reopen the answer here until then.";
+const alreadyAsked = /already used its free question/i;
 const exists = async (id: number) => (await db.query("select 1 from conversations where id = $1", [id])).rowCount === 1;
 
-test("two phones share one free question, and each choice does what it says", async ({ page, browser }) => {
+test("two phones on one connection each get a question, and deleting does what it says", async ({ page, browser }) => {
+  const refusals = async () => (await db.query("select coalesce(sum(count), 0)::int n from guest_refusals where reason = 'network'")).rows[0].n as number;
+  const refusedBefore = await refusals();
   const ip = testIp();
   await page.setViewportSize({ width: 320, height: 568 });
   await guest(page, ip);
@@ -452,15 +450,11 @@ test("two phones share one free question, and each choice does what it says", as
   const id = await askGuestQuestion(page, ip, "Spots on the lower leaves", true);
   await expect(page.getByText(/You can open this chat on this device until \d{1,2}:\d\d [ap]m tomorrow\./)).toBeVisible();
 
-  // The second phone is told why, and sees nothing of the first.
+  // The second phone may ask its own, and sees nothing of the first.
   const second = await (await browser.newContext({ viewport: { width: 320, height: 568 }, extraHTTPHeaders: { "x-forwarded-for": ip } })).newPage();
   await second.goto("/chat");
-  await expect(second.getByText(/free question for this internet connection has been used/i)).toBeVisible();
-  await expect(second.getByRole("link", { name: "Ask us to delete an old guest chat" })).toBeInViewport({ ratio: 1 });
-  await expect(second.getByRole("link", { name: "Ask us to delete an old guest chat" })).toHaveAttribute("href", "/contact?topic=privacy");
-  await expect(second.getByText("Sharing this phone?")).toHaveCount(0);
+  await expect(second.locator("textarea")).toBeEnabled();
   expect(await second.content()).not.toContain("Spots on the lower leaves");
-  expect(await second.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
 
   await page.getByText("Sharing this phone?").click();
   await expect(page.getByText(`Chat number ${id}.`)).toBeVisible();
@@ -474,15 +468,35 @@ test("two phones share one free question, and each choice does what it says", as
   expect(await exists(id)).toBe(true);
   page.once("dialog", (dialog) => dialog.accept());
   await page.getByRole("button", { name: "Delete conversation" }).click();
-  await expect(page.getByText(/free question for this internet connection has been used/i)).toBeVisible();
+  await expect(page.getByText(alreadyAsked)).toBeVisible();
   expect(await exists(id)).toBe(false);
   expect((await db.query("select 1 from assessments where conversation_id = $1", [id])).rowCount).toBe(0);
   const { access } = await import("node:fs/promises");
   await expect(access(file.replace("e2e/", ".e2e-uploads/"))).rejects.toThrow();
-  // The shared limit does not start over for either phone.
-  expect((await db.query("select message_id from guest_prompts where ip = $1", [ip])).rows).toEqual([{ message_id: null }]);
+  // Deleting does not give this phone another question. Its place stays, with no link to the chat.
+  expect((await db.query("select message_id from guest_slots where network_key = $1", [networkKey(ip)])).rows).toEqual([{ message_id: null }]);
+  await page.reload();
+  await expect(page.getByText(alreadyAsked)).toBeVisible();
+
+  // Once ten have asked from this connection, the second phone is told why, even on a page opened before.
+  await db.query("insert into guest_slots (network_key) select $1 from generate_series(1, 9)", [networkKey(ip)]);
+  await second.locator("textarea").fill("Holes in the leaves");
+  await second.getByRole("button", { name: /send message/i }).click();
+  const busy = second.getByText(/Many free questions have come from your internet connection today/);
+  await expect(busy).toBeVisible();
   await second.reload();
-  await expect(second.locator("textarea")).toHaveCount(0);
+  await expect(busy).toBeVisible();
+  const oldChat = second.getByRole("link", { name: "Ask us to delete an old guest chat" });
+  await expect(oldChat).toBeInViewport({ ratio: 1 });
+  await expect(oldChat).toHaveAttribute("href", "/contact?topic=privacy");
+  expect(await second.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  // Counted once for this tab, as a total.
+  await expect.poll(refusals).toBe(refusedBefore + 1);
+
+  // A day later the connection is free again.
+  await db.query("update guest_slots set created_at = now() - interval '25 hours' where network_key = $1", [networkKey(ip)]);
+  await second.reload();
+  await expect(second.locator("textarea")).toBeEnabled();
   await second.context().close();
 });
 
@@ -492,7 +506,7 @@ test("closing a guest chat hides it here, and an administrator can delete it on 
   await page.getByText("Sharing this phone?").click();
   page.once("dialog", (dialog) => dialog.accept());
   await page.getByRole("button", { name: "Close on this phone" }).click();
-  await expect(page.getByText(/free question for this internet connection has been used/i)).toBeVisible();
+  await expect(page.getByText(alreadyAsked)).toBeVisible();
   expect((await page.context().cookies()).some(({ name }) => name === "farmhack-guest")).toBe(false);
   await page.goBack();
   await expect(page.getByText("Holes in the young leaves")).toHaveCount(0);
@@ -509,8 +523,11 @@ test("closing a guest chat hides it here, and an administrator can delete it on 
   await admin.getByRole("button", { name: "Delete for good" }).click();
   await expect(admin.getByText("This chat has an open case. Close the case first.")).toBeVisible();
   expect(await exists(id)).toBe(true);
-  await db.query("delete from answer_reports where assessment_id = $1", [answer]);
-  await db.query("update assessments set spreading = false, structured_result = jsonb_set(structured_result::jsonb, '{uncertainty,level}', '\"low\"')::text where id = $1", [answer]);
+  // Staff finish with the case. One in ten answers is also picked for a routine check, so close it either way.
+  await db.query(`insert into safety_reviews (assessment_id, admin_id, decision, notes, seen_report_id)
+    select $1, 'test', 'approved', 'Checked', max(id) from answer_reports where assessment_id = $1`, [answer]);
+  await db.query(`insert into case_updates (assessment_id, admin_id, seen_review_id, contact, visit, next_check, note)
+    select $1, 'test', max(id), 'none', 'not_needed', null, 'Done' from safety_reviews where assessment_id = $1`, [answer]);
   await open();
   await admin.getByRole("button", { name: "Delete for good" }).click();
   await expect(admin).toHaveURL("/admin/dashboard");

@@ -1,10 +1,9 @@
 import { recordActivity } from "@/lib/data/activity";
-import { cookies } from "next/headers";
 import { and, eq } from "drizzle-orm";
 import { auth } from "@/lib/auth";
 import { db, conversations, assessmentJobs } from "@/lib/data/dal";
 import { assessmentUsage } from "@/lib/data/dal/schema";
-import { guestCookie, guestReceipt } from "@/lib/data/guest";
+import { forgetGuest, guestReceipt } from "@/lib/data/guest";
 
 // Only a completed, same-origin chat sign-in should move a conversation.
 // The session and private receipt determine ownership, never an IP or URL.
@@ -32,8 +31,6 @@ export async function POST(request: Request) {
     await recordActivity(tx, userId, "guest_saved", chat.id);
     return chat.id;
   });
-  (await cookies()).set(guestCookie, "", {
-    path: "/", maxAge: 0, secure: process.env.NODE_ENV === "production", httpOnly: true,
-  });
+  await forgetGuest(receipt.createdAt);
   return Response.json({ id });
 }

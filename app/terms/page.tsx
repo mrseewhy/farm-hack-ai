@@ -24,7 +24,7 @@ const sections = [
   {
     id: "accounts",
     title: "Guest questions and accounts",
-    body: "You can ask one question as a guest. People on a shared network may need to sign in first. When you sign in or create an account from the guest chat in the same browser within 24 hours, we automatically save the conversation to your account and reopen it.",
+    body: "You can ask one question every 24 hours as a guest. We also limit how many guest questions come from one internet connection and in total, so you may need to sign in first. When you sign in or create an account from the guest chat in the same browser within 24 hours, we automatically save the conversation to your account and reopen it.",
   },
   {
     id: "photos",
