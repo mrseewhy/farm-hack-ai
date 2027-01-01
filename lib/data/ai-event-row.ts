@@ -29,6 +29,7 @@ export type AiEventRow = {
   inputTokens: number;
   outputTokens: number;
   estimatedCostMicroUsd: number;
+  unreportedCalls: number;
   imageBytesOriginal: number;
   imageBytesSent: number;
   imageOptimized: number;
@@ -57,6 +58,7 @@ export function aiEventToRow(
     inputTokens: event.inputTokens,
     outputTokens: event.outputTokens,
     estimatedCostMicroUsd: event.estimatedCostMicroUsd,
+    unreportedCalls: event.unreportedCalls,
     imageBytesOriginal: event.imageBytesOriginal,
     imageBytesSent: event.imageBytesSent,
     imageOptimized: event.imageOptimized,

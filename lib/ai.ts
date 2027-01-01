@@ -21,6 +21,7 @@ import {
 import {
   PROMPT_VERSION,
   classifyProviderFailure,
+  isAccountFailure,
   type AiEventOutcome,
   type AiFailureKind,
   type AiValidationOutcome,
@@ -240,11 +241,15 @@ Respond in ${language}.
 function withTimeout<T>(
   promise: Promise<T>,
   ms: number,
-  label: string
+  label: string,
+  onTimeout: () => void
 ): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     const timer = setTimeout(
-      () => reject(new Error(`${label} timed out after ${ms}ms`)),
+      () => {
+        reject(new Error(`${label} timed out after ${ms}ms`));
+        onTimeout();
+      },
       ms
     );
     promise.then(
@@ -443,6 +448,7 @@ export type AssessmentTelemetry = {
   inputTokens: number;
   outputTokens: number;
   estimatedCostMicroUsd: number;
+  unreportedCalls: number;
   imageBytesOriginal: number;
   imageBytesSent: number;
   imageOptimized: number;
@@ -462,6 +468,8 @@ export type AssessmentRawResponse = {
   /** Provider-reported token usage, when available. */
   inputTokens?: number;
   outputTokens?: number;
+  /** Calls cancelled before the provider reported their usage. */
+  unreportedCalls?: number;
 };
 
 export type RawAssessmentResponder = (
@@ -487,6 +495,8 @@ export async function generateRawAssessment(
 ): Promise<AssessmentRawResponse> {
   const failures: AiFailureKind[] = [];
   let attempts = 0;
+  // Every call counts, including those before the model that answered.
+  const usage = { inputTokens: 0, outputTokens: 0, unreportedCalls: 0 };
 
   // Image turns need longer than text turns, and the whole fallback chain must
   // finish inside one request budget.
@@ -523,10 +533,8 @@ export async function generateRawAssessment(
       break;
     }
     attempts += 1;
-    let inputTokens = 0;
-    let outputTokens = 0;
     const refusal = () => ({
-      text: "", blocked: true, model: candidate, fallbackAttempts: attempts, inputTokens, outputTokens,
+      text: "", blocked: true, model: candidate, fallbackAttempts: attempts, ...usage,
     });
     try {
       const model = getGenAI().getGenerativeModel({
@@ -537,22 +545,32 @@ export async function generateRawAssessment(
         ),
       });
 
-      const request = () =>
-        withTimeout(
+      const request = () => {
+        // Close the connection too. Google may still charge for the call.
+        const controller = new AbortController();
+        return withTimeout(
           model.generateContent({
             contents,
             generationConfig: GENERATION_CONFIG,
-          }),
+          }, { signal: controller.signal }),
           Math.min(perAttemptTimeoutMs, deadline - Date.now()),
-          `AI assessment (${candidate})`
+          `AI assessment (${candidate})`,
+          () => {
+            usage.unreportedCalls += 1;
+            controller.abort();
+          }
         );
+      };
 
       // Inspect structured block signals before text(), which can throw or
       // expose partial content depending on the provider's finish reason.
       const read = async () => {
         const { response } = await request();
-        inputTokens += response.usageMetadata?.promptTokenCount ?? 0;
-        outputTokens += response.usageMetadata?.candidatesTokenCount ?? 0;
+        const reported: { promptTokenCount?: number; candidatesTokenCount?: number; thoughtsTokenCount?: number } =
+          response.usageMetadata ?? {};
+        usage.inputTokens += reported.promptTokenCount ?? 0;
+        // Thinking is charged as output but reported on its own.
+        usage.outputTokens += (reported.candidatesTokenCount ?? 0) + (reported.thoughtsTokenCount ?? 0);
         if (response.promptFeedback?.blockReason ||
             response.candidates?.some(c => blockedReasons.has(c.finishReason ?? ""))) {
           return null;
@@ -578,27 +596,36 @@ export async function generateRawAssessment(
           // Let validation return the safe fallback for the original response.
         }
       }
-      return { text, model: candidate, fallbackAttempts: attempts, inputTokens, outputTokens };
+      return { text, model: candidate, fallbackAttempts: attempts, ...usage };
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       const kind = classifyProviderFailure(message);
       if (kind === "safety") return refusal();
       failures.push(kind);
+      // Every model uses the same key, so asking the others cannot help.
+      if (isAccountFailure(message)) break;
     }
   }
+  // Call it a set-up fault only when nothing else went wrong, because a
+  // set-up fault does not count towards the question's limit.
   throw new ProviderFailure(
-    failures.includes("quota") ? "quota" : failures.at(-1) ?? "unknown",
-    attempts
+    failures.includes("quota") ? "quota"
+      : failures.findLast((kind) => kind !== "config") ?? failures.at(-1) ?? "unknown",
+    attempts,
+    usage
   );
 }
 
 export class ProviderFailure extends Error {
   kind: AiFailureKind;
   attempts: number;
-  constructor(kind: AiFailureKind, attempts: number) {
+  usage: { inputTokens: number; outputTokens: number; unreportedCalls: number };
+  constructor(kind: AiFailureKind, attempts: number,
+    usage = { inputTokens: 0, outputTokens: 0, unreportedCalls: 0 }) {
     super("AI assessment is temporarily unavailable. Please try again in a few minutes.");
     this.kind = kind;
     this.attempts = attempts;
+    this.usage = usage;
   }
 }
 
@@ -620,6 +647,7 @@ function finalizeAssessment(
     latencyMs?: number;
     inputTokens?: number;
     outputTokens?: number;
+    unreportedCalls?: number;
     imageBytesOriginal?: number;
     imageBytesSent?: number;
     imageOptimized?: number;
@@ -668,6 +696,7 @@ function finalizeAssessment(
         inputTokens,
         outputTokens,
         estimatedCostMicroUsd: estimateCostMicroUsd(inputTokens, outputTokens),
+        unreportedCalls: options.unreportedCalls ?? 0,
         imageBytesOriginal: options.imageBytesOriginal ?? 0,
         imageBytesSent: options.imageBytesSent ?? 0,
         imageOptimized: options.imageOptimized ?? 0,
@@ -723,6 +752,7 @@ function finalizeAssessment(
       inputTokens,
       outputTokens,
       estimatedCostMicroUsd: estimateCostMicroUsd(inputTokens, outputTokens),
+      unreportedCalls: options.unreportedCalls ?? 0,
       imageBytesOriginal: options.imageBytesOriginal ?? 0,
       imageBytesSent: options.imageBytesSent ?? 0,
       imageOptimized: options.imageOptimized ?? 0,
@@ -854,6 +884,7 @@ export async function assessCropHealth({
       latencyMs: Date.now() - startedAt,
       inputTokens: raw.inputTokens,
       outputTokens: raw.outputTokens,
+      unreportedCalls: raw.unreportedCalls,
       imageBytesOriginal: originalImageBytes,
       imageBytesSent: sentImageBytes,
       imageOptimized: optimizedImages,

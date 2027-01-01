@@ -38,6 +38,7 @@ export type AiFailureKind =
   | "none"
   | "quota"
   | "timeout"
+  | "config"
   | "provider"
   | "safety"
   | "invalid"
@@ -61,6 +62,8 @@ export type AiEvent = {
   outputTokens: number;
   /** Estimated cost at configured rates, stored as integer micro-USD. */
   estimatedCostMicroUsd: number;
+  /** Calls cancelled before the provider reported their usage. */
+  unreportedCalls: number;
   imageBytesOriginal: number;
   imageBytesSent: number;
   imageOptimized: number;
@@ -94,6 +97,7 @@ const FAILURE_KINDS: AiFailureKind[] = [
   "none",
   "quota",
   "timeout",
+  "config",
   "provider",
   "safety",
   "invalid",
@@ -110,6 +114,9 @@ export function classifyProviderFailure(message: string): AiFailureKind {
   // Prefer an explicit refusal even when an SDK error also mentions a limit.
   if (/safety|blocked|responsible ai|content filter|prohibited|blocklist|\bspii\b|recitation/.test(value)) {
     return "safety";
+  }
+  if (isAccountFailure(value) || /\[404\b|is not found for api version/.test(value)) {
+    return "config";
   }
   if (
     /quota|rate.?limit|429|resource_exhausted|billing|exceeded.*(limit|quota)/.test(
@@ -132,6 +139,15 @@ export function classifyProviderFailure(message: string): AiFailureKind {
     return "invalid";
   }
   return "unknown";
+}
+
+/**
+ * The key, permission or billing set-up is wrong, so every model fails the same
+ * way until someone fixes it. A retired model name is also a set-up fault, but
+ * the next model can still answer.
+ */
+export function isAccountFailure(message: string): boolean {
+  return /\[40[13]\b|api.?key|permission.?denied|failed_precondition|enable billing/i.test(message);
 }
 
 function clampInt(
@@ -229,6 +245,7 @@ export function buildAiEvent(input: AiEventInput = {}): AiEvent {
       MAX_COST_MICRO_USD,
       0
     ),
+    unreportedCalls: clampInt(input.unreportedCalls, 0, MAX_ATTEMPTS, 0),
     imageBytesOriginal: clampInt(
       input.imageBytesOriginal,
       0,

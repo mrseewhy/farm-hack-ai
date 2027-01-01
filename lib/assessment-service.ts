@@ -28,10 +28,12 @@ import {
 import { buildGuidanceCitations, formatGuidanceContext, guidanceForDeployment, usableGuidanceArticles } from "@/lib/guidance";
 import { describesSpread } from "@/lib/triage";
 import { turnsForCrop, UNSPECIFIED_CROP } from "@/lib/crops";
-import { reserveUsage, releaseUsage, UsageUnavailable } from "@/lib/assessment-usage";
+import { estimateCostMicroUsd } from "@/lib/cost";
+import { refundAttempt, reserveUsage, releaseUsage, UsageUnavailable } from "@/lib/assessment-usage";
 import { aiEventToRow } from "@/lib/data/ai-event-row";
 import {
   ASSESSMENT_JOB_MAX_ATTEMPTS,
+  CONFIG_WAIT_HOURS,
   GUEST_ACCESS_HOURS,
   isJobExhausted,
   MANUAL_ATTEMPTS,
@@ -74,6 +76,8 @@ export type ExecuteAssessmentInput = {
   language: string;
   /** A worker failure is recorded on the job, not turned into a second job. */
   enqueueOnFailure?: boolean;
+  /** A person asked for this. Some tries are kept for the worker. */
+  manual?: boolean;
 };
 
 /** Build the persisted assistant reply text from a structured assessment. */
@@ -208,7 +212,8 @@ async function resolveExistingAssessment(
 
 /**
  * Enqueue (or re-activate) one retry-later job. The unique message_id index
- * means a duplicate request cannot create a second job.
+ * means a duplicate request cannot create a second job. Its attempts follow the
+ * question's own count, so queueing again never starts the limit over.
  */
 export async function enqueueAssessmentRetry(input: {
   conversationId: number;
@@ -218,6 +223,9 @@ export async function enqueueAssessmentRetry(input: {
   failureKind: string;
 }): Promise<number> {
   const now = new Date();
+  const [question] = await db.select({ tries: messages.aiAttempts }).from(messages).where(eq(messages.id, input.messageId));
+  const attempts = Math.max(0, (question?.tries ?? 0) - 1);
+  const availableAt = attempts ? nextRetryAt(now, attempts) : now;
   const [job] = await db
     .insert(assessmentJobs)
     .values({
@@ -226,17 +234,17 @@ export async function enqueueAssessmentRetry(input: {
       userId: input.userId,
       language: input.language,
       status: "queued",
-      attempts: 0,
+      attempts,
       maxAttempts: ASSESSMENT_JOB_MAX_ATTEMPTS,
-      availableAt: now,
+      availableAt,
       lastError: input.failureKind,
     })
     .onConflictDoUpdate({
       target: assessmentJobs.messageId,
       set: {
         status: "queued",
-        attempts: 0,
-        availableAt: now,
+        attempts,
+        availableAt,
         lastError: input.failureKind,
         updatedAt: now,
         completedAt: null,
@@ -299,7 +307,7 @@ export async function executeAssessment(
   if (existing) return existing;
   if (await answersPaused()) return holdForResume(input);
 
-  const lease = await reserveUsage(input.userId, input.messageId);
+  const lease = await reserveUsage(input.userId, input.messageId, input.manual ? 1 + MANUAL_ATTEMPTS : undefined);
   try {
     return await runReservedAssessment(input, message[0].content, message[0].crop);
   } finally {
@@ -413,6 +421,9 @@ async function runReservedAssessment(
       error instanceof Error ? error.message : String(error)
     );
 
+    const usage = error instanceof ProviderFailure ? error.usage : null;
+    if (failureKind === "config") await refundAttempt(input.messageId);
+
     // Record the failure before doing anything else so provider outages show
     // up in monitoring even if queueing also fails.
     await recordAiEvent(
@@ -427,6 +438,8 @@ async function runReservedAssessment(
         validationOutcome: "invalid",
         outcome: "error",
         failureKind,
+        ...usage,
+        estimatedCostMicroUsd: usage ? estimateCostMicroUsd(usage.inputTokens, usage.outputTokens) : 0,
       }),
       input.conversationId
     );
@@ -520,9 +533,10 @@ async function runReservedAssessment(
       };
     });
   } catch (insertError) {
+    // The answer was paid for, even though it was not saved.
+    await recordAiEvent(buildAiEvent({ ...telemetry, occurredAt: new Date().toISOString() }), input.conversationId);
     if (insertError instanceof AnswersPaused) {
-      // The AI was paid for this answer, so it still counts, but nobody sees it.
-      await recordAiEvent(buildAiEvent({ ...telemetry, occurredAt: new Date().toISOString() }), input.conversationId);
+      await refundAttempt(input.messageId);
       return holdForResume(input);
     }
     if (isUniqueViolation(insertError)) {
@@ -569,6 +583,7 @@ type ClaimedJob = {
   language: string;
   attempts: number;
   max_attempts: number;
+  waited_too_long: boolean;
 };
 
 /** Close jobs that must not be tried again. */
@@ -621,7 +636,8 @@ async function claimJob(conversationId?: number): Promise<ClaimedJob | undefined
       job.user_id,
       job.language,
       job.attempts,
-      job.max_attempts
+      job.max_attempts,
+      job.created_at <= now() - make_interval(hours => ${CONFIG_WAIT_HOURS}) as waited_too_long
   `);
 
   return result.rows[0] as unknown as ClaimedJob | undefined;
@@ -649,7 +665,7 @@ async function runClaimedJob(job: ClaimedJob): Promise<JobOutcome> {
     await finish({ status: "succeeded", completedAt: new Date(), lastError: null });
     return "succeeded";
   } catch (error) {
-    // Neither of these reached the AI, so neither is a failed attempt.
+    // None of the next three is a failed attempt.
     if (error instanceof AnswersPaused) {
       await finish({ status: "queued", attempts: job.attempts - 1, lastError: "paused" });
       return "paused";
@@ -658,8 +674,15 @@ async function runClaimedJob(job: ClaimedJob): Promise<JobOutcome> {
       await finish({ status: "queued", attempts: job.attempts - 1, availableAt: new Date(Date.now() + 60_000) });
       return "busy";
     }
+    if (error instanceof ProviderFailure && error.kind === "config" && !job.waited_too_long) {
+      await finish({ status: "queued", attempts: job.attempts - 1, lastError: "config", availableAt: new Date(Date.now() + 30 * 60_000) });
+      console.error(`Assessment retry job ${job.id} is waiting: the AI set-up is wrong`);
+      return "retried";
+    }
     const message = error instanceof ProviderFailure ? error.kind : "Assessment could not complete";
-    const exhausted = isJobExhausted(job.attempts, job.max_attempts);
+    const exhausted = isJobExhausted(job.attempts, job.max_attempts)
+      || (error instanceof ProviderFailure && error.kind === "config")
+      || (error instanceof UsageUnavailable && error.message === "exhausted");
     await finish(exhausted
       ? { status: "dead", lastError: message, completedAt: new Date() }
       : { status: "queued", availableAt: nextRetryAt(new Date(), job.attempts), lastError: message });

@@ -240,3 +240,73 @@ test("a provider block ends the attempt, including during JSON repair", async (t
     assert.deepEqual(assessment.immediateActions, []);
   }
 });
+
+/** Run the real SDK against a pretend Google. */
+async function offlineGemini(t, reply) {
+  const env = { ...process.env };
+  process.env.E2E_MODE = "0";
+  process.env.GEMINI_API_KEY = "offline-test";
+  t.after(() => {
+    for (const key of ["E2E_MODE", "GEMINI_API_KEY"]) {
+      if (env[key] === undefined) delete process.env[key];
+      else process.env[key] = env[key];
+    }
+  });
+  const mock = t.mock.method(globalThis, "fetch", reply);
+  const { generateRawAssessment, MODEL_CANDIDATES } = await import("@/lib/ai");
+  return { mock, models: MODEL_CANDIDATES,
+    run: () => generateRawAssessment([{ role: "user", parts: [{ text: "Yellow leaves" }] }], { language: "English" }) };
+}
+const refuse = (status, statusText, message) => Response.json({ error: { message } }, { status, statusText });
+
+test("a slow request is closed when we stop waiting, and counted as an unknown cost", async (t) => {
+  const signals = [];
+  const { run, models } = await offlineGemini(t, (_url, { signal }) => new Promise((_done, fail) => {
+    signals.push(signal);
+    signal.addEventListener("abort", () => fail(new DOMException("aborted", "AbortError")));
+  }));
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
+  const outcome = run().then(() => assert.fail("No answer expected"), (error) => error);
+  for (let second = 0; second < 60; second += 1) {
+    t.mock.timers.tick(1000);
+    await new Promise((done) => setImmediate(done));
+  }
+  const failure = await outcome;
+  assert.equal(failure.kind, "timeout");
+  assert.equal(signals.length, models.length);
+  assert.ok(signals.every((signal) => signal.aborted));
+  assert.deepEqual(failure.usage, { inputTokens: 0, outputTokens: 0, unreportedCalls: models.length });
+});
+
+test("thinking is counted as output", async (t) => {
+  const { e2eAssessmentText } = await import("@/lib/e2e");
+  const { run } = await offlineGemini(t, async () => Response.json({
+    candidates: [{ finishReason: "STOP", content: { parts: [{ text: e2eAssessmentText(false) }] } }],
+    usageMetadata: { promptTokenCount: 10, candidatesTokenCount: 5, thoughtsTokenCount: 40 },
+  }));
+  const { inputTokens, outputTokens, unreportedCalls } = await run();
+  assert.deepEqual({ inputTokens, outputTokens, unreportedCalls }, { inputTokens: 10, outputTokens: 45, unreportedCalls: 0 });
+});
+
+test("a set-up fault is told apart from a passing one", async (t) => {
+  let reply;
+  const { mock, run, models } = await offlineGemini(t, async () => reply());
+  const kindOf = async (next) => {
+    reply = next;
+    const before = mock.mock.callCount();
+    const error = await run().then(() => assert.fail("No answer expected"), (failure) => failure);
+    return [error.kind, mock.mock.callCount() - before];
+  };
+  // The key, its permission and its billing are shared, so one refusal is enough.
+  assert.deepEqual(await kindOf(() => refuse(400, "Bad Request", "API key not valid. Please pass a valid API key.")), ["config", 1]);
+  assert.deepEqual(await kindOf(() => refuse(403, "Forbidden", "Your API key was reported as leaked.")), ["config", 1]);
+  assert.deepEqual(await kindOf(() => refuse(400, "Bad Request", "The free tier is not available in your country. Please enable billing on your project.")), ["config", 1]);
+  // A retired model leaves the others to try.
+  assert.deepEqual(await kindOf(() => refuse(404, "Not Found", "models/old is not found for API version v1beta")), ["config", models.length]);
+  assert.deepEqual(await kindOf(() => refuse(429, "Too Many Requests", "You exceeded your current quota, please check your plan and billing details.")), ["quota", models.length]);
+  assert.deepEqual(await kindOf(() => refuse(503, "Service Unavailable", "The model is overloaded.")), ["provider", models.length]);
+  // One retired model must not make an outage look like a set-up fault.
+  let call = 0;
+  assert.deepEqual(await kindOf(() => (call += 1) === models.length
+    ? refuse(404, "Not Found", "models/old is not found for API version v1beta") : refuse(503, "Service Unavailable", "overloaded")), ["provider", models.length]);
+});

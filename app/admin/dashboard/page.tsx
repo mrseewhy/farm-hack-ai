@@ -136,6 +136,7 @@ function Health({ data }: { data: AiTelemetrySummary }) {
     ["Quota failures", data.quotaFailures], ["Safety flags", data.safetyFlagTotal],
     ["Failed photos", data.imageFailureTotal], ["Est. cost", data.estimatedCostMicroUsd ? formatMicroUsd(data.estimatedCostMicroUsd) : "—"],
     ["Cost per assessment", data.estimatedCostMicroUsd ? formatMicroUsd(data.costPerAssessmentMicroUsd) : "—"],
+    ["Calls with unknown cost", data.unreportedCalls],
     ["Tokens in / out", `${data.inputTokens.toLocaleString()} / ${data.outputTokens.toLocaleString()}`],
   ] as const;
   return (

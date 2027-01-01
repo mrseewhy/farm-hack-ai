@@ -98,6 +98,7 @@ erDiagram
 - `follow_ups` — farmer outcome feedback (`outcome`, `helpful`, free-text observation).
 - `knowledge_articles` — one row per guidance revision, with provenance (`source_backed` / `expert_reviewed`) and source metadata. Saved text never changes. Unique indexes allow one published and one open revision for each crop and problem.
 - `ai_events` — privacy-conscious telemetry (no farmer text, prompts, model output, or image URLs), including token counts, estimated cost, and image byte savings.
+- `messages.ai_attempts` — how many times a question went to the AI. The one limit for first tries, manual retries and the worker.
 - `assessment_usage` — atomic per-user reservations with short leases. The daily cleanup removes expired records independently of chat deletion.
 - `assessment_jobs` — retry-later queue with attempts, availability, and dead-letter state.
 - `answer_reports` — growers' concerns about one answer, from the report action or a "did not help" reply. A unique index keeps one of each per answer.

@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { Pool } from "pg";
 import path from "node:path";
 import { answerCrop, expectCleanPhoto, sendSymptom, signUp, taggedPhoto, uniqueEmail } from "./helpers";
 
@@ -72,6 +73,29 @@ test("a provider failure keeps the message and offers a retry", async ({ page })
   await expect(page.getByRole("button", { name: /retry analysis/i })).toBeVisible();
   await page.getByRole("button", { name: /retry analysis/i }).click();
   await expect(page.getByRole("button", { name: /retry analysis/i })).toBeEnabled();
+});
+
+test("after the last try, the farmer is told to ask again and Retry is gone", async ({ page }) => {
+  test.skip(process.env.E2E_DISPOSABLE_DB !== "1", "Disposable local database required");
+  const db = new Pool({ connectionString: process.env.DATABASE_URL });
+  await signUp(page, { email: uniqueEmail("last-try") });
+  await page.getByPlaceholder(/describe what you see/i).fill("e2e-force-provider-failure: brown edges");
+  await page.getByRole("button", { name: /send message/i }).click();
+  const retry = page.getByRole("button", { name: /retry analysis/i });
+  await expect(retry).toBeVisible({ timeout: 60_000 });
+  const chat = Number(page.url().split("/").at(-1));
+
+  // The open page still shows Retry. The server refuses, and the page catches up.
+  await db.query("update messages set ai_attempts = 6 where conversation_id = $1", [chat]);
+  await db.query("update assessment_jobs set status = 'dead', attempts = 5 where conversation_id = $1", [chat]);
+  await db.query("update assessment_usage set attempted_at = null where message_id in (select id from messages where conversation_id = $1)", [chat]);
+  await db.end();
+  await retry.click();
+  await expect(page.getByText("We tried several times but couldn’t answer this. Please send it again as a new question.")).toBeVisible();
+  await expect(retry).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByText(/We tried several times/)).toBeVisible();
+  await expect(retry).toHaveCount(0);
 });
 
 test("empty chat fits the screen and supports a photo-only turn", async ({

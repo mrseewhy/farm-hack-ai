@@ -148,7 +148,7 @@ also passed. Hosted CI and live provider delivery were outside this run.
 - **Asynchronous retry path.** If every provider candidate fails, the farmer's
   message stays saved and an `assessment_jobs` row is queued. The protected
   `/api/cron/retry-assessments` worker claims due jobs with
-  `FOR UPDATE SKIP LOCKED`, retries with 1 min → 6 h backoff, and marks exhausted
+  `FOR UPDATE SKIP LOCKED`, retries with 30 min → 6 h backoff, and marks exhausted
   jobs dead (which raises an alert). The first attempt is still synchronous.
 - **Clean photos before storage.** Every photo is decoded and saved as a new JPEG before
   it goes to Cloudinary, so its location, device and time details are left behind
@@ -209,6 +209,16 @@ ten waiting questions add an hour. A question gets five tries (then 30 minutes, 
 and 6 hours apart), all inside the 24 hours a guest can open their chat. If the AI is
 down longer than about 12 hours, a question can run out of tries. A guest may press
 **Retry analysis** for up to three of the five. Jobs for closed guest chats are not run.
+
+**One limit per question.** `messages.ai_attempts` counts the first try and every retry,
+whoever starts it: six in all, of which people can start four. It is never reset. A
+wrong key, billing or permission, or a set of retired model names, does not use up a
+try. Those questions wait up to 24 hours, and the health check sends an `ai_setup` alert.
+
+**Cost.** Tokens from every call are counted, including thinking, failed calls and
+answers that were not saved. A slow call is closed, but Google may still charge for it
+without saying how much, so the dashboard shows it under **Calls with unknown cost**.
+Compare the estimate with the Google bill, and check the two rates below.
 
 **Budget.** 24 short runs a day. Each wakes the database for about five minutes, or
 roughly 15 of the 100 compute hours Neon's free plan gives a project each month

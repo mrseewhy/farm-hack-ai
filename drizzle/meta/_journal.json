@@ -176,6 +176,13 @@
       "when": 1798731831727,
       "tag": "0024_answer_pauses",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1798741356952,
+      "tag": "0025_ai_attempts",
+      "breakpoints": true
     }
   ]
 }

@@ -51,6 +51,9 @@ export const messages = pgTable("messages", {
   crop: text("crop").notNull().default("plant"),
   language: text("language").notNull().default("English"),
   status: text("status").notNull().default("pending"), // "pending" | "sent" | "failed"
+  // Times this question was sent to the AI, by anyone. Never reset, so the
+  // farmer's own retries and the worker share one limit.
+  aiAttempts: integer("ai_attempts").notNull().default(0),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 }, (table) => [
   index("messages_conversation_id_idx").on(table.conversationId),
@@ -162,6 +165,9 @@ export const aiEvents = pgTable("ai_events", {
   inputTokens: integer("input_tokens").notNull().default(0),
   outputTokens: integer("output_tokens").notNull().default(0),
   estimatedCostMicroUsd: integer("estimated_cost_micro_usd").notNull().default(0),
+  // Calls we stopped waiting for. Google may still charge for them, but never
+  // tells us how much, so they are counted instead of priced.
+  unreportedCalls: integer("unreported_calls").notNull().default(0),
   // Image optimization telemetry: original bytes fetched from Cloudinary,
   // bytes actually sent to the model, and how many images were downscaled.
   imageBytesOriginal: integer("image_bytes_original").notNull().default(0),

@@ -1,13 +1,16 @@
 import { sql } from "drizzle-orm";
 import { db } from "@/lib/data/dal/db";
 import { hasAccepted } from "@/lib/data/consents";
+import { MAX_AI_ATTEMPTS } from "@/lib/jobs";
 import { dailyAssessmentLimit } from "@/lib/rate-limit";
 
 export class UsageUnavailable extends Error {}
 
 // Serialize only the short reservation transaction, never the provider call.
 // The same message keeps one slot across retries, even when chat rows vanish.
-export async function reserveUsage(userId: string, messageId: number) {
+// Every call to the AI passes here, so this is also where the question's one
+// limit is enforced. `limit` is lower when a person asked for the retry.
+export async function reserveUsage(userId: string, messageId: number, limit = MAX_AI_ATTEMPTS) {
   return db.transaction(async (tx) => {
     await tx.execute(
       sql`select pg_advisory_xact_lock(hashtextextended(${userId}, 0))`
@@ -40,6 +43,9 @@ export async function reserveUsage(userId: string, messageId: number) {
       `);
       throw new UsageUnavailable(active.rows[0]?.running ? "running" : active.rowCount ? "cooldown" : "limited");
     }
+    const { rowCount } = await tx.execute(sql`
+      update messages set ai_attempts = ai_attempts + 1 where id = ${messageId} and ai_attempts < ${limit}`);
+    if (!rowCount) throw new UsageUnavailable("exhausted");
     return lease;
   });
 }
@@ -49,4 +55,9 @@ export async function releaseUsage(messageId: number, lease: string) {
     update assessment_usage set lease_until = null
     where message_id = ${messageId} and lease_until = ${lease}::timestamptz
   `);
+}
+
+/** Give back a try that was not a real one: a set-up fault, or answers paused by staff. */
+export async function refundAttempt(messageId: number) {
+  await db.execute(sql`update messages set ai_attempts = greatest(ai_attempts - 1, 0) where id = ${messageId}`);
 }

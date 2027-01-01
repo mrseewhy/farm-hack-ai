@@ -170,6 +170,7 @@ export async function runAssessment(input: {
       conversationId: input.conversationId,
       messageId: input.messageId,
       language: input.language,
+      manual: true,
     });
   } catch (error) {
     if (error instanceof UsageUnavailable) return { unavailable: error.message };

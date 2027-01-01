@@ -12,6 +12,8 @@ export type AlertSnapshot = {
   totalAssessments: number;
   errors: number;
   quotaFailures: number;
+  /** Google refused the key, billing or model name. */
+  configFailures?: number;
   p95LatencyMs: number;
   degradedRate: number;
   errorEvents: number;
@@ -81,6 +83,17 @@ export function evaluateAlerts(snapshot: AlertSnapshot): OperationalAlert[] {
       value: `${snapshot.p95LatencyMs} ms`,
       threshold: `>= ${ALERT_THRESHOLDS.p95LatencyMs} ms`,
       message: `p95 assessment latency is ${snapshot.p95LatencyMs} ms over the last ${window}.`,
+    });
+  }
+
+  if (snapshot.configFailures) {
+    alerts.push({
+      key: "ai_setup",
+      severity: "critical",
+      metric: "ai_setup_failures",
+      value: String(snapshot.configFailures),
+      threshold: ">= 1",
+      message: `Google refused ${snapshot.configFailures} assessment(s) in the last ${window} because of the set-up. Check the Gemini key, its billing and the model names. Questions wait up to 24 hours for a fix.`,
     });
   }
 

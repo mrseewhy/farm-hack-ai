@@ -587,6 +587,12 @@ export function ChatScreen({
       const result = await runAssessment({conversationId: convId, messageId, language});
       if ("unavailable" in result) {
         if (result.unavailable === "policy") setNeedsPolicy(true);
+        if (result.unavailable === "exhausted") {
+          // An old page still showed Retry. Show how the question really stands.
+          const current = await getConversation(convId);
+          if (current) setMessages(current.messages as Message[]);
+          return;
+        }
         setMessages(prev => prev.map(m => m.id === messageId
           ? {...m, jobStatus: result.unavailable} : m));
         return;
@@ -768,12 +774,13 @@ export function ChatScreen({
                   message.jobStatus === "cooldown" ? "retryLater" :
                   message.jobStatus === "running" ? "analyzing" :
                   message.jobStatus === "policy" ? "policyNeeded" :
-                  message.jobStatus === "limited" ? "limitReached" : guest ? "guestFailed" : "errorAssessmentFailed", language)
+                  message.jobStatus === "limited" ? "limitReached" : guest ? "guestFailed" :
+                  message.retry?.canTryNow === false && !paused ? "noMoreTries" : "errorAssessmentFailed", language)
                   .replace("{time}", message.retry?.nextTryAt ? lagosTime(message.retry.nextTryAt, t("tomorrow", language)) : "")}</p>
                 {guest && message.jobStatus === "queued" && guestClosesAt && (
                   <p className="mt-2">{t("guestOpenUntil", language).replace("{time}", lagosTime(guestClosesAt, t("tomorrow", language)))}</p>
                 )}
-                {(guest ? message.jobStatus === "queued" && message.retry?.canTryNow : message.jobStatus !== "running") && (
+                {(guest ? message.jobStatus === "queued" && message.retry?.canTryNow : message.jobStatus !== "running" && message.retry?.canTryNow !== false) && (
                   <Button size="sm" variant="secondary" className="mt-2"
                     onClick={() => guest ? retryAsGuest() : assessMessage(message.conversationId, message.id)}
                     disabled={!hydrated || sending}>

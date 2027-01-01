@@ -11,7 +11,13 @@ export const ASSESSMENT_JOB_MAX_ATTEMPTS = 5;
 /** A guest can open their chat for this long. After it, nobody can read a late answer. */
 export const GUEST_ACCESS_HOURS = 24;
 
-/** Attempts a guest may use by pressing Retry. The rest are kept for the worker. */
+/** The first try and every retry, whoever starts it. After this a question is closed. */
+export const MAX_AI_ATTEMPTS = 1 + ASSESSMENT_JOB_MAX_ATTEMPTS;
+
+/** A set-up fault is not a failed try. Wait this long for it to be fixed. */
+export const CONFIG_WAIT_HOURS = 24;
+
+/** Retries a farmer or guest may use by pressing Retry. The rest are kept for the worker. */
 export const MANUAL_ATTEMPTS = 3;
 
 /** Jobs one worker run may take, and how many it works on at a time. */

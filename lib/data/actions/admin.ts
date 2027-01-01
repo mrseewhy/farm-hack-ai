@@ -757,6 +757,8 @@ export type AiTelemetrySummary = {
   /** Estimated at configured rates, stored as integer micro-USD. */
   estimatedCostMicroUsd: number;
   costPerAssessmentMicroUsd: number;
+  /** Cancelled calls that Google may charge for but never reported. */
+  unreportedCalls: number;
   quotaFailures: number;
   imageBytesOriginal: number;
   imageBytesSent: number;
@@ -829,6 +831,7 @@ export async function getAiTelemetrySummary(
       coalesce(sum(input_tokens), 0)::bigint AS input_tokens,
       coalesce(sum(output_tokens), 0)::bigint AS output_tokens,
       coalesce(sum(estimated_cost_micro_usd), 0)::bigint AS estimated_cost_micro_usd,
+      coalesce(sum(unreported_calls), 0)::int AS unreported_calls,
       count(*) FILTER (WHERE failure_kind = 'quota')::int AS quota_failures,
       coalesce(sum(image_bytes_original), 0)::bigint AS image_bytes_original,
       coalesce(sum(image_bytes_sent), 0)::bigint AS image_bytes_sent,
@@ -938,6 +941,7 @@ export async function getAiTelemetrySummary(
     estimatedCostMicroUsd,
     costPerAssessmentMicroUsd:
       total > 0 ? Math.round(estimatedCostMicroUsd / total) : 0,
+    unreportedCalls: num(row.unreported_calls),
     quotaFailures: num(row.quota_failures),
     imageBytesOriginal: num(row.image_bytes_original),
     imageBytesSent: num(row.image_bytes_sent),

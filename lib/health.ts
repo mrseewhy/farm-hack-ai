@@ -22,6 +22,7 @@ export async function getOperationalSnapshot(
       count(*) FILTER (
         WHERE failure_kind = 'quota'
       )::int AS quota_failures,
+      count(*) FILTER (WHERE failure_kind = 'config')::int AS config_failures,
       coalesce(
         percentile_cont(0.95) WITHIN GROUP (ORDER BY latency_ms),
         0
@@ -64,6 +65,7 @@ export async function getOperationalSnapshot(
     totalAssessments: total,
     errors: Number(aiRow.errors ?? 0),
     quotaFailures: Number(aiRow.quota_failures ?? 0),
+    configFailures: Number(aiRow.config_failures ?? 0),
     p95LatencyMs: Number(aiRow.p95_latency_ms ?? 0),
     degradedRate: total > 0 ? degraded / total : 0,
     errorEvents: Number(errors.rows[0]?.count ?? 0),
