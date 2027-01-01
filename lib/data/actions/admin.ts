@@ -36,7 +36,7 @@ import {
   ne,
   getTableColumns,
 } from "drizzle-orm";
-import { assignCase, readCases, reviewCases, reviewerCase, reviewStaff } from "@/lib/data/review-cases";
+import { assignCase, QUEUE_VIEWS, queuePage, readCases, reviewCases, reviewerCase, reviewStaff, type QueueView } from "@/lib/data/review-cases";
 import { upToAssigned } from "@/lib/data/photo-access";
 import { guestUse } from "@/lib/data/guest-limit";
 import { findChat, ownMessage } from "@/lib/data/public-chat";
@@ -347,48 +347,14 @@ export async function getPublishedGuidance(crop: string = "tomato") {
 }
 
 /**
- * Get the review queue: every answer staff should see, most pressing first.
- * Closed cases follow. Farmer details stay out of the list. An outside
- * reviewer gets only their own open cases, without staff names.
+ * One page of answers that staff should see. Farmer details stay out of the
+ * list. An outside reviewer gets only their own open cases, without staff names.
  */
-export async function getReviewQueue() {
+export async function getReviewQueue(view: QueueView, page: number) {
   const staff = await getCurrentMember();
-
-  const cases = staff.outside
-    ? (await readCases(reviewerCase(staff.id))).map((item) => ({ ...item, assignee_name: null, backup_name: null }))
-    : await readCases();
-  if (!cases.length) return [];
-  const ids = cases.map(({ id }) => id);
-  const [answers, reviews] = await Promise.all([
-    db.select({
-      id: assessments.id, result: assessments.structuredResult, createdAt: assessments.createdAt,
-      chat: conversations.publicId, question: messages.publicId,
-    }).from(assessments).innerJoin(conversations, eq(conversations.id, assessments.conversationId))
-      .innerJoin(messages, eq(messages.id, assessments.messageId)).where(inArray(assessments.id, ids)),
-    db.selectDistinctOn([safetyReviews.assessmentId], {
-      assessmentId: safetyReviews.assessmentId, decision: safetyReviews.decision,
-    }).from(safetyReviews).where(inArray(safetyReviews.assessmentId, ids))
-      .orderBy(safetyReviews.assessmentId, desc(safetyReviews.id)),
-  ]);
-  const answerById = new Map(answers.map((row) => [row.id, row]));
-  const decisionById = new Map(reviews.map((row) => [row.assessmentId, row.decision]));
-
-  return cases.flatMap((item) => {
-    const answer = answerById.get(item.id);
-    // Deleted between the two queries.
-    if (!answer) return [];
-    const parsed = JSON.parse(answer.result);
-    return [{
-      ...item,
-      observedSigns: (parsed.observedSigns ?? []) as string[],
-      possibleCauses: (parsed.possibleCauses ?? []) as string[],
-      createdAt: answer.createdAt,
-      chat: answer.chat, question: answer.question,
-      decision: decisionById.get(item.id) ?? null,
-      // An overdue case also belongs to its backup.
-      mine: item.pending && (item.assignee === staff.id || (item.overdue === true && item.backup === staff.id)),
-    }];
-  });
+  const queue = await queuePage(staff.id, staff.outside ? "mine" : QUEUE_VIEWS.includes(view) ? view : "pending", page, staff.outside);
+  return !staff.outside ? queue
+    : { ...queue, items: queue.items.map((item) => ({ ...item, assignee: null, backup: null, assignee_name: null, backup_name: null })) };
 }
 
 const personSchema = z.string().min(1).max(200).nullable();
@@ -665,7 +631,6 @@ export async function getAdminOverview() {
          FROM messages m JOIN message_images mi ON mi.message_id = m.id
         WHERE m.role = 'user') AS crop_reports,
       (SELECT count(*) FROM ${reviewCases} c WHERE c.pending) AS needs_review,
-      (SELECT count(*) FROM ${reviewCases} c WHERE c.pending AND c.overdue) AS overdue,
       (SELECT count(*) FROM ${enquiries} WHERE ${enquiries.status} = 'new') AS new_enquiries
   `);
   return {
@@ -674,7 +639,6 @@ export async function getAdminOverview() {
     conversations: Number(counts.conversations),
     cropReports: Number(counts.crop_reports),
     needsReview: Number(counts.needs_review),
-    overdue: Number(counts.overdue),
   };
 }
 

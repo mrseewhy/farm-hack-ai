@@ -24,7 +24,9 @@ const hoursOf = sql.join(DUE_HOURS.map(
  * unless something newer than their last entry needs attention first.
  */
 export const reviewCases = sql`(
-  select a.id, a.conversation_id, k.*,
+  select a.id, a.conversation_id, k.*, latest.decision,
+    -- When it was last dealt with.
+    greatest(latest.created_at, entry.created_at) as handled_at,
     k.due_in < 0 as overdue,
     staff.id as assignee, staff.name as assignee_name,
     second.id as backup, second.name as backup_name
@@ -103,15 +105,47 @@ export type ReviewCase = {
 };
 
 export async function readCases(where: SQL = sql`true`): Promise<ReviewCase[]> {
-  // An overdue case rises one level, then the earliest due time goes first.
   const { rows } = await db.execute<ReviewCase>(sql`
-    select * from ${reviewCases} c where ${where}
-    order by c.pending desc, greatest(c.priority - (case when c.overdue then 1 else 0 end), 0), c.due_in, c.id desc
-  `);
-  // Most serious reason first.
-  return rows.map((row) => ({
-    ...row, reasons: row.reasons.toSorted((a, b) => REASONS[a].priority - REASONS[b].priority),
-  }));
+    select * from ${reviewCases} c where ${where} order by c.pending desc, ${mostPressing}`);
+  return rows.map(inOrder);
+}
+
+// An overdue case rises one level, then the earliest due time goes first.
+const mostPressing = sql`greatest(c.priority - (case when c.overdue then 1 else 0 end), 0), c.due_in, c.id desc`;
+/** Most serious reason first. */
+const inOrder = <T extends { reasons: Reason[] }>(row: T): T =>
+  ({ ...row, reasons: row.reasons.toSorted((a, b) => REASONS[a].priority - REASONS[b].priority) });
+
+export const QUEUE_VIEWS = ["pending", "mine", "history"] as const;
+export type QueueView = (typeof QUEUE_VIEWS)[number];
+export const QUEUE_PAGE = 5;
+
+export type QueueItem = ReviewCase & {
+  decision: string | null; mine: boolean; chat: string; question: string; createdAt: string; signs: string[] | null; causes: string[] | null;
+};
+
+/**
+ * One page of the queue, chosen, sorted and counted in the database, so only
+ * the answers on that page are read. Open cases go most pressing first, and
+ * finished ones by when they were last dealt with. An outside reviewer's page
+ * holds only the cases they may open.
+ */
+export async function queuePage(person: string, view: QueueView, page: number, outside = false) {
+  const mine = sql`(c.pending and (c.assignee = ${person} or (c.backup = ${person} and c.overdue)))`;
+  const wanted = Number.isSafeInteger(page) ? Math.min(Math.max(page, 1), 1_000_000) : 1;
+  const { rows: [row] } = await db.execute<{ total: number; overdue: number; current: number; items: QueueItem[] | null }>(sql`
+    with cases as materialized (select * from ${reviewCases} c where ${outside ? reviewerCase(person) : sql`true`}),
+    chosen as materialized (select c.*, coalesce(${mine}, false) as mine from cases c
+      where ${view === "history" ? sql`not c.pending` : view === "mine" ? mine : sql`c.pending`}),
+    size as (select count(*)::int as total, least(${wanted}::int, greatest(ceil(count(*) / ${QUEUE_PAGE}::numeric), 1)::int) as current from chosen),
+    sorted as (select c.*, row_number() over (order by ${view === "history" ? sql`c.handled_at desc nulls last, c.id desc` : mostPressing}) as place from chosen c)
+    select size.total, size.current, (select count(*)::int from cases c where c.pending and c.overdue) as overdue,
+      (select jsonb_agg(to_jsonb(s) || jsonb_build_object('chat', c.public_id, 'question', m.public_id, 'createdAt', a.created_at at time zone 'UTC',
+          'signs', a.structured_result::jsonb -> 'observedSigns', 'causes', a.structured_result::jsonb -> 'possibleCauses') order by s.place)
+        from sorted s join assessments a on a.id = s.id join conversations c on c.id = a.conversation_id join messages m on m.id = a.message_id
+        where s.place > (size.current - 1) * ${QUEUE_PAGE} and s.place <= size.current * ${QUEUE_PAGE}) as items
+    from size`);
+  return { view, total: row.total, overdue: row.overdue, page: row.current, pages: Math.ceil(row.total / QUEUE_PAGE), items: (row.items ?? []).map(inOrder) };
 }
 
 /**

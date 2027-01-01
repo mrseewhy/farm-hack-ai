@@ -11,6 +11,7 @@ import { GuidanceSignOff } from "@/components/app/guidance-sign-off";
 import { AnswerPause } from "@/components/app/answer-pause";
 import { ServiceAlerts } from "@/components/app/service-alerts";
 import { currentPause } from "@/lib/data/answer-pause";
+import { QUEUE_VIEWS, type QueueView } from "@/lib/data/review-cases";
 import { chatReference } from "@/lib/public-id";
 import { getRequestSession } from "@/lib/request-session";
 import { formatMicroUsd } from "@/lib/cost";
@@ -30,28 +31,22 @@ const metrics = [
 const panel = "min-w-0 scroll-mt-24 rounded-3xl border bg-card shadow-sm";
 const heading = "text-2xl font-semibold tracking-tight text-[#103b29] dark:text-white";
 const date = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeZone: "Africa/Lagos" });
-const pageSize = 5;
 type Reports = Awaited<ReturnType<typeof getReviewQueue>>;
 
 function Unavailable({ section }: { section: string }) {
   return <p role="alert" className="p-5 text-sm text-destructive">Couldn’t load {section}. Refresh the page to try again.</p>;
 }
 
-const views = { pending: "Pending", mine: "Mine", history: "History" } as const;
-type View = keyof typeof views;
+const views: Record<QueueView, string> = { pending: "Pending", mine: "Mine", history: "History" };
 const priorityStyle = [
   "bg-red-100 text-red-900 dark:bg-red-950 dark:text-red-200",
   "bg-orange-100 text-orange-900 dark:bg-orange-950 dark:text-orange-200",
   "bg-muted",
 ];
 
-function ReviewQueue({ reports, view, page, outside = false }: { reports: Reports; view: View; page: number; outside?: boolean }) {
+function ReviewQueue({ queue, outside = false }: { queue: Reports; outside?: boolean }) {
+  const { view, items, pages, page: current, overdue } = queue;
   const history = view === "history";
-  const overdue = reports.filter(report => report.pending && report.overdue).length;
-  const items = reports.filter(report => view === "mine" ? report.mine : report.pending !== history);
-  const pages = Math.ceil(items.length / pageSize);
-  const current = Math.min(pages || 1, Math.max(1, Number.isSafeInteger(page) ? page : 1));
-  const start = (current - 1) * pageSize;
   const linkTo = (number: number) =>
     `/admin/dashboard?queue=${view}&page=${number}#review-queue`;
   const filterStyle = "inline-flex min-h-11 items-center justify-center rounded-[10px] px-4 text-sm font-semibold text-muted-foreground hover:text-primary aria-[current]:bg-primary aria-[current]:text-primary-foreground";
@@ -64,7 +59,7 @@ function ReviewQueue({ reports, view, page, outside = false }: { reports: Report
           {overdue > 0 && <p className="mt-1 text-sm font-semibold text-destructive">{overdue} overdue</p>}
         </div>
         {!outside && <nav aria-label="Review status" className="flex rounded-xl bg-muted p-1">
-          {(Object.keys(views) as View[]).map(key => (
+          {QUEUE_VIEWS.map(key => (
             <Link key={key} href={`/admin/dashboard${key === "pending" ? "" : `?queue=${key}`}#review-queue`}
               className={filterStyle} aria-current={view === key ? "page" : undefined}>{views[key]}</Link>
           ))}
@@ -83,17 +78,17 @@ function ReviewQueue({ reports, view, page, outside = false }: { reports: Report
         </div>
       ) : (
         <ul>
-          {items.slice(start, start + pageSize).map(item => {
+          {items.map(item => {
             const status = item.decision ? reviewDecisionLabel(item.decision) : "Awaiting review";
             return (
               <li key={item.id} className="border-t">
                 <Link prefetch={false} href={`/admin/review/${item.chat}?answer=${item.question}`}
                   className="group grid gap-3 px-5 py-4 hover:bg-muted/50 focus-visible:outline-2 focus-visible:-outline-offset-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:px-6">
                   <div>
-                    <p className="text-sm text-muted-foreground">Conversation {chatReference(item.chat)} · {item.waiting === null ? date.format(item.createdAt) : `Waiting ${duration(item.waiting)}`}</p>
-                    <h3 className="mt-1 font-semibold">{item.observedSigns[0] || "Crop report"}</h3>
+                    <p className="text-sm text-muted-foreground">Conversation {chatReference(item.chat)} · {item.waiting === null ? date.format(new Date(item.createdAt)) : `Waiting ${duration(item.waiting)}`}</p>
+                    <h3 className="mt-1 font-semibold">{item.signs?.[0] || "Crop report"}</h3>
                     <p className="mt-1 text-sm leading-5">{item.reasons.map(reason => REASONS[reason].label).join(" · ")}</p>
-                    {item.possibleCauses.length > 0 && <p className="mt-1 line-clamp-2 text-sm leading-5 text-muted-foreground">{item.possibleCauses.slice(0, 3).join(" · ")}</p>}
+                    {!!item.causes?.length && <p className="mt-1 line-clamp-2 text-sm leading-5 text-muted-foreground">{item.causes.slice(0, 3).join(" · ")}</p>}
                   </div>
                   <div className="flex flex-wrap items-center justify-between gap-3 sm:gap-6">
                     <div className="flex flex-col items-start gap-1 sm:items-end">
@@ -237,12 +232,12 @@ export default async function AdminDashboard({ searchParams }: PageProps<"/admin
 
   const { queue, page } = await searchParams;
   if (isReviewer(session.user.role)) {
-    const [cases, guidance] = await Promise.all([getReviewQueue(), getGuidanceToCheck()]);
+    const [cases, guidance] = await Promise.all([getReviewQueue("mine", Number(page)), getGuidanceToCheck()]);
     return (
       <AdminShell title="Your reviews" subtitle="Check the cases and guidance assigned to you. Keep what you read here private.">
         <div className="space-y-6">
           <section id="review-queue" aria-label="Review queue" className={panel}>
-            <ReviewQueue reports={cases} view="mine" page={Number(page)} outside />
+            <ReviewQueue queue={cases} outside />
           </section>
           <GuidanceToCheck items={guidance} />
         </div>
@@ -250,7 +245,7 @@ export default async function AdminDashboard({ searchParams }: PageProps<"/admin
     );
   }
   const [overview, reviews, health, guidance, pause, service] = await Promise.allSettled([
-    getAdminOverview(), getReviewQueue(), getAiTelemetrySummary(), getGuidanceToCheck(), currentPause(), getServiceStatus(),
+    getAdminOverview(), getReviewQueue(queue === "history" || queue === "mine" ? queue : "pending", Number(page)), getAiTelemetrySummary(), getGuidanceToCheck(), currentPause(), getServiceStatus(),
   ]);
   // A failed query should never look like an empty queue or zero activity.
   for (const result of [overview, reviews, health, guidance, pause, service]) {
@@ -291,7 +286,7 @@ export default async function AdminDashboard({ searchParams }: PageProps<"/admin
         )}
         <section id="review-queue" aria-label="Review queue" className={panel}>
           {reviews.status === "fulfilled" ?
-            <ReviewQueue reports={reviews.value} view={queue === "history" || queue === "mine" ? queue : "pending"} page={Number(page)} /> :
+            <ReviewQueue queue={reviews.value} /> :
             <Unavailable section="the review queue" />}
         </section>
         {guidance.status === "rejected" ? <Unavailable section="guidance waiting for you" /> :
