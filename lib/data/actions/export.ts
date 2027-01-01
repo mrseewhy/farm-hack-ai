@@ -10,6 +10,7 @@ import {
   assessments,
   contactPermissions,
   conversations,
+  cropChecks,
   followUps,
   messageImages,
   messages,
@@ -49,7 +50,7 @@ export async function exportMyData() {
 
   const messageIds = ownedMessages.map((row) => row.id);
 
-  const [ownedImages, ownedAssessments, ownedFollowUps, ownedReports, ownedPermissions] = await Promise.all([
+  const [ownedImages, ownedAssessments, ownedFollowUps, ownedReports, ownedPermissions, ownedChecks] = await Promise.all([
     messageIds.length
       ? db
           .select()
@@ -89,6 +90,17 @@ export async function exportMyData() {
           })
           .from(contactPermissions)
           .innerJoin(assessments, eq(assessments.id, contactPermissions.assessmentId))
+          .where(inArray(assessments.conversationId, conversationIds))
+      : Promise.resolve([]),
+    conversationIds.length
+      ? db
+          .select({
+            conversationId: assessments.conversationId, messageId: assessments.assistantMessageId,
+            action: cropChecks.action, change: cropChecks.change, visit: cropChecks.visit,
+            note: cropChecks.note, createdAt: cropChecks.createdAt,
+          })
+          .from(cropChecks)
+          .innerJoin(assessments, eq(assessments.id, cropChecks.assessmentId))
           .where(inArray(assessments.conversationId, conversationIds))
       : Promise.resolve([]),
   ]);
@@ -155,6 +167,7 @@ export async function exportMyData() {
         })),
       assessments: ownedAssessments.filter((item) => item.conversationId === conversation.id).map(named),
       followUps: ownedFollowUps.filter((item) => item.conversationId === conversation.id).map(named),
+      cropChecks: ownedChecks.filter((item) => item.conversationId === conversation.id).map(named),
       reports: ownedReports.filter((item) => item.conversationId === conversation.id).map(named),
       contactPermissions: ownedPermissions.filter((item) => item.conversationId === conversation.id).map(named),
     })),

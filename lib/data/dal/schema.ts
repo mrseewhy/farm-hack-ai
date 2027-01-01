@@ -215,6 +215,12 @@ export const questionMetrics = pgTable("question_metrics", {
   // From pressing Send to the answer on screen, measured by the browser. Null
   // when nobody was still looking at the page.
   visibleMs: integer("visible_ms"),
+  // Copies of the person's choices, so that totals outlive the chat. Null means
+  // they did not say, which is counted and never read as good news.
+  helpful: text("helpful"),
+  action: text("action"),
+  change: text("change"),
+  visit: text("visit"),
 }, (table) => [
   index("question_metrics_asked_idx").on(table.askedAt),
 ]);
@@ -380,7 +386,7 @@ export const answerReports = pgTable("answer_reports", {
   id: serial("id").primaryKey(),
   assessmentId: integer("assessment_id").notNull()
     .references(() => assessments.id, { onDelete: "cascade" }),
-  source: text("source").notNull(), // report | feedback
+  source: text("source").notNull(), // report | feedback | check
   reason: text("reason"), // harmful | worse | wrong | unclear, or null when not given
   details: text("details").notNull().default(""),
   createdAt: timestamp("created_at").defaultNow().notNull(),
@@ -685,8 +691,26 @@ export const guidanceReviews = pgTable("guidance_reviews", {
 export const knowledgeArticlesRelations = relations(knowledgeArticles, ({}) => ({}));
 
 /**
- * Follow-ups table
- * Farmer feedback on whether AI advice helped, and observed outcomes.
+ * What happened to the crop, asked some days after an answer. One for each
+ * answer. It says nothing about why the crop changed. Choices: lib/follow-up.ts.
+ */
+export const cropChecks = pgTable("crop_checks", {
+  assessmentId: integer("assessment_id").primaryKey()
+    .references(() => assessments.id, { onDelete: "cascade" }),
+  action: text("action").notNull(), // followed | some | other | none | unknown
+  change: text("change").notNull(), // better | same | worse | unknown
+  visit: text("visit").notNull(), // yes | no | unknown
+  note: text("note").notNull().default(""),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+}, (table) => [
+  check("crop_checks_known", sql`${table.action} in ('followed', 'some', 'other', 'none', 'unknown')
+    and ${table.change} in ('better', 'same', 'worse', 'unknown') and ${table.visit} in ('yes', 'no', 'unknown')`),
+]);
+
+/**
+ * Immediate feedback on whether the answer was useful. `outcome` has always
+ * repeated that answer, so it is not evidence of how the crop did. See
+ * crop_checks for that.
  */
 export const followUps = pgTable("follow_ups", {
   id: serial("id").primaryKey(),
@@ -772,6 +796,7 @@ export const tables = {
   scheduledRuns,
   serviceOperators,
   retentionRuns,
+  cropChecks,
   photoDeletions,
   deletionLog,
   knowledgeArticles,

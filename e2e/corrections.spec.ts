@@ -19,7 +19,7 @@ test("staff replace unsafe advice with a correction, and a second person restore
   const called = await reference(await chatNumber(page));
   await page.getByRole("button", { name: /was this advice helpful/i }).click();
   await page.getByRole("button", { name: "Did not help" }).click();
-  await page.getByLabel(/what did you observe|what happened|observ/i).fill("The new leaves curl too.");
+  await page.getByLabel("Anything you want to tell us? (optional)").fill("The new leaves curl too.");
   await page.getByRole("button", { name: /submit feedback/i }).click();
   await expect(page.getByText(/thank you for your feedback/i)).toBeVisible();
 

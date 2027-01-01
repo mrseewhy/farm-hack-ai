@@ -13,7 +13,7 @@ type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
  * the two look the same to the caller. A repeat keeps the first report.
  */
 export async function saveReport(
-  tx: Tx, owner: string, input: ReportInput, source: "report" | "feedback" = "report",
+  tx: Tx, owner: string, input: ReportInput, source: "report" | "feedback" | "check" = "report",
 ) {
   // The lock saves reports on one answer in id order, which review-policy.ts
   // relies on to tell which reports a decision has covered.

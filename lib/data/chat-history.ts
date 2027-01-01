@@ -47,18 +47,21 @@ export async function chatVersion(owner: string, id: number): Promise<string | n
           (select row(p.contact is not null, p.agreed_at)::text from contact_permissions p where p.assessment_id = a.id))::text order by a.id)
         from assessments a where a.conversation_id = c.id),
       (select count(*) from follow_ups f where f.conversation_id = c.id),
+      (select count(*) from crop_checks k join assessments a on a.id = k.assessment_id where a.conversation_id = c.id),
       (select max(p.id) from answer_pauses p where p.resumed_at is null)
     )::text) as version from conversations c where c.id = ${id} and c.user_id = ${owner}`);
   return row?.version ?? null;
 }
 
-/** The newest answer old enough to ask about, that has no feedback yet. Internal only. */
+/** The newest chat whose last answer is old enough to ask how the crop did, with no reply yet. Internal only. */
 export async function followUpReminder(userId: string, cutoff: Date) {
-  const { rows: [row] } = await db.execute<{ conversationId: string }>(sql`
-    select c.public_id as "conversationId"
+  const { rows: [row] } = await db.execute<{ conversationId: string; messageId: string }>(sql`
+    select c.public_id as "conversationId",
+      (select m.public_id from messages m where m.id = assessments.assistant_message_id) as "messageId"
     from assessments join conversations c on c.id = assessments.conversation_id
     where c.user_id = ${userId} and assessments.assistant_message_id is not null and not ${withdrawn}
-      and not exists (select 1 from follow_ups f where f.message_id = assessments.assistant_message_id)
+      and assessments.id = (select max(n.id) from assessments n where n.conversation_id = c.id)
+      and not exists (select 1 from crop_checks k where k.assessment_id = assessments.id)
       and assessments.created_at < ${cutoff.toISOString()}::timestamptz at time zone 'UTC'
     order by assessments.created_at desc limit 1`);
   return row ?? null;

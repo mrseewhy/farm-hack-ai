@@ -38,6 +38,7 @@ const expired = (cutoff: Date) => {
     and not exists (select 1 from assessments a where a.conversation_id = c.id and (
       exists (select 1 from answer_reports r where r.assessment_id = a.id and r.created_at >= ${since})
       or exists (select 1 from contact_permissions p where p.assessment_id = a.id and coalesce(p.ended_at, p.agreed_at) >= ${since})
+      or exists (select 1 from crop_checks k where k.assessment_id = a.id and k.created_at >= ${since})
       or exists (select 1 from safety_reviews s where s.assessment_id = a.id and s.created_at >= ${since})
       or exists (select 1 from case_updates u where u.assessment_id = a.id and u.created_at >= ${since})))`;
 };

@@ -36,7 +36,7 @@ import { safetyText } from "@/lib/safety";
 import { useDocumentLanguage } from "@/lib/preferences";
 import { cropLabelKey, cropsToConfirm, UNSPECIFIED_CROP } from "@/lib/crops";
 import { t } from "@/lib/i18n";
-import { helpfulToOutcome } from "@/lib/follow-up";
+import { CropCheckForm } from "@/components/app/crop-check";
 import { ReportAnswer } from "@/components/app/report-answer";
 import { AcceptPolicy } from "@/components/app/accept-policy";
 import { WithdrawalReceipt } from "@/components/app/withdrawal-receipt";
@@ -84,6 +84,8 @@ export type Message = {
   /** Set while staff may contact the farmer about this answer. */
   permission?: { method: "call" | "whatsapp"; ending: string } | null;
   feedbackSubmitted?: boolean;
+  /** Whether to ask how the crop did, or it has been answered. */
+  cropCheck?: "due" | "done" | null;
   /** Null when there is no answer to report. */
   reported?: boolean | null;
   jobStatus?: string | null;
@@ -150,7 +152,7 @@ function AssessmentRow({
   );
 }
 
-type Reminder = { conversationId: string };
+type Reminder = { conversationId: string; messageId: string };
 
 export function ChatScreen({
   guest,
@@ -436,6 +438,14 @@ export function ChatScreen({
     // The saved-chat route loads the messages. Rendering a second copy here
     // would discard feedback or a draft started before navigation finished.
     if (currentConversationId !== id) router.push(`/chat/${id}`);
+  }
+
+  /** Go to the answer the reminder is about, in this chat or another. */
+  function openCheck({ conversationId: chat, messageId }: Reminder) {
+    setReminderDismissed(true);
+    if (currentConversationId !== chat) return router.push(`/chat/${chat}#check-${messageId}`);
+    document.getElementById(`check-${messageId}`)?.scrollIntoView({ block: "center" });
+    document.getElementById(`check-${messageId}`)?.focus();
   }
 
   async function handleFileSelect(event: React.ChangeEvent<HTMLInputElement>) {
@@ -806,13 +816,9 @@ export function ChatScreen({
     setSubmittingFeedback(true);
     setError(null);
     try {
-      // The UI choice is yes | no | unsure, while the persisted `outcome`
-      // column expects helped | not_helped | unsure.
-      const outcome = helpfulToOutcome(feedbackStage.helpful);
       await recordFollowUp({
         messageId: feedbackStage.messageId,
         farmerObservation: observation.trim(),
-        outcome,
         helpful: feedbackStage.helpful,
       });
       setMessages((rows) => rows.map((row) =>
@@ -1160,6 +1166,9 @@ export function ChatScreen({
                 )}
               </div>
             )}
+            {!guest && message.assessment && message.cropCheck && (
+              <CropCheckForm messageId={message.id} done={message.cropCheck === "done"} language={language} />
+            )}
             {message.role === "assistant" && !message.assessment && !message.withdrawn && (
               <p className="mt-2 text-xs text-muted-foreground">
                 {t("cropAssessment", language)} · {message.language}
@@ -1401,7 +1410,7 @@ export function ChatScreen({
                     <Button
                       size="sm"
                       disabled={!hydrated}
-                      onClick={() => selectConversation(reminder.conversationId)}
+                      onClick={() => openCheck(reminder)}
                     >
                       {t("reminderAction", language)}
                     </Button>

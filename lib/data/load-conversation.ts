@@ -3,6 +3,7 @@ import { answerBasis } from "@/lib/answer-basis";
 import { approved, correction, noticeId, noticePublicId, noticeRead, permission, hiddenReply, withdrawn, redactReply } from "@/lib/review-policy";
 import { isUrgent } from "@/lib/intake";
 import { chatVersion } from "@/lib/data/chat-history";
+import { followUpReminderHours, reminderCutoff } from "@/lib/reminders";
 import { retryStatus } from "@/lib/data/retry-status";
 import { getTableColumns, sql, eq, and, inArray } from "drizzle-orm";
 
@@ -35,6 +36,12 @@ export async function loadConversation(ownerId: string, conversationId: number) 
       feedbackSubmitted: sql<boolean>`exists (
         select 1 from follow_ups f where f.message_id = messages.id
           and f.conversation_id = messages.conversation_id
+      )`,
+      // How the crop did: asked once the last answer in the chat is old enough. Null for anything else.
+      cropCheck: sql<"due" | "done" | null>`(
+        select case when k.assessment_id is not null then 'done'
+          when a.id = (select max(n.id) from assessments n where n.conversation_id = a.conversation_id) and a.created_at <= ${reminderCutoff(new Date(), followUpReminderHours()).toISOString()}::timestamptz at time zone 'UTC' then 'due' end
+        from assessments a left join crop_checks k on k.assessment_id = a.id where a.assistant_message_id = messages.id limit 1
       )`,
       // Null when the message is not an answer that can be reported.
       reported: sql<boolean | null>`(

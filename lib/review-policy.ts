@@ -30,6 +30,7 @@ export function visitLabel(visit: string) {
 
 export function reportLabel({ source, reason }: { source: string; reason: string | null }) {
   if (source === "feedback") return "Said the advice did not help";
+  if (source === "check") return "Later said the crop got worse";
   switch (reason) {
     case "harmful": return "It could be harmful";
     case "worse": return "The crop got worse";

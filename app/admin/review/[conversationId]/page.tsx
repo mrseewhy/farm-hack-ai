@@ -1,6 +1,7 @@
 import { isTeam } from "@/lib/roles";
 import { UNSPECIFIED_CROP } from "@/lib/crops";
 import { chatReference } from "@/lib/public-id";
+import { checkLabel } from "@/lib/follow-up";
 import { contactLabel, outcomeLabel, reportLabel, reviewDecisionLabel, visitLabel } from "@/lib/review-policy";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
@@ -374,6 +375,23 @@ export default async function AdminReviewPage({
                 </li>
               ))}
             </ul>
+          </CardContent>
+        </Card>
+      )}
+
+      {assessmentRecord?.check && (
+        <Card className="mb-6 rounded-3xl shadow-sm sm:[--card-spacing:1.5rem]">
+          <CardHeader>
+            <CardTitle className="text-xl font-semibold tracking-tight">How the crop did</CardTitle>
+            <p className="text-sm text-muted-foreground">The farmer said this on {formatTime.format(new Date(assessmentRecord.check.createdAt))} WAT. It does not show that the advice caused the change.</p>
+          </CardHeader>
+          <CardContent>
+            <dl className="grid gap-3 text-sm sm:grid-cols-3">
+              {([["action", "What they did"], ["change", "The crop now"], ["visit", "An adviser visited"]] as const).map(([part, label]) => (
+                <div key={part}><dt className="text-muted-foreground">{label}</dt><dd className="font-semibold">{checkLabel(part, assessmentRecord.check![part])}</dd></div>
+              ))}
+            </dl>
+            {assessmentRecord.check.note && <p className="mt-3 text-sm whitespace-pre-wrap wrap-anywhere text-muted-foreground">{assessmentRecord.check.note}</p>}
           </CardContent>
         </Card>
       )}

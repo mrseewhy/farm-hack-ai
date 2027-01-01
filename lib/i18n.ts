@@ -270,7 +270,7 @@ export const translations: Record<Language, Record<string, string>> = {
     // Follow-up
     feedbackTitle: "Was this advice helpful?",
     feedbackQuestion: "Did this advice help with your crop?",
-    observationLabel: "What did you observe after trying the advice?",
+    observationLabel: "Anything you want to tell us? (optional)",
     observationPlaceholder: "Describe what you noticed…",
     outcomeHelped: "Helped",
     outcomeNotHelped: "Did not help",
@@ -388,11 +388,29 @@ export const translations: Record<Language, Record<string, string>> = {
     symptomFruitRot: "Fruit rot or spots",
 
     // Follow-up reminders
-    reminderTitle: "Did the advice help your crop?",
+    reminderTitle: "How is your crop now?",
     reminderBody:
       "You asked about a crop problem a few days ago. Update the conversation so you can track what changed.",
     reminderAction: "Share an update",
     reminderDismiss: "Not now",
+    checkTitle: "How is your crop now?",
+    checkInfo: "Your answers help us improve. “Not sure” is fine.",
+    checkAction: "What did you do after this advice?",
+    checkAction_followed: "I did what it suggested",
+    checkAction_some: "I did some of it",
+    checkAction_other: "I did something else",
+    checkAction_none: "I have not tried anything",
+    checkChange: "How does the crop look now?",
+    checkChange_better: "Better",
+    checkChange_same: "About the same",
+    checkChange_worse: "Worse",
+    checkVisit: "Did an extension officer or another adviser visit?",
+    checkVisit_yes: "Yes",
+    checkVisit_no: "No",
+    checkUnknown: "Not sure",
+    checkMissing: "Choose one answer for each question.",
+    checkDone: "Thank you. We saved how your crop is doing.",
+    checkWorse: "Your crop got worse, so our team will look at this answer. Talk to your local extension officer now.",
 
     // Errors
     errorSendFailed: "Could not send your message. Please try again.",
@@ -634,7 +652,7 @@ export const translations: Record<Language, Record<string, string>> = {
     // Follow-up
     feedbackTitle: "Ṣé ìmọ̀ràn yìí ràn ọ́ lọ́wọ́?",
     feedbackQuestion: "Ṣé ìmọ̀ràn yìí ràn ọ́ lọ́wọ́ pẹ̀lú ohun ọ̀gbà rẹ?",
-    observationLabel: "Kí ni o ṣàkíyèsí lẹ́yìn tí o gbìyànjú ìmọ̀ràn náà?",
+    observationLabel: "Ṣé ohun kan wà tí o fẹ́ sọ fún wa? (kò pọn dandan)",
     observationPlaceholder: "Ṣàpèjúwe ohun tí o ṣàkíyèsí...",
     outcomeHelped: "Ó ràn án lọ́wọ́",
     outcomeNotHelped: "Kò ràn án lọ́wọ́",
@@ -753,11 +771,29 @@ export const translations: Record<Language, Record<string, string>> = {
     symptomFruitRot: "Ìbàjẹ́ èso tàbí àmì",
 
     // Follow-up reminders
-    reminderTitle: "Ṣé ìmọ̀ràn náà ràn ohun ọ̀gbà rẹ lọ́wọ́?",
+    reminderTitle: "Báwo ni ohun ọ̀gbìn rẹ ṣe wà báyìí?",
     reminderBody:
       "O béèrè nípa ìṣòro ohun ọ̀gbà ní ọjọ́ díẹ̀ sẹ́yìn. Pínpín ohun tí ó ṣẹlẹ̀ yóò ràn ọ́ lọ́wọ́ láti gba ìmọ̀ràn tí ó dára jù, yóò sì ràn àwọn àgbẹ̀ mìíràn lọ́wọ́.",
     reminderAction: "Pín ìmọ̀ tuntun",
     reminderDismiss: "Kì í ṣe báyìí",
+    checkTitle: "Báwo ni ohun ọ̀gbìn rẹ ṣe wà báyìí?",
+    checkInfo: "Ìdáhùn rẹ ń ràn wá lọ́wọ́ láti ṣe dáadáa sí i. O lè yan “Mi ò dánilójú”.",
+    checkAction: "Kí ni o ṣe lẹ́yìn ìmọ̀ràn yìí?",
+    checkAction_followed: "Mo ṣe ohun tó dámọ̀ràn",
+    checkAction_some: "Mo ṣe díẹ̀ nínú rẹ̀",
+    checkAction_other: "Mo ṣe nǹkan mìíràn",
+    checkAction_none: "Mi ò tíì gbìyànjú ohunkóhun",
+    checkChange: "Báwo ni ohun ọ̀gbìn náà ṣe rí báyìí?",
+    checkChange_better: "Ó ti dára sí i",
+    checkChange_same: "Ó ṣì wà bákan náà",
+    checkChange_worse: "Ó ti burú sí i",
+    checkVisit: "Ṣé òṣìṣẹ́ ìmúgbòòrò àgbẹ̀ tàbí olùdámọ̀ràn mìíràn wá?",
+    checkVisit_yes: "Bẹ́ẹ̀ ni",
+    checkVisit_no: "Rárá",
+    checkUnknown: "Mi ò dánilójú",
+    checkMissing: "Yan ìdáhùn kan fún ìbéèrè kọ̀ọ̀kan.",
+    checkDone: "Ẹ ṣé. A ti fi bí ohun ọ̀gbìn rẹ ṣe wà pamọ́.",
+    checkWorse: "Ohun ọ̀gbìn rẹ burú sí i, nítorí náà ẹgbẹ́ wa yóò wo ìdáhùn yìí. Bá òṣìṣẹ́ ìmúgbòòrò àgbẹ̀ agbègbè rẹ sọ̀rọ̀ báyìí.",
 
     // Errors
     errorSendFailed: "A kò lè rán ìfiránṣẹ́ rẹ. Jọ̀wọ́ gbìyànjú lẹ́ẹ̀kan sí i.",
@@ -997,7 +1033,7 @@ export const translations: Record<Language, Record<string, string>> = {
     // Follow-up
     feedbackTitle: "Shin wannan shawara ta taimaka?",
     feedbackQuestion: "Shin wannan shawara ta taimaka wa amfanin gonarka?",
-    observationLabel: "Me ka lura da shi bayan ka gwada shawarar?",
+    observationLabel: "Akwai abin da kake son gaya mana? (ba dole ba)",
     observationPlaceholder: "Bayyana abin da ka lura da shi...",
     outcomeHelped: "Ya taimaka",
     outcomeNotHelped: "Bai taimaka ba",
@@ -1116,11 +1152,29 @@ export const translations: Record<Language, Record<string, string>> = {
     symptomFruitRot: "Rubewar 'ya'ya ko tabo",
 
     // Follow-up reminders
-    reminderTitle: "Shin shawarar ta taimaki amfanin gonarka?",
+    reminderTitle: "Yaya amfanin gonarka yake yanzu?",
     reminderBody:
       "Ka yi tambaya kan matsalar amfanin gona 'yan kwanaki da suka wuce. Raba abin da ya faru zai taimaka maka samun shawara mafi kyau kuma zai taimaki sauran manoma.",
     reminderAction: "Raba sabuntawa",
     reminderDismiss: "Ba yanzu ba",
+    checkTitle: "Yaya amfanin gonarka yake yanzu?",
+    checkInfo: "Amsoshinka suna taimaka mana mu inganta. Za ka iya zaɓar “Ba ni da tabbas”.",
+    checkAction: "Me ka yi bayan wannan shawara?",
+    checkAction_followed: "Na yi abin da ta ba da shawara",
+    checkAction_some: "Na yi wani ɓangare",
+    checkAction_other: "Na yi wani abu dabam",
+    checkAction_none: "Ban gwada komai ba tukuna",
+    checkChange: "Yaya amfanin gonar yake yanzu?",
+    checkChange_better: "Ya fi kyau",
+    checkChange_same: "Kusan yadda yake",
+    checkChange_worse: "Ya ƙara lalacewa",
+    checkVisit: "Shin malamin gona ko wani mai ba da shawara ya ziyarce ka?",
+    checkVisit_yes: "Eh",
+    checkVisit_no: "A’a",
+    checkUnknown: "Ba ni da tabbas",
+    checkMissing: "Zaɓi amsa ɗaya ga kowace tambaya.",
+    checkDone: "Na gode. Mun adana yadda amfanin gonarka yake.",
+    checkWorse: "Amfanin gonarka ya ƙara lalacewa, don haka ƙungiyarmu za ta duba wannan amsar. Yi magana da malamin gona na yankinku yanzu.",
 
     // Errors
     errorSendFailed: "Ba a iya aika saƙonka ba. Don Allah sake gwadawa.",
@@ -1360,7 +1414,7 @@ export const translations: Record<Language, Record<string, string>> = {
     // Follow-up
     feedbackTitle: "Ntuziaka a nyere aka?",
     feedbackQuestion: "Ntuziaka a nyere aka na ihe ubi gị?",
-    observationLabel: "Gịnị ka i hụrụ mgbe i nwara ntuziaka ahụ?",
+    observationLabel: "Ọ dị ihe ị chọrọ ịgwa anyị? (ọ bụghị iwu)",
     observationPlaceholder: "Kọwaa ihe ị hụrụ...",
     outcomeHelped: "O nyere aka",
     outcomeNotHelped: "O nyereghị aka",
@@ -1479,11 +1533,29 @@ export const translations: Record<Language, Record<string, string>> = {
     symptomFruitRot: "Ọrịa mkpụrụ ma ọ bụ ntụpọ",
 
     // Follow-up reminders
-    reminderTitle: "Ntuziaka ahụ nyere ihe ubi gị aka?",
+    reminderTitle: "Kedu ka ihe ọkụkụ gị dị ugbu a?",
     reminderBody:
       "Ị jụrụ maka nsogbu ihe ubi ụbọchị ole na ole gara aga. Ịkọ ihe mere ga-enyere gị aka inweta ntuziaka ka mma ma nyere ndị ọrụ ubi ndị ọzọ aka.",
     reminderAction: "Kekọọ mmelite",
     reminderDismiss: "Ọ bụghị ugbu a",
+    checkTitle: "Kedu ka ihe ọkụkụ gị dị ugbu a?",
+    checkInfo: "Azịza gị na-enyere anyị aka imeziwanye. Ị nwere ike ịhọrọ “Amaghị m”.",
+    checkAction: "Gịnị ka i mere mgbe i nwetachara ndụmọdụ a?",
+    checkAction_followed: "Emere m ihe ọ tụrụ aro",
+    checkAction_some: "Emere m ụfọdụ n’ime ya",
+    checkAction_other: "Emere m ihe ọzọ",
+    checkAction_none: "Anwabeghị m ihe ọ bụla",
+    checkChange: "Kedu ka ihe ọkụkụ ahụ dị ugbu a?",
+    checkChange_better: "Ọ ka mma",
+    checkChange_same: "Ọ dị ka ọ dị na mbụ",
+    checkChange_worse: "Ọ kawanyere njọ",
+    checkVisit: "Onye ọrụ mgbasa ozi ugbo ma ọ bụ onye ndụmọdụ ọzọ bịara?",
+    checkVisit_yes: "Ee",
+    checkVisit_no: "Mba",
+    checkUnknown: "Amaghị m",
+    checkMissing: "Họrọ otu azịza maka ajụjụ ọ bụla.",
+    checkDone: "Daalụ. Anyị echekwala ka ihe ọkụkụ gị dị.",
+    checkWorse: "Ihe ọkụkụ gị kawanyere njọ, ya mere ndị otu anyị ga-eleba anya n’azịza a. Gwa onye ọrụ mgbasa ozi ugbo nke mpaghara gị ugbu a.",
 
     // Errors
     errorSendFailed: "Enweghị ike izipu ozi gị. Biko nwaa ọzọ.",

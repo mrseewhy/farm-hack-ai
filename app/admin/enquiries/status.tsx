@@ -2,17 +2,19 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { useHydrated } from "@/lib/use-hydrated";
 import { statuses } from "@/lib/enquiries";
 import { updateEnquiry } from "@/lib/data/actions/admin";
 
 export function EnquiryStatus({ id, status }: { id: number; status: string }) {
   const router = useRouter();
   const [pending, start] = useTransition();
+  const hydrated = useHydrated();
   const [notice, setNotice] = useState("");
   return (
     <div className="flex flex-wrap items-center gap-3">
       <label className="flex items-center gap-3 text-sm font-semibold">Status
-        <select value={status} disabled={pending} className="h-11 rounded-xl border bg-background px-3 text-base font-normal"
+        <select value={status} disabled={!hydrated || pending} className="h-11 rounded-xl border bg-background px-3 text-base font-normal"
           onChange={event => {
             const value = event.target.value;
             setNotice("");

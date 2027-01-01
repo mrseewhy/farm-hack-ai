@@ -56,7 +56,7 @@ test("a farmer's and a guest's browser never receives a row number", async ({ pa
   await expect(page.getByText("You agreed that we may contact you.")).toBeVisible();
   await page.getByRole("button", { name: /was this advice helpful/i }).click();
   await page.getByRole("button", { name: "Did not help" }).click();
-  await page.getByLabel(/what did you observe|what happened|observ/i).fill("More spots");
+  await page.getByLabel("Anything you want to tell us? (optional)").fill("More spots");
   await page.getByRole("button", { name: /submit feedback/i }).click();
   await expect(page.getByText(/thank you for your feedback/i)).toBeVisible();
   // A question that fails, is retried and waits, then a withdrawal the farmer confirms.

@@ -4,7 +4,6 @@ import { isReviewer, staffReady, teamReady } from "@/lib/roles";
 import { enquiries } from "@/lib/data/dal/schema";
 import { statuses } from "@/lib/enquiries";
 import { logDeletion } from "@/lib/data/deletion-log";
-import { recordActivity } from "@/lib/data/activity";
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { auth } from "@/lib/auth";
@@ -21,6 +20,7 @@ import {
   conversations,
   messages,
   messageImages,
+  cropChecks,
   followUps,
   safetyReviews,
   caseUpdates,
@@ -39,14 +39,13 @@ import {
 import { assignCase, QUEUE_VIEWS, queuePage, readCases, reviewCases, reviewerCase, reviewStaff, type QueueView } from "@/lib/data/review-cases";
 import { upToAssigned } from "@/lib/data/photo-access";
 import { guestUse } from "@/lib/data/guest-limit";
-import { findChat, ownMessage } from "@/lib/data/public-chat";
+import { findChat } from "@/lib/data/public-chat";
 import { deleteChat } from "@/lib/data/delete-chat";
-import { saveReport } from "@/lib/data/answer-reports";
 import { saveReview } from "@/lib/data/safety-reviews";
 import { saveCaseUpdate } from "@/lib/data/case-updates";
 import { caseUpdateSchema, type CaseUpdateInput } from "@/lib/data/validation/case";
 import { reviewSchema, type ReviewInput } from "@/lib/data/validation/review";
-import { hiddenReply, withdrawn } from "@/lib/review-policy";
+import { withdrawn } from "@/lib/review-policy";
 import { z } from "zod";
 import {
   guidanceForDeployment,
@@ -58,7 +57,6 @@ import {
   submitGuidance, type Tx,
 } from "@/lib/data/guidance-revisions";
 import { isKnownCrop, normalizeCrop } from "@/lib/crops";
-import { parseInput } from "@/lib/errors";
 
 /**
  * Require a manager or administrator who has set up two-step sign-in. This
@@ -525,7 +523,7 @@ export async function getAdminConversation(link: string) {
     .orderBy(asc(answerReports.id));
 
   const inChat = sql`(select a.id from assessments a where a.conversation_id = ${conversationId})`;
-  const [cases, staff, feedback, updates, permissions] = await Promise.all([
+  const [cases, staff, feedback, updates, permissions, checks] = await Promise.all([
     readCases(sql`c.conversation_id = ${conversationId}`), reviewStaff(),
     db.select().from(followUps).where(eq(followUps.conversationId, conversationId)).orderBy(asc(followUps.id)),
     db.select({
@@ -533,6 +531,7 @@ export async function getAdminConversation(link: string) {
       author: sql<string | null>`(select u.name from "user" u where u.id = case_updates.admin_id)`,
     }).from(caseUpdates).where(sql`${caseUpdates.assessmentId} in ${inChat}`).orderBy(desc(caseUpdates.id)),
     db.select().from(contactPermissions).where(sql`${contactPermissions.assessmentId} in ${inChat}`),
+    db.select().from(cropChecks).where(sql`${cropChecks.assessmentId} in ${inChat}`),
   ]);
 
   // Log audit event for individual report access
@@ -553,6 +552,7 @@ export async function getAdminConversation(link: string) {
       sources: sources.filter((source) => source.assessmentId === assessment.id),
       reports: reports.filter((report) => report.assessmentId === assessment.id),
       feedback: feedback.filter((item) => item.messageId === assessment.assistantMessageId),
+      check: checks.find((item) => item.assessmentId === assessment.id) ?? null,
       updates: own ? [] : updates.filter((item) => item.assessmentId === assessment.id),
       permission: own ? null : permissions.find((item) => item.assessmentId === assessment.id) ?? null,
       case: cases.find((item) => item.id === assessment.id) ?? null,
@@ -560,60 +560,6 @@ export async function getAdminConversation(link: string) {
     staff: own ? [] : staff,
     outside: member.outside,
   };
-}
-
-/**
- * Validation schema for follow-up feedback.
- */
-const followUpSchema = z.object({
-  conversationId: z.number().int().positive(),
-  messageId: z.number().int().positive(),
-  // Optional, so nobody has to write before saying the advice did not help.
-  farmerObservation: z.string().trim().max(2000),
-  outcome: z.enum(["helped", "not_helped", "unsure"]),
-  helpful: z.enum(["yes", "no", "unsure"]),
-});
-
-/**
- * Record a follow-up outcome from a farmer.
- */
-export async function recordFollowUp(input: {
-  messageId: string;
-  farmerObservation: string;
-  outcome: string;
-  helpful: string;
-}) {
-  const user = await getCurrentUser();
-
-  // The feedback belongs to an answer in one of this farmer's own chats.
-  const own = await ownMessage(user.id, input.messageId);
-  if (!own) throw new Error("Message not found");
-  const validated = parseInput(
-    followUpSchema,
-    { ...input, ...own },
-    "Could not save your feedback. Please try again."
-  );
-  const [answer] = await db
-    .select({ id: messages.id })
-    .from(messages)
-    .where(and(eq(messages.id, own.messageId), eq(messages.role, "assistant"), sql`not ${hiddenReply}`));
-  if (!answer) throw new Error("Message not found in this conversation");
-
-  return db.transaction(async tx => {
-    await tx.insert(followUps).values({
-      conversationId: validated.conversationId,
-      messageId: validated.messageId,
-      farmerObservation: validated.farmerObservation,
-      outcome: validated.outcome,
-      helpful: validated.helpful,
-    });
-    if (validated.helpful === "no") {
-      await saveReport(tx, user.id, {
-        messageId: validated.messageId, reason: null, details: validated.farmerObservation.slice(0, 1000),
-      }, "feedback");
-    }
-    await recordActivity(tx, user.id, "feedback", validated.conversationId);
-  });
 }
 
 /**

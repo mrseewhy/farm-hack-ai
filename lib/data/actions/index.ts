@@ -20,8 +20,8 @@ export {
   setKnowledgeArticleInReview,
   publishKnowledgeArticle,
   getPublishedGuidance,
-  recordFollowUp,
 } from "./admin";
+export { recordCropCheck, recordFollowUp } from "./follow-up";
 export type { AiTelemetrySummary } from "./admin";
 export { getServiceStatus } from "./service";
 export type { ServiceStatus } from "./service";

@@ -86,10 +86,11 @@ test("chat pages and the change check", { skip }, async (t) => {
   await changes("pause", sql`insert into answer_pauses (reason, paused_by) values ('Test pause', ${run})`);
   await changes("resume", sql`update answer_pauses set resumed_at = now(), resumed_by = 'x', resume_note = 'ok' where paused_by = ${run}`);
   assert.equal(await h.chatVersion(run + "-other", chat), null);
-  // A reminder is for an older answer without feedback, and never for withdrawn advice.
-  assert.equal(await h.followUpReminder(run, new Date(Date.now() + 60_000)), null);
-  await db.execute(sql`delete from follow_ups where conversation_id = ${chat}`);
-  assert.deepEqual(await h.followUpReminder(run, new Date(Date.now() + 60_000)), { conversationId: link });
+  // A reminder asks how the crop did after an older answer, whether or not it was useful, and never for withdrawn advice.
+  const { public_id: messageId } = await one(sql`select public_id from messages where id = ${reply}`);
+  assert.deepEqual(await h.followUpReminder(run, new Date(Date.now() + 60_000)), { conversationId: link, messageId });
   assert.equal(await h.followUpReminder(run, new Date(Date.now() - 60_000)), null);
+  await changes("how the crop did", sql`insert into crop_checks (assessment_id, action, change, visit) values (${answer}, 'none', 'unknown', 'no')`);
+  assert.equal(await h.followUpReminder(run, new Date(Date.now() + 60_000)), null);
   assert.ok(await one(sql`select 1`));
 });

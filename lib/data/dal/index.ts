@@ -21,6 +21,7 @@ export {
   guidanceReviews,
   knowledgeArticlesRelations,
   followUps,
+  cropChecks,
   followUpsRelations,
   conversationsRelations,
   messagesRelations,

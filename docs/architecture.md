@@ -95,7 +95,8 @@ erDiagram
 - `message_images` — Cloudinary `public_id`, linked to a message. `secure_url` is filled only for photos stored before they became private; the app never shows it.
 - `assessments` — structured result JSON, model, and the source/assistant message ids. A unique constraint allows one assessment per source message. `details` holds the prompt version, requested and used model, outcome and available evidence, without farmer text. It is empty for answers saved before migration 0016. `spreading` is set when the farmer says the problem is spreading.
 - `assessment_sources` — the guidance revisions given to the model for an answer. It records what was supplied, not what the model relied on. A revision that informed an answer cannot be deleted.
-- `follow_ups` — farmer outcome feedback (`outcome`, `helpful`, free-text observation).
+- `follow_ups` — whether an answer was useful, asked straight away. Its `outcome` repeats that and says nothing about the crop.
+- `crop_checks` — asked two days after the last answer in a chat: what the farmer did, how the crop is and whether an adviser visited. "Worse" opens an urgent case.
 - `knowledge_articles` — one row per guidance revision, with provenance (`source_backed` / `expert_reviewed`) and source metadata. Saved text never changes. Unique indexes allow one published and one open revision for each crop and problem.
 - `ai_events` — privacy-conscious telemetry (no farmer text, prompts, model output, or image URLs), including token counts, estimated cost, and image byte savings.
 - `public_id` on chats, messages, photos and review decisions — a random id for links, pages and requests. Row numbers stay on the server. `publicChat` in `lib/data/public-chat.ts` lists every field a farmer's browser may receive.

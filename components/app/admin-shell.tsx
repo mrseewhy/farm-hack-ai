@@ -5,6 +5,7 @@ import Link, { useLinkStatus } from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { LoaderCircle, History, UsersRound, ShieldCheck, Activity, BookOpen, ClipboardCheck, LayoutDashboard, Mail, LogOut, PanelLeft, Settings } from "lucide-react";
 import { authClient } from "@/lib/auth-client";
+import { useHydrated } from "@/lib/use-hydrated";
 import { isReviewer } from "@/lib/roles";
 import { AccountAvatar } from "./account-avatar";
 import { CompactLayout } from "@/components/marketing/compact-layout";
@@ -54,6 +55,7 @@ function AdminNavigation({ name, role, onNavigate }: { name: string; role: strin
   const section = path === "/admin/dashboard" && (hash === "#review-queue" || hash === "#ai-health");
   const current = path.startsWith("/admin/review/") ? isReviewer(role) ? "/admin/dashboard" : "/admin/dashboard#review-queue" : section ? path + hash : path;
   const router = useRouter();
+  const hydrated = useHydrated();
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
 
@@ -97,7 +99,7 @@ function AdminNavigation({ name, role, onNavigate }: { name: string; role: strin
           <Settings className="size-4 text-muted-foreground" aria-hidden />
           <NavigationProgress />
         </Link>
-        <Button variant="ghost" className="mt-1 h-11 w-full justify-start gap-3 rounded-xl px-3" disabled={busy} onClick={signOut}>
+        <Button variant="ghost" className="mt-1 h-11 w-full justify-start gap-3 rounded-xl px-3" disabled={!hydrated || busy} onClick={signOut}>
           <LogOut /> {busy ? "Signing out…" : "Sign out"}
         </Button>
         {failed && <p className="px-3 text-destructive" role="alert">Couldn’t sign out. Try again.</p>}
@@ -107,10 +109,11 @@ function AdminNavigation({ name, role, onNavigate }: { name: string; role: strin
 }
 
 export function AdminWorkspace({ children, name, role }: { role: string; children: React.ReactNode; name: string }) {
+  const hydrated = useHydrated();
   const [open, setOpen] = useState(false);
   const drawer = (
     <Sheet open={open} onOpenChange={setOpen}>
-      <SheetTrigger render={<Button variant="outline" className="h-11 gap-2 lg:hidden" aria-label="Open admin navigation" />}>
+      <SheetTrigger render={<Button variant="outline" disabled={!hydrated} className="h-11 gap-2 lg:hidden" aria-label="Open admin navigation" />}>
         <PanelLeft /> Admin
       </SheetTrigger>
       <SheetContent side="left" className="overflow-y-auto bg-card p-0 [--radius:0.75rem] data-[side=left]:w-[min(90vw,20rem)] [&_[data-slot=sheet-close]]:size-10">

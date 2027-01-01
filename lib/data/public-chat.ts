@@ -52,7 +52,7 @@ export function publicChat(chat: Loaded) {
       images: message.images.map((image) => ({ id: image.publicId })),
       withdrawn: message.withdrawn, correction: message.correction,
       noticeId: message.noticePublicId, noticeRead: message.noticeRead,
-      permission: message.permission, feedbackSubmitted: message.feedbackSubmitted, reported: message.reported,
+      permission: message.permission, feedbackSubmitted: message.feedbackSubmitted, cropCheck: message.cropCheck, reported: message.reported,
       jobStatus: message.jobStatus, retry: message.retry,
       ...("assessment" in message ? { assessment: message.assessment } : {}),
     })),
